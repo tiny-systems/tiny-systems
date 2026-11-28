@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.8
 
 - **Answer from your phone** (Settings): your Mac serves a small page your
   phone opens after scanning a code. Answer helpers' questions, allow or
