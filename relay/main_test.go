@@ -112,3 +112,20 @@ func TestRoomsPerIP(t *testing.T) {
 		}
 	}
 }
+
+func TestClientIP(t *testing.T) {
+	for _, tc := range []struct{ remote, header, want string }{
+		{"10.4.0.7:5000", "203.0.113.9", "203.0.113.9"},      // from the ingress: believed
+		{"198.51.100.2:5000", "203.0.113.9", "198.51.100.2"}, // straight from the internet: not
+		{"[2001:db8:1:2:3:4:5:6]:443", "", "2001:db8:1:2::"},
+	} {
+		r := httptest.NewRequest("GET", "/ws", nil)
+		r.RemoteAddr = tc.remote
+		if tc.header != "" {
+			r.Header.Set("X-Real-IP", tc.header)
+		}
+		if got := clientIP(r); got != tc.want {
+			t.Errorf("%s with %q: %s, want %s", tc.remote, tc.header, got, tc.want)
+		}
+	}
+}

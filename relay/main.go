@@ -23,6 +23,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"strconv"
@@ -294,13 +295,27 @@ func (r *relay) serveWS(w http.ResponseWriter, req *http.Request) {
 	}
 }
 
-// clientIP is the caller's address: the ingress puts it in X-Real-IP.
+// clientIP is the caller's address, for counting new rooms. X-Real-IP
+// is believed only from a private address: the cluster's ingress, which
+// sets it (overwriting whatever the client sent). IPv6 counts per /64.
 func clientIP(req *http.Request) string {
-	if ip := req.Header.Get("X-Real-IP"); ip != "" {
-		return ip
+	host, _, err := net.SplitHostPort(req.RemoteAddr)
+	if err != nil {
+		host = req.RemoteAddr
 	}
-	host, _, _ := strings.Cut(req.RemoteAddr, ":")
-	return host
+	ip := net.ParseIP(host)
+	if ip != nil && (ip.IsPrivate() || ip.IsLoopback()) {
+		if real := net.ParseIP(strings.TrimSpace(req.Header.Get("X-Real-IP"))); real != nil {
+			ip = real
+		}
+	}
+	if ip == nil {
+		return host
+	}
+	if ip.To4() == nil {
+		return ip.Mask(net.CIDRMask(64, 128)).String()
+	}
+	return ip.String()
 }
 
 func writeJSON(ctx context.Context, ws *websocket.Conn, f frame) error {
