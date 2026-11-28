@@ -344,6 +344,7 @@ func (r *relay) handler() http.Handler {
 	})
 	mux.HandleFunc("GET /sw.js", page("sw.js", "text/javascript; charset=utf-8"))
 	mux.HandleFunc("GET /icon.png", page("icon.png", "image/png"))
+	mux.HandleFunc("GET /geist.woff2", page("geist.woff2", "font/woff2"))
 	mux.HandleFunc("GET /manifest.webmanifest", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/manifest+json")
 		_, _ = w.Write([]byte(phonepage.Manifest))

@@ -593,6 +593,7 @@ func (a *App) phoneHandler(p *phoneServer) http.Handler {
 	}
 	static("/sw.js", "sw.js", "text/javascript; charset=utf-8")
 	static("/icon.png", "icon.png", "image/png")
+	static("/geist.woff2", "geist.woff2", "font/woff2")
 	mux.HandleFunc("GET /manifest.webmanifest", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/manifest+json")
 		_, _ = w.Write([]byte(phonepage.Manifest))

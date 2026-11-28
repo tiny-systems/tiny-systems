@@ -84,7 +84,7 @@ func TestPhoneHandler(t *testing.T) {
 
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
-	if w.Code != 200 || !strings.Contains(w.Body.String(), "Pair this phone first") || !strings.Contains(w.Header().Get("Content-Security-Policy"), "connect-src 'self'") {
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "Pair this phone with your Mac") || !strings.Contains(w.Header().Get("Content-Security-Policy"), "connect-src 'self'") {
 		t.Fatalf("page: %d %q", w.Code, w.Header())
 	}
 

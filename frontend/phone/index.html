@@ -3,104 +3,159 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#111512">
+<meta name="theme-color" content="#0F130F">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Tiny Systems">
 <title>Tiny Systems</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icon.png">
 <style>
-/* The app's own look, sized for a thumb: green-tinted charcoal, leaf green
-   for go, amber for "needs you". Dark only, like the app. */
+/* The tinysystems.io look, sized for a thumb: green-charcoal, leaf green
+   as the brand, amber only for "needs you", Geist served from the same
+   host. Dark by choice, like the app and the site. */
+@font-face { font-family: "Geist"; src: url("/geist.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 :root {
-  --bg: #111512; --panel: #161B17; --raised: #1D231E; --line: #FFFFFF14; --line-2: #FFFFFF22;
-  --text: #E7EDE8; --text-2: #A2AEA5; --text-3: #6D7970;
-  --leaf: #46D87A; --leaf-bg: #46D87A1F; --amber: #F4B44C; --amber-bg: #F4B44C1A; --red: #EF7461; --you: #24402D;
-  --sans: -apple-system, system-ui, 'Segoe UI', sans-serif; --mono: ui-monospace, Menlo, monospace;
+  --bg: #0F130F; --bg-2: #131813; --panel: #161B17; --raised: #1D231E; --line: #232B24; --line-2: #2F3A31;
+  --text: #EDF3EE; --text-2: #A7B3AA; --text-3: #6C7A70;
+  --leaf: #46D87A; --leaf-2: #2EA35A; --leaf-bg: #46D87A1F; --amber: #F4B44C; --amber-bg: #F4B44C1F;
+  --red: #EF7461; --red-bg: #EF74611C; --petal: #F07FA3; --you: #1F3A27;
+  --sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 var(--sans); -webkit-font-smoothing: antialiased; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+body { background: radial-gradient(90% 320px at 50% -60px, #46D87A26, transparent 70%) no-repeat, var(--bg); min-height: 100vh; }
 button, textarea { font: inherit; color: inherit; }
-:focus-visible { outline: 2px solid #46D87A90; outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--leaf); outline-offset: 3px; border-radius: 10px; }
 [hidden] { display: none !important; }
-main { max-width: 560px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 22px; }
-header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-header h1 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -0.01em; white-space: nowrap; }
-.status { color: var(--text-3); font-size: 13px; text-align: right; }
-.status.bad { color: var(--red); }
-h2 { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: var(--text-2); }
-.count { color: var(--amber); }
+main { max-width: 560px; margin: 0 auto; padding: max(18px, env(safe-area-inset-top)) 16px calc(36px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 26px; }
 
-.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
-.card.waiting { border-color: #F4B44C40; background: linear-gradient(var(--amber-bg), var(--amber-bg)) var(--panel); }
-.stack { display: flex; flex-direction: column; gap: 12px; }
-.who { font-size: 13px; color: var(--text-3); display: flex; gap: 6px; min-width: 0; }
-.who b { color: var(--text-2); font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.q { white-space: pre-wrap; overflow-wrap: anywhere; }
-.what { font-weight: 650; font-size: 17px; }
-dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; font-size: 14px; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.brand { display: flex; align-items: center; gap: 9px; font-weight: 600; letter-spacing: -0.01em; font-size: 16px; white-space: nowrap; }
+.tilemark { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; background: linear-gradient(160deg, #5FE58F, #2EA35A); color: #0B1A10; box-shadow: inset 0 1px 0 #ffffff55, 0 10px 26px -10px #46D87A99; flex: none; }
+.tilemark svg { width: 70%; height: 70%; }
+.tilemark.huge { width: 76px; height: 76px; border-radius: 22px; box-shadow: inset 0 2px 0 #ffffff55, 0 24px 60px -14px #46D87AAA; }
+.status { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; padding: 4px 11px 4px 9px; border-radius: 999px; background: #ffffff08; border: 1px solid var(--line-2); color: var(--text-2); white-space: nowrap; }
+.status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); }
+.status.live::before { background: var(--leaf); box-shadow: 0 0 0 3px var(--leaf-bg); }
+.status.bad { color: var(--red); border-color: #EF746140; }
+.status.bad::before { background: var(--red); }
+
+.hero h1 { margin: 0; font-size: clamp(34px, 10vw, 46px); line-height: 1.02; font-weight: 500; letter-spacing: -0.045em; text-wrap: balance; }
+.hero h1 .n { color: var(--amber); }
+.hero h1 .calm { color: var(--leaf); }
+.hero p { margin: 10px 0 0; color: var(--text-2); font-size: 16px; }
+
+.alert { display: flex; gap: 12px; align-items: flex-start; padding: 16px; border-radius: 18px; background: var(--red-bg); border: 1px solid #EF746133; color: var(--text); font-size: 15px; }
+.alert svg { flex: none; width: 22px; height: 22px; color: var(--red); margin-top: 1px; }
+
+h2 { margin: 0 0 12px; font-size: 13px; font-weight: 500; color: var(--text-3); letter-spacing: 0.01em; }
+.stack { display: flex; flex-direction: column; gap: 14px; }
+
+.av { --c: var(--leaf); display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 11px; flex: none; color: #0F130F;
+  background: radial-gradient(120% 120% at 30% 20%, color-mix(in srgb, var(--c), #fff 22%), var(--c) 55%, color-mix(in srgb, var(--c) 72%, #000)); box-shadow: inset 0 1px 0 #ffffff40, 0 6px 16px -8px var(--c); }
+.av svg { width: 62%; height: 62%; }
+.av.grow { --c: var(--leaf); } .av.ask { --c: var(--amber); } .av.done { --c: var(--petal); } .av.fail { --c: var(--red); }
+.av.rest, .av.seed { --c: #5B675E; color: #DDE5DF; box-shadow: inset 0 1px 0 #ffffff25; }
+
+.card { background: var(--bg-2); border: 1px solid var(--line); border-radius: 22px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+.card.waiting { border-color: #F4B44C3A; background: linear-gradient(180deg, #F4B44C12, transparent 70%) var(--bg-2); }
+.card-h { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.card-h .who { min-width: 0; flex: 1; display: flex; flex-direction: column; }
+.card-h .who b { font-weight: 600; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-h .who span { font-size: 12.5px; color: var(--text-3); }
+.pill { font-size: 11.5px; padding: 3px 10px; border-radius: 99px; background: var(--amber-bg); color: var(--amber); white-space: nowrap; font-weight: 500; }
+.q { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 16.5px; line-height: 1.45; }
+.what { font-weight: 600; font-size: 20px; letter-spacing: -0.02em; }
+dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; font-size: 14px; padding: 12px 14px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line-2); }
 dt { color: var(--text-3); }
 dd { margin: 0; font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; white-space: pre-wrap; }
 .warn { color: var(--amber); font-size: 14px; }
 .opts { display: flex; flex-wrap: wrap; gap: 8px; }
-.btn { min-height: 44px; padding: 0 16px; border-radius: 11px; border: 1px solid var(--line-2); background: var(--raised); cursor: pointer; font-weight: 550; }
+.opt { min-height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--bg); cursor: pointer; font-weight: 500; font-size: 15px; text-align: left; }
+.opt:active { border-color: var(--leaf); color: var(--leaf); }
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 0 22px; border-radius: 999px; border: 1px solid var(--line-2); background: #ffffff06; cursor: pointer; font-weight: 500; font-size: 15px; white-space: nowrap; }
 .btn:active { transform: translateY(1px); }
-.btn.go { background: var(--leaf); border-color: var(--leaf); color: #062611; }
-.btn.quiet { background: none; }
-.link { align-self: flex-start; padding: 4px 0; border: 0; background: none; color: var(--text-2); font-size: 14px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.btn[disabled] { opacity: .5; }
+.btn.go { background: #F1F5F2; border-color: #F1F5F2; color: #0F130F; }
+.btn.allow { background: var(--leaf); border-color: var(--leaf); color: #062611; }
+.btn.quiet { background: none; border-color: transparent; color: var(--text-2); padding: 0 12px; }
+.btn[disabled], .opt[disabled] { opacity: .5; }
+.link { align-self: flex-start; padding: 2px 0; border: 0; background: none; color: var(--text-2); font-size: 14px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .reply { display: flex; gap: 8px; align-items: flex-end; }
-textarea { flex: 1; min-height: 44px; max-height: 160px; resize: none; padding: 10px 12px; border-radius: 11px; border: 1px solid var(--line-2); background: var(--bg); line-height: 1.35; }
+textarea { flex: 1; min-height: 46px; max-height: 160px; resize: none; padding: 12px 16px; border-radius: 23px; border: 1px solid var(--line-2); background: var(--bg); line-height: 1.35; font-size: 15px; }
+textarea:focus { outline: none; border-color: var(--leaf-2); }
 textarea::placeholder { color: var(--text-3); }
 
-.garden + .garden { margin-top: 18px; }
-.rows { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
-.row { display: grid; grid-template-columns: 22px 1fr; gap: 2px 10px; width: 100%; padding: 12px 14px; border: 0; border-top: 1px solid var(--line); background: none; text-align: left; cursor: pointer; }
+.garden + .garden { margin-top: 22px; }
+.rows { background: var(--bg-2); border: 1px solid var(--line); border-radius: 22px; overflow: hidden; }
+.row { display: grid; grid-template-columns: 34px 1fr; gap: 1px 12px; align-items: center; width: 100%; padding: 12px 16px; border: 0; border-top: 1px solid var(--line); background: none; text-align: left; cursor: pointer; }
 .row:first-child { border-top: 0; }
-.row:active { background: var(--raised); }
-.glyph { grid-row: span 2; color: var(--text-3); text-align: center; }
-.glyph.run { color: var(--leaf); } .glyph.ask { color: var(--amber); } .glyph.bad { color: var(--red); }
-.title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row:active { background: var(--panel); }
+.row .av { grid-row: span 2; }
+.title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .sub { grid-column: 2; font-size: 13px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.empty { color: var(--text-3); padding: 18px 2px; }
-.err { color: var(--red); font-size: 14px; }
+.sub .st { font-weight: 500; }
+.st.ask { color: var(--amber); } .st.grow { color: var(--leaf); } .st.done { color: var(--petal); } .st.fail { color: var(--red); }
+.empty { color: var(--text-3); padding: 6px 2px; }
+.err { color: var(--red); font-size: 14px; padding: 6px 2px; }
 
 /* One helper's conversation, over the list. */
 .sheet { position: fixed; inset: 0; background: var(--bg); display: flex; flex-direction: column; z-index: 2; }
-.sheet-top { display: flex; align-items: center; gap: 8px; padding: max(10px, env(safe-area-inset-top)) max(10px, calc((100% - 560px) / 2)) 10px; border-bottom: 1px solid var(--line); }
+.sheet-top { display: flex; align-items: center; gap: 6px; padding: max(10px, env(safe-area-inset-top)) max(8px, calc((100% - 560px) / 2)) 10px; border-bottom: 1px solid var(--line); background: #0F130Fee; }
 .sheet-top .title { font-weight: 600; flex: 1; }
-.msgs { flex: 1; overflow-y: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; max-width: 560px; width: 100%; margin: 0 auto; }
-.msg { max-width: 88%; padding: 9px 12px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; }
-.msg.you { align-self: flex-end; background: var(--you); border-color: transparent; }
+.msgs { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; max-width: 560px; width: 100%; margin: 0 auto; }
+.msg { max-width: 86%; padding: 10px 14px; border-radius: 18px 18px 18px 6px; background: var(--panel); border: 1px solid var(--line-2); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; }
+.msg.you { align-self: flex-end; background: var(--you); border-color: #46D87A33; border-radius: 18px 18px 6px 18px; }
 .msg .ans { margin-top: 6px; font-size: 13px; color: var(--leaf); }
 .msg .when { display: block; margin-top: 4px; font-size: 11px; color: var(--text-3); }
 .sheet .reply { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); max-width: 560px; width: 100%; margin: 0 auto; }
 
-.card.notify { flex-direction: row; align-items: center; gap: 12px; justify-content: space-between; }
-.notify span { color: var(--text-2); font-size: 14px; }
-.pair { padding: 40px 4px; display: flex; flex-direction: column; gap: 12px; color: var(--text-2); }
-.pair b { color: var(--text); font-size: 18px; }
-.toast { position: fixed; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); max-width: 528px; margin: 0 auto; padding: 12px 14px; border-radius: 12px; background: var(--raised); border: 1px solid var(--line-2); z-index: 3; }
+.notify { display: flex; align-items: center; gap: 14px; padding: 14px 14px 14px 16px; border-radius: 20px; background: #1C231Dcc; border: 1px solid var(--line-2); box-shadow: 0 20px 40px -24px #000; }
+.notify .bell { flex: none; width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; background: var(--leaf-bg); color: var(--leaf); }
+.notify .bell svg { width: 18px; height: 18px; }
+.notify span { flex: 1; color: var(--text-2); font-size: 14px; line-height: 1.4; }
+.pair { padding: 48px 4px 20px; display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
+.pair h1 { margin: 6px 0 0; font-size: 34px; line-height: 1.05; font-weight: 500; letter-spacing: -0.04em; }
+.pair ol { margin: 0; padding-left: 20px; color: var(--text-2); display: flex; flex-direction: column; gap: 6px; }
+.pair p { margin: 0; color: var(--text-3); font-size: 14px; }
+.toast { position: fixed; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); max-width: 528px; margin: 0 auto; padding: 13px 16px; border-radius: 16px; background: #222A23f2; border: 1px solid var(--line-2); box-shadow: 0 20px 40px -20px #000; z-index: 3; }
 .toast.bad { border-color: #EF746160; color: var(--red); }
-@media (prefers-reduced-motion: no-preference) { .toast { animation: up .18s ease-out; } @keyframes up { from { transform: translateY(8px); opacity: 0; } } }
+@media (prefers-reduced-motion: no-preference) { .toast { animation: up .2s ease-out; } @keyframes up { from { transform: translateY(8px); opacity: 0; } } }
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="g-grow" viewBox="0 0 24 24"><path d="M12 20 V11.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none"/><path d="M12 13.5 C8.5 13.6 6 11.4 5.6 7.6 C9.3 7.7 11.8 9.8 12 13.5 Z" fill="currentColor" opacity=".72"/><path d="M12 11 C12.2 7.2 14.8 4.6 18.6 4.4 C18.4 8.4 15.8 10.8 12 11 Z" fill="currentColor"/></symbol>
+<symbol id="g-ask" viewBox="0 0 24 24"><path d="M12 20 V12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none"/><path d="M12 12.5 C8.6 11.8 8.4 6.6 12 3.8 C15.6 6.6 15.4 11.8 12 12.5 Z" fill="currentColor"/></symbol>
+<symbol id="g-done" viewBox="0 0 24 24"><path d="M12 20 V13" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none"/><g fill="currentColor"><circle cx="12" cy="5.6" r="2.7"/><circle cx="15.8" cy="8.4" r="2.7"/><circle cx="14.4" cy="12.6" r="2.7"/><circle cx="9.6" cy="12.6" r="2.7"/><circle cx="8.2" cy="8.4" r="2.7"/></g><circle cx="12" cy="9.4" r="2" fill="#0F130F"/></symbol>
+<symbol id="g-seed" viewBox="0 0 24 24"><ellipse cx="12" cy="14.5" rx="4.2" ry="3.2" fill="currentColor"/><path d="M12 11.3 C12 9.5 13 8.2 14.6 7.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none"/></symbol>
+<symbol id="g-rest" viewBox="0 0 24 24"><path d="M12 20 V13" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none"/><path d="M12 13.4 C9.6 12.4 9.4 8.8 12 6.6 C14.6 8.8 14.4 12.4 12 13.4 Z" fill="currentColor"/></symbol>
+</defs></svg>
 <main>
-  <header><h1>Tiny Systems</h1><span class="status" id="status">Reading your gardens…</span></header>
+  <header>
+    <span class="brand"><span class="tilemark"><svg><use href="#g-grow"/></svg></span>Tiny Systems</span>
+    <span class="status" id="status">Connecting</span>
+  </header>
   <section id="pair" class="pair" hidden>
-    <b>Pair this phone first</b>
-    <span>On your Mac, open Tiny Systems, then Settings, switch on “Answer helpers from your phone” and scan the code with this phone’s camera.</span>
+    <span class="tilemark huge"><svg><use href="#g-grow"/></svg></span>
+    <h1>Pair this phone with your Mac</h1>
+    <ol>
+      <li>Open Tiny Systems on your Mac.</li>
+      <li>In Settings, switch on “Answer helpers from your phone”.</li>
+      <li>Scan the code with this phone’s camera.</li>
+    </ol>
+    <p>The code holds a key only your Mac and this phone will know.</p>
   </section>
-  <section id="notify" class="card notify" hidden><span id="notify-text"></span><button class="btn" id="notify-btn" type="button"></button></section>
-  <section id="waiting-sec" hidden><h2>Waiting for you <span class="count" id="count"></span></h2><div class="stack" id="waiting"></div></section>
-  <section id="helpers-sec" hidden><h2>Helpers</h2><div id="helpers"></div></section>
+  <div id="alert" class="alert" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span id="alert-text"></span></div>
+  <section class="hero" id="hero" hidden><h1 id="headline"></h1><p id="subline"></p></section>
+  <section id="notify" class="notify" hidden><span class="bell"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15L6 16ZM10 20.5a2.2 2.2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg></span><span id="notify-text"></span><button class="btn go" id="notify-btn" type="button"></button></section>
+  <section id="waiting-sec" hidden><h2>Waiting for you</h2><div class="stack" id="waiting"></div></section>
+  <section id="helpers-sec" hidden><div id="helpers"></div></section>
 </main>
 <div class="sheet" id="sheet" hidden>
   <div class="sheet-top"><button class="btn quiet" id="back" aria-label="Back">‹ Back</button><span class="title" id="sheet-title"></span></div>
   <div class="msgs" id="msgs"></div>
-  <form class="reply" id="send-form"><textarea id="send-text" rows="1" placeholder="Message this helper"></textarea><button class="btn go" type="submit">Send</button></form>
+  <form class="reply" id="send-form"><textarea id="send-text" rows="1" placeholder="Message this helper"></textarea><button class="btn allow" type="submit">Send</button></form>
 </div>
 <script>
 'use strict';
@@ -310,15 +365,17 @@ function replyBox(draft, placeholder, label, onSend) {
 
 function waitingCard(g, q, title) {
   const c = el('div', 'card waiting');
-  const who = el('div', 'who'); who.append(el('b', '', title || q.session || 'A helper'), el('span', '', `· ${gardenName(g.target)}`));
-  c.append(who);
+  const h = el('div', 'card-h'), who = el('div', 'who');
+  who.append(el('b', '', title || q.session || 'A helper'), el('span', '', gardenName(g.target)));
+  h.append(avatar('ask'), who);
+  c.append(h);
   if (q.action) {
     const { title: what, rows, warn } = actionParts(q.action);
     c.append(el('div', 'what', what));
     if (q.text) c.append(el('div', 'q', q.text));
     if (rows.length) { const dl = el('dl'); for (const [k, v] of rows) dl.append(el('dt', '', k), el('dd', '', v)); c.append(dl); }
     for (const w of warn) c.append(el('div', 'warn', w));
-    const opts = el('div', 'opts'), allow = el('button', 'btn go', 'Allow'), deny = el('button', 'btn', 'Deny');
+    const opts = el('div', 'opts'), allow = el('button', 'btn allow', 'Allow'), deny = el('button', 'btn', 'Deny');
     allow.onclick = () => answer(g, q, 'allow', [allow, deny]);
     deny.onclick = () => answer(g, q, 'deny', [allow, deny]);
     opts.append(allow, deny); c.append(opts);
@@ -327,7 +384,7 @@ function waitingCard(g, q, title) {
   c.append(el('div', 'q', q.idle ? 'Finished its turn and is waiting for you.' : q.text));
   if (q.options?.length) {
     const opts = el('div', 'opts'), btns = [];
-    for (const o of q.options) { const b = el('button', 'btn', o); b.onclick = () => answer(g, q, o, btns); btns.push(b); opts.append(b); }
+    for (const o of q.options) { const b = el('button', 'opt', o); b.onclick = () => answer(g, q, o, btns); btns.push(b); opts.append(b); }
     c.append(opts);
   }
   c.append(replyBox(q.name, q.idle ? 'Tell it what to do next' : 'Or write your own answer', 'Send', (text, btns) => answer(g, q, text, btns)));
@@ -339,10 +396,20 @@ function waitingCard(g, q, title) {
   return c;
 }
 
-function glyphClass(r) {
+// A helper's state, as the app and the site draw it.
+const STATES = { ask: 'Needs you', grow: 'Working', done: 'Finished', fail: 'Stuck', rest: 'Resting', seed: 'Starting' };
+function kindOf(r) {
   if (r.question) return 'ask';
-  if (r.phase === 'Failed' || r.phase === 'stuck') return 'bad';
-  return r.phase === 'Running' && !r.paused ? 'run' : '';
+  if (r.phase === 'Failed' || r.phase === 'stuck') return 'fail';
+  if (r.phase === 'Done') return 'done';
+  if (r.paused) return 'rest';
+  return r.phase === 'Running' ? 'grow' : 'seed';
+}
+function avatar(kind) {
+  const a = el('span', `av ${kind}`);
+  const glyph = { ask: 'ask', grow: 'grow', done: 'done', fail: 'rest', rest: 'rest', seed: 'seed' }[kind];
+  a.innerHTML = `<svg aria-hidden="true"><use href="#g-${glyph}"/></svg>`;
+  return a;
 }
 
 function render() {
@@ -362,9 +429,11 @@ function render() {
     else {
       const rows = el('div', 'rows');
       for (const r of g.rows) {
-        const b = el('button', 'row');
-        b.append(el('span', 'glyph ' + glyphClass(r), r.glyph || '•'), el('span', 'title', r.title || r.name),
-          el('span', 'sub', r.question ? 'Waiting for you' : r.stage || r.activity || r.message || (r.paused ? 'Resting' : r.phase)));
+        const b = el('button', 'row'), k = kindOf(r), sub = el('span', 'sub');
+        const detail = r.question ? '' : r.stage || r.activity || r.message || '';
+        sub.append(el('span', `st ${k}`, STATES[k]));
+        if (detail) sub.append(` · ${detail}`);
+        b.append(avatar(k), el('span', 'title', r.title || r.name), sub);
         b.onclick = () => openHelper(g, r.name, r.title || r.name);
         rows.append(b);
       }
@@ -372,27 +441,41 @@ function render() {
     }
     helpers.append(box);
   }
-  if (!n) waiting.append(el('div', 'empty', 'Nothing is waiting for you.'));
-  $('#count').textContent = n ? String(n) : '';
-  $('#waiting-sec').hidden = false;
+  const head = $('#headline');
+  head.replaceChildren();
+  if (n) { head.append(el('span', 'n', String(n)), n === 1 ? ' helper needs you' : ' helpers need you'); }
+  else head.append(el('span', 'calm', 'All quiet.'));
+  const working = state.gardens.reduce((m, g) => m + g.rows.filter((r) => kindOf(r) === 'grow').length, 0);
+  $('#subline').textContent = n ? 'Answer below; it runs on your Mac with your access.'
+    : working ? `${working} ${working === 1 ? 'helper is' : 'helpers are'} working. You’ll hear when one needs you.` : 'Nothing is waiting for you.';
+  $('#hero').hidden = false;
+  $('#waiting-sec').hidden = !n;
   $('#helpers-sec').hidden = !state.gardens.length;
   document.title = n ? `(${n}) Tiny Systems` : 'Tiny Systems';
 }
 
 async function refresh() {
-  if (!key) { $('#pair').hidden = false; return; }
+  if (!key) { $('#pair').hidden = false; $('#status').textContent = 'Not paired'; return; }
   try {
     state.gardens = await call('GET', '/api/fleet');
-    $('#status').textContent = `Updated ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-    $('#status').className = 'status';
+    $('#status').textContent = 'Live';
+    $('#status').className = 'status live';
+    $('#status').title = `Updated ${new Date().toLocaleTimeString()}`;
+    $('#alert').hidden = true;
     render();
+    // Offer notifications once the Mac has answered, not while it's away.
+    if (!state.notifyInit) { state.notifyInit = true; setupNotify().catch(() => {}); }
     if (state.open) loadConversation();
   } catch (e) {
-    if (e.status === 401 && /paired/.test(e.message)) {
-      $('#pair').hidden = false; $('#waiting-sec').hidden = true; $('#helpers-sec').hidden = true;
+    const unpaired = e.status === 401 && /paired/.test(e.message);
+    if (unpaired) {
+      $('#pair').hidden = false; $('#hero').hidden = true; $('#waiting-sec').hidden = true; $('#helpers-sec').hidden = true; $('#notify').hidden = true;
     }
-    $('#status').textContent = e.status || room ? e.message : 'Can’t reach your Mac';
+    $('#status').textContent = unpaired ? 'Not paired' : 'Offline';
     $('#status').className = 'status bad';
+    $('#alert-text').textContent = e.status || room ? e.message : 'Can’t reach your Mac.';
+    $('#alert').hidden = unpaired;
+    if (!state.notifyInit) $('#notify').hidden = true;
   }
 }
 
@@ -476,7 +559,6 @@ async function setupNotify() {
 }
 
 refresh();
-setupNotify().catch(() => {});
 setInterval(() => { if (!document.hidden) refresh(); }, 5000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 </script>

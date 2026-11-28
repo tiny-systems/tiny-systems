@@ -5,7 +5,7 @@ package phonepage
 
 import "embed"
 
-//go:embed index.html sw.js icon.png
+//go:embed index.html sw.js icon.png geist.woff2
 var FS embed.FS
 
 // Manifest makes the page installable on a phone's Home Screen, which
@@ -14,4 +14,4 @@ const Manifest = `{"name":"Tiny Systems","short_name":"Tiny Systems","start_url"
 
 // CSP is the page's Content-Security-Policy. connect-src 'self' covers the
 // relay's WebSocket on the same host.
-const CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data: 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+const CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data: 'self'; font-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- The helper list is quieter: no hint lines or helper counts under each
+  garden, + appears on hover (always on an empty garden), and an asleep
+  garden's name opens Gardens.
+- The phone page has the tinysystems.io look: a headline that says how
+  many helpers need you, the site's sprout avatars for each helper's
+  state, and a clearer offline message. Notifications are offered once
+  your Mac answers.
+
 ## 0.1.10
 
 - **Your phone, anywhere, nothing to install.** The phone page now opens
