@@ -1350,32 +1350,29 @@ $('#help').onclick = (e) => {
    only here, never as text. */
 function phoneSection(st) {
   const box = el('div', 'phone');
-  const draw = (s) => {
-    box.replaceChildren();
+  const toggle = (label, on, set) => {
     const l = el('label', 'check');
     const c = el('input');
-    c.type = 'checkbox'; c.checked = s.on;
+    c.type = 'checkbox'; c.checked = on;
     c.onchange = async () => {
       c.disabled = true;
-      try { draw(await App.SetPhone(c.checked)); } catch (err) { toast(friendly(err), true); c.checked = !c.checked; c.disabled = false; }
+      try { draw(await set(c.checked)); } catch (err) { toast(friendly(err), true); c.checked = !c.checked; c.disabled = false; }
     };
-    l.append(c, 'Answer helpers from your phone');
-    box.append(l);
-    const wl = el('label', 'check');
-    const wc = el('input');
-    wc.type = 'checkbox'; wc.checked = s.wifi;
-    wc.onchange = async () => {
-      wc.disabled = true;
-      try { draw(await App.SetPhoneWiFi(wc.checked)); } catch (err) { toast(friendly(err), true); wc.checked = !wc.checked; wc.disabled = false; }
-    };
-    wl.append(wc, 'Also on Wi-Fi, not only Tailscale');
+    l.append(c, label);
+    return l;
+  };
+  const draw = (s) => {
+    box.replaceChildren();
+    box.append(toggle('Answer helpers from your phone', s.on, (v) => App.SetPhone(v)));
+    // Direct access, for people who'd rather not use the relay.
+    const direct = el('details', 'advanced');
+    direct.open = s.tailscale || s.wifi;
+    direct.append(el('summary', '', 'Without the relay'),
+      toggle('Also over Tailscale, directly', s.tailscale, (v) => App.SetPhoneTailscale(v)),
+      toggle('Also on Wi-Fi, directly', s.wifi, (v) => App.SetPhoneWiFi(v)));
+    if (s.wifi) direct.append(el('p', 'hint warn', 'On Wi-Fi the page isn’t encrypted. Anyone who can intercept traffic on that network could change the page and take over your phone’s pairing. Use it only on a network you trust.'));
     if (!s.on) {
-      box.append(el('p', 'hint', 'Scan a code with your phone to answer questions, allow requests and message helpers while you’re away from the desk. It works over Tailscale, which encrypts it and keeps it to your own devices.'), wl);
-      if (s.wifi) box.append(el('p', 'hint warn', 'On Wi-Fi the page isn’t encrypted. Anyone who can intercept traffic on that network could change the page and take over your phone’s pairing, then answer for you. Use it only on a network you trust.'));
-      return;
-    }
-    if (!s.links.length) {
-      box.append(el('p', 'hint warn', 'This Mac isn’t on a network your phone can reach. Connect Tailscale, then switch this off and on.'), wl);
+      box.append(el('p', 'hint', 'Scan a code with your phone to answer questions, allow requests and message helpers from anywhere, and get a notification when a helper needs you. Nothing to install.'), direct);
       return;
     }
     let pick = 0;
@@ -1385,9 +1382,13 @@ function phoneSection(st) {
     const show = () => {
       const k = s.links[pick];
       qr.src = k.qr;
-      where.textContent = k.label === 'Tailscale'
-        ? `Over Tailscale (${k.host}): works anywhere your phone is on your tailnet, encrypted${k.host.startsWith('https:') ? ' with a certificate' : ''}.`
-        : `On your Wi-Fi (${k.host}): not encrypted. Someone who can intercept traffic on this network could take over the pairing. Your phone forgets the code here and asks you to scan again.`;
+      where.textContent = k.label === 'Anywhere'
+        ? (s.relay
+          ? 'Works anywhere your phone has internet, through phone.tinysystems.io. Messages are encrypted with a key only your Mac and phone hold; the relay passes them along without being able to read them.'
+          : 'Connecting to phone.tinysystems.io… Your phone can scan now; it works as soon as the Mac is connected.')
+        : k.label === 'Tailscale'
+          ? `Over Tailscale (${k.host}): works anywhere your phone is on your tailnet, encrypted${k.host.startsWith('https:') ? ' with a certificate' : ''}.`
+          : `On your Wi-Fi (${k.host}): not encrypted. Someone who can intercept traffic on this network could take over the pairing. Your phone forgets the code here.`;
     };
     if (s.links.length > 1) {
       const seg = el('div', 'seg');
@@ -1404,12 +1405,12 @@ function phoneSection(st) {
     const forget = el('button', 'btn small ghost', 'Unpair phones');
     forget.type = 'button';
     forget.onclick = async () => { try { draw(await App.ForgetPhone()); toast('Phones paired before can’t do anything now; scan the new code'); } catch (err) { toast(friendly(err), true); } };
-    const push = s.https
-      ? el('p', 'hint', s.notified
-        ? `${s.notified} phone${s.notified === 1 ? ' gets' : 's get'} a notification when a helper needs you.`
-        : 'For notifications, tap Turn on in the phone page. On iPhone, add it to the Home Screen first.')
-      : el('p', 'hint warn', `Notifications need the page on https. ${s.noHttps || ''}`.trim());
-    box.append(qr, where, push, el('p', 'hint', 'Your Mac has to be awake and Tiny Systems open. Anyone holding a paired phone can answer for you.'), wl, forget);
+    const push = el('p', 'hint', s.notified
+      ? `${s.notified} phone${s.notified === 1 ? ' gets' : 's get'} a notification when a helper needs you.`
+      : 'For notifications, tap Turn on in the phone page. On iPhone, add the page to the Home Screen first.');
+    box.append(qr, where, push, el('p', 'hint', 'Your Mac has to be awake and Tiny Systems open. Anyone holding a paired phone can answer for you.'), forget, direct);
+    // The relay connects in the background; show when it does.
+    if (!s.relay) setTimeout(async () => { if (box.isConnected) { try { const n = await App.PhoneStatus(); if (n.on) draw(n); } catch { /* next open */ } } }, 3000);
   };
   draw(st);
   return box;

@@ -214,6 +214,7 @@
     SetPhone: async (on) => { if (on) throw new Error('The phone page runs in the app on your Mac, not in this demo.'); return { on: false, links: [] }; },
     ForgetPhone: async () => ({ on: false, links: [] }),
     SetPhoneWiFi: async () => ({ on: false, wifi: false, links: [] }),
+    SetPhoneTailscale: async () => ({ on: false, tailscale: false, links: [] }),
     SaveSettings: notInDemo,
     CopyDiagnostics: notInDemo,
     SetSandbox: async () => {},

@@ -77,7 +77,7 @@ textarea::placeholder { color: var(--text-3); }
 .msg .when { display: block; margin-top: 4px; font-size: 11px; color: var(--text-3); }
 .sheet .reply { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); max-width: 560px; width: 100%; margin: 0 auto; }
 
-.notify { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
+.card.notify { flex-direction: row; align-items: center; gap: 12px; justify-content: space-between; }
 .notify span { color: var(--text-2); font-size: 14px; }
 .pair { padding: 40px 4px; display: flex; flex-direction: column; gap: 12px; color: var(--text-2); }
 .pair b { color: var(--text); font-size: 18px; }
@@ -91,7 +91,7 @@ textarea::placeholder { color: var(--text-3); }
   <header><h1>Tiny Systems</h1><span class="status" id="status">Reading your gardens…</span></header>
   <section id="pair" class="pair" hidden>
     <b>Pair this phone first</b>
-    <span>On your Mac, open Tiny Systems, then Settings, switch on “Answer from your phone” and scan the code with this phone’s camera.</span>
+    <span>On your Mac, open Tiny Systems, then Settings, switch on “Answer helpers from your phone” and scan the code with this phone’s camera.</span>
   </section>
   <section id="notify" class="card notify" hidden><span id="notify-text"></span><button class="btn" id="notify-btn" type="button"></button></section>
   <section id="waiting-sec" hidden><h2>Waiting for you <span class="count" id="count"></span></h2><div class="stack" id="waiting"></div></section>
@@ -154,25 +154,104 @@ const KEY = 'tiny-phone-key';
 // a carrier-NAT network reusing the exact address and port is the
 // residual case.
 const onTailnet = location.hostname.endsWith('.ts.net') || (() => { const m = /^100\.(\d+)\./.exec(location.hostname); return !!m && +m[1] >= 64 && +m[1] <= 127; })();
-let key = '';
-try { if (onTailnet) key = localStorage.getItem(KEY) || ''; else localStorage.removeItem(KEY); } catch { /* private mode */ }
-const frag = new URLSearchParams(location.hash.slice(1)).get('k');
-if (frag) {
-  key = frag;
-  try { if (onTailnet) localStorage.setItem(KEY, key); } catch { /* kept in memory */ }
+// Through the relay (phone.tinysystems.io) the URL also names this Mac's
+// room; that origin is ours alone, so the key is remembered there too.
+const ROOM = 'tiny-phone-room';
+const params = new URLSearchParams(location.hash.slice(1));
+let key = '', room = '';
+try { room = localStorage.getItem(ROOM) || ''; } catch { /* private mode */ }
+if (params.get('r')) room = params.get('r');
+const remember = onTailnet || !!room;
+try { if (remember) key = localStorage.getItem(KEY) || ''; else localStorage.removeItem(KEY); } catch { /* private mode */ }
+if (params.get('k')) {
+  key = params.get('k');
+  try { if (remember) { localStorage.setItem(KEY, key); if (room) localStorage.setItem(ROOM, room); } } catch { /* kept in memory */ }
   history.replaceState(null, '', location.pathname);
+}
+
+// signed builds a request the Mac will check: method, path, time, a
+// one-use nonce and the body, signed with the pairing key.
+function signed(method, path, body) {
+  const at = String(Date.now()), nonce = hex(crypto.getRandomValues(new Uint8Array(16)));
+  const sig = hmac(key, enc.encode(`${method}\n${path}\n${at}\n${nonce}\n${hex(sha256(enc.encode(body)))}`));
+  return { 'X-Tiny-Time': at, 'X-Tiny-Nonce': nonce, 'X-Tiny-Sig': sig, ...(body ? { 'Content-Type': 'application/json' } : {}) };
 }
 
 async function call(method, path, data) {
   const body = data === undefined ? '' : JSON.stringify(data);
-  const at = String(Date.now()), nonce = hex(crypto.getRandomValues(new Uint8Array(16)));
-  const sig = hmac(key, enc.encode(`${method}\n${path}\n${at}\n${nonce}\n${hex(sha256(enc.encode(body)))}`));
-  const res = await fetch(path, { method, body: body || undefined, cache: 'no-store',
-    headers: { 'X-Tiny-Time': at, 'X-Tiny-Nonce': nonce, 'X-Tiny-Sig': sig, ...(body ? { 'Content-Type': 'application/json' } : {}) } });
+  if (room) return tunnel.call(method, path, body);
+  const res = await fetch(path, { method, body: body || undefined, cache: 'no-store', headers: signed(method, path, body) });
   const out = await res.json().catch(() => ({ error: `The Mac answered ${res.status}` }));
   if (!res.ok) { const e = new Error(out.error || `The Mac answered ${res.status}`); e.status = res.status; throw e; }
   return out;
 }
+
+/* The relay passes sealed messages between this phone and the Mac. The
+   seal is AES-GCM with a key derived from the pairing key, bound to its
+   direction; the relay never sees the key or what's inside. */
+const OFFLINE = 'Your Mac is offline. It needs to be awake with Tiny Systems open.';
+const tunnel = {
+  ws: null, ready: null, pending: new Map(), next: 1, mac: null, aes: null, wait: 1000,
+  async key() {
+    if (!this.aes) {
+      const base = await crypto.subtle.importKey('raw', enc.encode(key), 'HKDF', false, ['deriveKey']);
+      this.aes = await crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: enc.encode('tiny relay aes-gcm') },
+        base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    }
+    return this.aes;
+  },
+  connect() {
+    if (this.ready) return this.ready;
+    this.ready = new Promise((resolve, reject) => {
+      const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
+      this.ws = ws;
+      let opened = false;
+      ws.onopen = () => ws.send(JSON.stringify({ hello: 'phone', room, auth: hmac(key, enc.encode('tiny relay phone')) }));
+      ws.onmessage = async (ev) => {
+        let f; try { f = JSON.parse(ev.data); } catch { return; }
+        if (f.error) { const e = new Error(/allowed/.test(f.error) ? 'This phone isn’t paired with a Mac that’s online: scan the code in Tiny Systems › Settings again' : f.error); e.status = 401; reject(e); return; }
+        if (typeof f.mac === 'boolean') { this.mac = f.mac; if (!f.mac) this.failAll(OFFLINE); }
+        if (f.ok) { opened = true; this.wait = 1000; resolve(); }
+        if (f.d) {
+          try {
+            const raw = Uint8Array.from(atob(f.d), (c) => c.charCodeAt(0));
+            const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12), additionalData: enc.encode('m2p') }, await this.key(), raw.slice(12));
+            const res = JSON.parse(new TextDecoder().decode(plain));
+            const p = this.pending.get(res.id);
+            if (p) { this.pending.delete(res.id); clearTimeout(p.timer); p.done(res); }
+          } catch { /* not sealed with our key: ignore */ }
+        }
+      };
+      ws.onclose = () => {
+        this.ws = null; this.ready = null; this.mac = null;
+        if (!opened) reject(new Error('Can’t reach the relay'));
+        this.failAll('Lost the connection: trying again');
+        this.wait = Math.min(this.wait * 2, 30000);
+      };
+    });
+    this.ready.catch(() => { this.ready = null; });
+    return this.ready;
+  },
+  failAll(msg) { for (const [id, p] of this.pending) { clearTimeout(p.timer); p.fail(new Error(msg)); this.pending.delete(id); } },
+  async call(method, path, body) {
+    await this.connect();
+    if (this.mac === false) throw new Error(OFFLINE);
+    const id = this.next++;
+    const plain = enc.encode(JSON.stringify({ id, method, path, headers: signed(method, path, body), body }));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode('p2m') }, await this.key(), plain));
+    const sealed = new Uint8Array(12 + ct.length); sealed.set(iv); sealed.set(ct, 12);
+    let bin = ''; for (const b of sealed) bin += String.fromCharCode(b);
+    const res = await new Promise((done, fail) => {
+      const timer = setTimeout(() => { this.pending.delete(id); fail(new Error('Your Mac didn’t answer in time')); }, 45000);
+      this.pending.set(id, { done, fail, timer });
+      this.ws.send(JSON.stringify({ d: btoa(bin) }));
+    });
+    let out; try { out = JSON.parse(res.body); } catch { out = {}; }
+    if (res.status >= 400) { const e = new Error(out.error || `Your Mac answered ${res.status}`); e.status = res.status; throw e; }
+    return out;
+  },
+};
 
 const $ = (s) => document.querySelector(s);
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -310,7 +389,7 @@ async function refresh() {
     if (e.status === 401 && /paired/.test(e.message)) {
       $('#pair').hidden = false; $('#waiting-sec').hidden = true; $('#helpers-sec').hidden = true;
     }
-    $('#status').textContent = e.status ? e.message : 'Can’t reach your Mac';
+    $('#status').textContent = e.status || room ? e.message : 'Can’t reach your Mac';
     $('#status').className = 'status bad';
   }
 }
@@ -369,7 +448,7 @@ async function setupNotify() {
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   const ios = /iPhone|iPad/.test(navigator.userAgent);
   const say = (t, label, fn) => { box.hidden = false; text.textContent = t; btn.hidden = !label; btn.textContent = label || ''; btn.onclick = fn; };
-  if (!isSecureContext) { say('For notifications, switch on HTTPS certificates in Tailscale, then scan the new code on your Mac.'); return; }
+  if (!isSecureContext) { say('Notifications work when you open the page through the Anywhere code in Tiny Systems › Settings.'); return; }
   if (ios && !standalone) { say('For notifications, add this page to your Home Screen (Share, then Add to Home Screen) and open it from there.'); return; }
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) { box.hidden = true; return; }
   const reg = await navigator.serviceWorker.register('/sw.js');

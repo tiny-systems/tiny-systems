@@ -218,6 +218,10 @@ export function SetPhone(arg1) {
   return window['go']['main']['App']['SetPhone'](arg1);
 }
 
+export function SetPhoneTailscale(arg1) {
+  return window['go']['main']['App']['SetPhoneTailscale'](arg1);
+}
+
 export function SetPhoneWiFi(arg1) {
   return window['go']['main']['App']['SetPhoneWiFi'](arg1);
 }

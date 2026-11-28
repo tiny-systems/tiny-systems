@@ -705,7 +705,9 @@ export namespace main {
 	}
 	export class PhoneStatus {
 	    on: boolean;
+	    tailscale: boolean;
 	    wifi: boolean;
+	    relay: boolean;
 	    links: PhoneURL[];
 	    error?: string;
 	    https?: string;
@@ -719,7 +721,9 @@ export namespace main {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.on = source["on"];
+	        this.tailscale = source["tailscale"];
 	        this.wifi = source["wifi"];
+	        this.relay = source["relay"];
 	        this.links = this.convertValues(source["links"], PhoneURL);
 	        this.error = source["error"];
 	        this.https = source["https"];

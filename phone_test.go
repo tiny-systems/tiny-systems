@@ -61,6 +61,7 @@ func phoneApp(t *testing.T) (*App, http.Handler) {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("TINY_DEMO", "1")
+	t.Setenv("TINY_PHONE_RELAY", "http://127.0.0.1:1") // never the real relay
 	a := NewApp()
 	a.ctx = context.Background()
 	p := &phoneServer{token: testPhoneKey, wifi: true, nonces: map[string]time.Time{}}
@@ -139,6 +140,7 @@ func TestPhoneHandler(t *testing.T) {
 
 func TestPhoneOnOff(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
+	t.Setenv("TINY_PHONE_RELAY", "http://127.0.0.1:1") // never the real relay
 	extraPhoneHosts = []string{"127.0.0.1"}
 	t.Cleanup(func() { extraPhoneHosts = nil })
 	a := NewApp()

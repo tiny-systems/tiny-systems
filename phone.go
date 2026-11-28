@@ -6,7 +6,6 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/tls"
-	"embed"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -28,6 +27,8 @@ import (
 	"rsc.io/qr"
 
 	webpush "github.com/SherClockHolmes/webpush-go"
+
+	phonepage "github.com/tiny-systems/tiny-systems/frontend/phone"
 )
 
 /*
@@ -51,9 +52,6 @@ Tailscale address (another device can hold that address on another
 network, and would share its storage).
 */
 
-//go:embed frontend/phone/index.html frontend/phone/sw.js frontend/phone/icon.png
-var phoneFS embed.FS
-
 const (
 	// phoneSkew is how far a request's clock may be from this Mac's.
 	phoneSkew = 60 * time.Second
@@ -65,10 +63,16 @@ const (
 // port (so the phone's bookmark keeps working) and the pairing key.
 type phoneConfig struct {
 	On bool `json:"on"`
-	// WiFi also serves the page on the local network, not only Tailscale.
-	WiFi  bool   `json:"wifi"`
-	Port  int    `json:"port"`
-	Token string `json:"token"`
+	// Room is this Mac's room on the relay; a new one comes with a new
+	// pairing key.
+	Room string `json:"room"`
+	// Tailscale also serves the page directly on this Mac's Tailscale
+	// addresses, without the relay. WiFi does the same on the local
+	// network.
+	Tailscale bool   `json:"tailscale"`
+	WiFi      bool   `json:"wifi"`
+	Port      int    `json:"port"`
+	Token     string `json:"token"`
 	// VAPIDPublic and VAPIDPrivate sign this Mac's push messages; Subs are
 	// the phones that asked for them.
 	VAPIDPublic  string     `json:"vapidPublic,omitempty"`
@@ -106,8 +110,11 @@ func newPhoneToken() string {
 
 // PhoneStatus is what Settings shows about the phone page.
 type PhoneStatus struct {
-	On    bool       `json:"on"`
-	WiFi  bool       `json:"wifi"`
+	On        bool `json:"on"`
+	Tailscale bool `json:"tailscale"`
+	WiFi      bool `json:"wifi"`
+	// Relay is true while this Mac is connected to the relay.
+	Relay bool       `json:"relay"`
 	Links []PhoneURL `json:"links"`
 	Error string     `json:"error,omitempty"`
 	// HTTPS is the Mac's tailnet name when the page is served over https
@@ -120,7 +127,7 @@ type PhoneStatus struct {
 
 // PhoneURL is one address the phone can open, with its QR code.
 type PhoneURL struct {
-	Label string `json:"label"` // "Wi-Fi" or "Tailscale"
+	Label string `json:"label"` // "Anywhere", "Tailscale" or "Wi-Fi"
 	URL   string `json:"url"`   // carries the pairing key: show it only as a QR code
 	Host  string `json:"host"`  // the address without the key, safe to print
 	QR    string `json:"qr"`    // an SVG data URI
@@ -141,12 +148,23 @@ type phoneServer struct {
 	cert  *tlsCert
 	noTLS string
 	done  chan struct{}
+	// repair restarts the relay connection after the pairing changes.
+	repair chan struct{}
+	room   string
+	ts     bool
 
 	mu        sync.Mutex
 	nonces    map[string]time.Time
 	subs      []phoneSub
 	vapidPub  string
 	vapidPriv string
+	relayOn   bool
+}
+
+func (p *phoneServer) setRelay(on bool) {
+	p.mu.Lock()
+	p.relayOn = on
+	p.mu.Unlock()
 }
 
 // PhoneStatus reports whether the page is on and where to open it.
@@ -155,14 +173,18 @@ func (a *App) PhoneStatus() PhoneStatus {
 	p := a.phone
 	a.mu.Unlock()
 	if p == nil {
-		return PhoneStatus{WiFi: loadPhone().WiFi, Links: []PhoneURL{}}
+		c := loadPhone()
+		return PhoneStatus{Tailscale: c.Tailscale, WiFi: c.WiFi, Links: []PhoneURL{}}
 	}
-	st := PhoneStatus{On: true, WiFi: p.wifi, Links: phoneLinks(p.port, p.key(), p.wifi, p.tsAddrs, p.tlsName()), NoHTTPS: p.noTLS}
-	st.HTTPS = p.tlsName()
 	p.mu.Lock()
-	st.Notified = len(p.subs)
+	room, relayOn, n := p.room, p.relayOn, len(p.subs)
 	p.mu.Unlock()
-	return st
+	u := relayURL() + "/#r=" + url.QueryEscape(room) + "&k=" + url.QueryEscape(p.key())
+	links := []PhoneURL{{Label: "Anywhere", URL: u, Host: relayURL(), QR: qrSVG(u)}}
+	if p.port != 0 {
+		links = append(links, phoneLinks(p.port, p.key(), p.wifi, p.tsAddrs, p.tlsName())...)
+	}
+	return PhoneStatus{On: true, Tailscale: p.ts, WiFi: p.wifi, Relay: relayOn, Links: links, HTTPS: p.tlsName(), NoHTTPS: p.noTLS, Notified: n}
 }
 
 func (p *phoneServer) tlsName() string {
@@ -192,6 +214,19 @@ func (a *App) SetPhone(on bool) (PhoneStatus, error) {
 	return a.PhoneStatus(), savePhone(c)
 }
 
+// SetPhoneTailscale also serves the page directly on this Mac's Tailscale
+// addresses (true), besides the relay. It restarts the page if it is on.
+func (a *App) SetPhoneTailscale(on bool) (PhoneStatus, error) {
+	c := loadPhone()
+	c.Tailscale = on
+	if c.On {
+		if err := a.startPhone(&c); err != nil {
+			return a.PhoneStatus(), err
+		}
+	}
+	return a.PhoneStatus(), savePhone(c)
+}
+
 // SetPhoneWiFi also serves the page on the local network (true), or only
 // over Tailscale. It restarts the page if it is on.
 func (a *App) SetPhoneWiFi(on bool) (PhoneStatus, error) {
@@ -210,6 +245,7 @@ func (a *App) SetPhoneWiFi(on bool) (PhoneStatus, error) {
 func (a *App) ForgetPhone() (PhoneStatus, error) {
 	c := loadPhone()
 	c.Token = newPhoneToken()
+	c.Room = newRoom()
 	c.Subs = nil // an unpaired phone stops getting notifications too
 	if err := savePhone(c); err != nil {
 		return a.PhoneStatus(), err
@@ -220,8 +256,13 @@ func (a *App) ForgetPhone() (PhoneStatus, error) {
 	if p != nil {
 		p.mu.Lock()
 		p.token = c.Token
+		p.room = c.Room
 		p.subs = nil
 		p.mu.Unlock()
+		select {
+		case p.repair <- struct{}{}:
+		default:
+		}
 	}
 	return a.PhoneStatus(), nil
 }
@@ -233,15 +274,24 @@ func (a *App) startPhone(c *phoneConfig) error {
 	if c.Token == "" {
 		c.Token = newPhoneToken()
 	}
+	if c.Room == "" {
+		c.Room = newRoom()
+	}
 	if err := vapidKeys(c); err != nil {
 		return err
 	}
-	// Every address is named: Tailscale's, and the local network's only
-	// with Wi-Fi allowed. Tailscale's speak https when there's a cert.
-	ts := tailscaleAddrs()
+	// The relay always; direct addresses only when asked for: Tailscale's
+	// (https when Tailscale issues a cert) and the local network's.
+	var ts []net.IP
 	var hosts []string
-	for _, ip := range ts {
-		hosts = append(hosts, ip.String())
+	if c.Tailscale {
+		ts = tailscaleAddrs()
+		if len(ts) == 0 {
+			return errors.New("Tailscale isn’t connected on this Mac: connect it, or switch off Also over Tailscale")
+		}
+		for _, ip := range ts {
+			hosts = append(hosts, ip.String())
+		}
 	}
 	nTS := len(hosts)
 	if c.WiFi {
@@ -250,22 +300,21 @@ func (a *App) startPhone(c *phoneConfig) error {
 		}
 		hosts = append(hosts, extraPhoneHosts...)
 	}
-	if nTS == 0 && !c.WiFi {
-		return errors.New("Tailscale isn’t connected on this Mac: connect it (on the phone too), or allow Wi-Fi")
+	var lns []net.Listener
+	port := 0
+	if len(hosts) > 0 {
+		var err error
+		lns, port, err = listenAll(hosts, c.Port)
+		if err != nil && c.Port != 0 {
+			lns, port, err = listenAll(hosts, 0)
+		}
+		if err != nil {
+			return fmt.Errorf("the phone page could not listen: %w", err)
+		}
+		c.Port = port
 	}
-	if len(hosts) == 0 {
-		return errors.New("this Mac isn’t on a network a phone can reach")
-	}
-	lns, port, err := listenAll(hosts, c.Port)
-	if err != nil && c.Port != 0 {
-		lns, port, err = listenAll(hosts, 0)
-	}
-	if err != nil {
-		return fmt.Errorf("the phone page could not listen: %w", err)
-	}
-	c.Port = port
-	p := &phoneServer{lns: lns, port: port, wifi: c.WiFi, tsAddrs: ts, token: c.Token, nonces: map[string]time.Time{},
-		done: make(chan struct{}), subs: c.Subs, vapidPub: c.VAPIDPublic, vapidPriv: c.VAPIDPrivate}
+	p := &phoneServer{lns: lns, port: port, wifi: c.WiFi, ts: c.Tailscale, tsAddrs: ts, token: c.Token, nonces: map[string]time.Time{},
+		done: make(chan struct{}), repair: make(chan struct{}, 1), room: c.Room, subs: c.Subs, vapidPub: c.VAPIDPublic, vapidPriv: c.VAPIDPrivate}
 	if nTS > 0 {
 		if cert, err := tailnetCert(); err == nil {
 			p.cert = cert
@@ -281,6 +330,7 @@ func (a *App) startPhone(c *phoneConfig) error {
 	a.phone = p
 	a.mu.Unlock()
 	go func() { defer guard("phone notifications", nil); a.watchQuestions(p, 15*time.Second) }()
+	go func() { defer guard("phone relay", nil); a.runRelay(p, p.srv.Handler) }()
 	if p.cert != nil {
 		go func() {
 			defer guard("phone certificate", nil)
@@ -306,7 +356,7 @@ func (a *App) startPhone(c *phoneConfig) error {
 			}
 		}()
 	}
-	log.Printf("phone page listening on port %d (wifi %v)", port, c.WiFi)
+	log.Printf("phone page on (relay; tailscale %v, wifi %v, port %d)", c.Tailscale, c.WiFi, port)
 	return nil
 }
 
@@ -535,25 +585,25 @@ type phoneGarden struct {
 func (a *App) phoneHandler(p *phoneServer) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
-		b, _ := phoneFS.ReadFile("frontend/phone/index.html")
+		b, _ := phonepage.FS.ReadFile("index.html")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data: 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+		w.Header().Set("Content-Security-Policy", phonepage.CSP)
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		_, _ = w.Write(b)
 	})
 	static := func(path, file, ctype string) {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, _ *http.Request) {
-			b, _ := phoneFS.ReadFile(file)
+			b, _ := phonepage.FS.ReadFile(file)
 			w.Header().Set("Content-Type", ctype)
 			w.Header().Set("Cache-Control", "no-cache")
 			_, _ = w.Write(b)
 		})
 	}
-	static("/sw.js", "frontend/phone/sw.js", "text/javascript; charset=utf-8")
-	static("/icon.png", "frontend/phone/icon.png", "image/png")
+	static("/sw.js", "sw.js", "text/javascript; charset=utf-8")
+	static("/icon.png", "icon.png", "image/png")
 	mux.HandleFunc("GET /manifest.webmanifest", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/manifest+json")
-		_, _ = w.Write([]byte(`{"name":"Tiny Systems","short_name":"Tiny Systems","start_url":"/","scope":"/","display":"standalone","background_color":"#111512","theme_color":"#111512","icons":[{"src":"/icon.png","sizes":"180x180","type":"image/png"}]}`))
+		_, _ = w.Write([]byte(phonepage.Manifest))
 	})
 	api := func(method, path string, h func(body []byte, r *http.Request) (any, error)) {
 		mux.HandleFunc(method+" "+path, func(w http.ResponseWriter, r *http.Request) {
@@ -588,7 +638,7 @@ func (a *App) phoneHandler(p *phoneServer) http.Handler {
 		return map[string]string{"key": p.vapidPub}, nil
 	})
 	api("POST", "/api/push/subscribe", func(body []byte, r *http.Request) (any, error) {
-		if r.TLS == nil {
+		if r.TLS == nil && !relayed(r) {
 			return nil, errors.New("notifications need the https address: scan the code again")
 		}
 		var sub webpush.Subscription
@@ -649,7 +699,7 @@ func (a *App) phoneHandler(p *phoneServer) http.Handler {
 	// Bound to Tailscale addresses only when Wi-Fi is off; this refuses
 	// anything that still arrives another way.
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !p.wifi {
+		if !p.wifi && !relayed(r) {
 			ad, _ := r.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr)
 			if ad == nil || !hasIP(p.tsAddrs, ad.IP) {
 				http.Error(w, "the phone page answers over Tailscale only", http.StatusForbidden)

@@ -2,14 +2,18 @@
 
 ## Unreleased
 
-- **Phone notifications.** When your tailnet has HTTPS certificates
-  switched on, the phone page is served over https at your Mac's
-  Tailscale name, and **Turn on** in it sends a notification to your
-  phone whenever a helper starts waiting for you. On iPhone, add the page
-  to the Home Screen first (iOS 16.4 or later). The Mac sends each one
-  through your phone's push service, encrypted end to end, so that
-  service sees only that a notification was sent. Unpair phones turns
-  notifications off for them too.
+- **Your phone, anywhere, nothing to install.** The phone page now opens
+  at phone.tinysystems.io: scan the code and it works over mobile data
+  as well as Wi-Fi. Your Mac connects out to that relay and keeps the
+  connection; messages between your Mac and phone are encrypted with a
+  key that exists only in the code you scanned, so the relay passes them
+  along without being able to read or forge them. Answers still run with
+  this Mac's own access. Tailscale and Wi-Fi remain, as options, under
+  "Without the relay".
+- **Notifications.** Tap Turn on in the phone page to get a notification
+  when a helper needs you (on iPhone, add the page to the Home Screen
+  first, iOS 16.4 or later). Each one goes through your phone's push
+  service, encrypted end to end.
 
 ## 0.1.9
 

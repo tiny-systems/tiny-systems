@@ -64,25 +64,24 @@ picked.
   the Dock icon. Closing the window keeps the app running so helpers can
   still reach you; click the Dock icon to bring it back, ⌘Q to quit.
 - **Answer from your phone** (Settings): switch it on and scan the code
-  with your phone. The page lists what's waiting for you across every
-  garden, with the same option buttons and Allow/Deny details as the
-  window, plus each helper's conversation and a message box. Your Mac
-  serves it (awake, app open) and answers run with this Mac's own access.
-  By default it is reachable only over [Tailscale](https://tailscale.com),
-  which encrypts it and keeps it to your own devices; that port is the
-  one opening in the setup. Every request is signed with the key in the
-  code (it never crosses the network) and can't be replayed. **Also on
-  Wi-Fi** is an opt-in: the page is plain http there, so someone who can
-  intercept traffic on that network could change the page and take over
-  the pairing. On Wi-Fi the phone keeps the key only until the tab
-  closes. **Unpair phones** makes a new code and locks out the old one.
-  **Notifications:** switch on HTTPS certificates for your tailnet (in
-  the Tailscale admin console, DNS page) and the page is served over
-  https at your Mac's Tailscale name with a real certificate; tap **Turn
-  on** in it to be notified when a helper needs you. On iPhone, add the
-  page to the Home Screen first. Notifications go through your phone's
-  push service (Apple's or Google's), encrypted end to end: the service
-  sees that one was sent, not what it says.
+  with your phone. The page opens at `phone.tinysystems.io` and works
+  anywhere your phone has internet, with nothing to install. It lists
+  what's waiting for you across every garden, with the same option
+  buttons and Allow/Deny details as the window, plus each helper's
+  conversation and a message box; **Turn on** gets you a notification
+  when a helper needs you (on iPhone, add the page to the Home Screen
+  first). Your Mac connects out to the relay (awake, app open); nothing
+  on it is reachable from the internet. Messages are AES-GCM encrypted
+  with a key that exists only in the code you scanned (a URL fragment,
+  never sent) and on the two devices, and every request is also signed
+  with it and can't be replayed, so the relay can't read, forge or
+  replay anything; it sees a room ID, sizes and timing. Answers run with
+  this Mac's own access. What you do trust is that the page the relay
+  serves is the one in this repo (`frontend/phone`). **Without the
+  relay** offers direct access over Tailscale (https with a certificate
+  when your tailnet has HTTPS certificates on) or Wi-Fi (unencrypted,
+  with a warning). **Unpair phones** makes a new code and locks out the
+  old one. The relay's source is `relay/`.
 - **Settings** (the ? button): open at login, start this Mac's gardens
   when the app opens, update checks. **Copy diagnostics** puts a report
   for support on the clipboard: versions, VMs, each garden's health and

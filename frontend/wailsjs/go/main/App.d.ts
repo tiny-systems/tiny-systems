@@ -111,6 +111,8 @@ export function SetGateway(arg1:main.Target,arg2:boolean):Promise<void>;
 
 export function SetPhone(arg1:boolean):Promise<main.PhoneStatus>;
 
+export function SetPhoneTailscale(arg1:boolean):Promise<main.PhoneStatus>;
+
 export function SetPhoneWiFi(arg1:boolean):Promise<main.PhoneStatus>;
 
 export function SetSandbox(arg1:main.Target,arg2:boolean):Promise<void>;
