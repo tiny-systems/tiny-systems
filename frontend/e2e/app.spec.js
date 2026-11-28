@@ -15,7 +15,7 @@ test('answering a question with an option', async ({ page }) => {
   await card.getByRole('button', { name: 'Pin to UTC' }).click();
   await expect(page.locator('.ask-card.answered')).toContainText('You answered Pin to UTC');
   await expect(page.locator('#rail-badge')).toHaveText('1');
-  await expect(page.locator('.msg, .text').filter({ hasText: 'Got it' }).first()).toBeVisible({ timeout: 5000 });
+  await expect(page.locator('#pane-body')).toContainText('Got it', { timeout: 5000 });
 });
 
 test('sending a message', async ({ page }) => {
@@ -238,4 +238,32 @@ test('a preset saves New helper choices and fills them back', async ({ page }) =
   await page.locator('#new-preset').selectOption('Shop work');
   await expect(page.locator('#new-repo')).toHaveValue('https://github.com/acme/shop');
   await expect(page.locator('#new-form input[name=memory]')).toHaveValue('8');
+});
+
+test('the chat shows the helper\'s own conversation: replies, steps and its to-do list', async ({ page }) => {
+  await page.goto('/?select=s-fern');
+  const body = page.locator('#pane-body');
+  await expect(body).toContainText('local time zone');
+  await expect(page.locator('.tstep').filter({ hasText: 'FAKE_DATE' })).toContainText('failed');
+  await expect(page.locator('.todo')).toContainText('2 of 4 done');
+  await page.locator('.tstep').filter({ hasText: 'delivery.ts' }).locator('.tstep-h').click();
+  await expect(page.locator('.diff')).toContainText('getUTCDay');
+});
+
+test('the message box suggests slash commands, takes a pasted image and can stop a working helper', async ({ page }) => {
+  await page.goto('/?select=s-basil');
+  const box = page.getByPlaceholder(/Message Basil/);
+  await box.fill('/co');
+  await expect(page.locator('.slash')).toContainText('/compact');
+  await box.press('Tab');
+  await expect(box).toHaveValue('/compact');
+  await box.fill('');
+  await box.evaluate(async (ta) => {
+    const c = document.createElement('canvas'); c.width = 8; c.height = 8;
+    const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+    const dt = new DataTransfer(); dt.items.add(new File([blob], 'shot.png', { type: 'image/png' }));
+    ta.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  });
+  await expect(page.locator('.pic')).toHaveCount(1);
+  await expect(page.locator('.composer .stop')).toBeVisible();
 });

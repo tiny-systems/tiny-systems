@@ -874,6 +874,46 @@ export namespace main {
 	    }
 	}
 	
+	export class TranscriptView {
+	    version: number;
+	    same?: boolean;
+	    entries: transcript.Entry[];
+	    earlier: boolean;
+	    none: boolean;
+	    agent?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new TranscriptView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.version = source["version"];
+	        this.same = source["same"];
+	        this.entries = this.convertValues(source["entries"], transcript.Entry);
+	        this.earlier = source["earlier"];
+	        this.none = source["none"];
+	        this.agent = source["agent"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class Update {
 	    available: boolean;
 	    version?: string;
@@ -952,6 +992,95 @@ export namespace sessions {
 		    return a;
 		}
 	}
+
+}
+
+export namespace transcript {
+	
+	export class Todo {
+	    text: string;
+	    status: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Todo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.text = source["text"];
+	        this.status = source["status"];
+	    }
+	}
+	export class Tool {
+	    name: string;
+	    verb: string;
+	    target: string;
+	    detail?: string;
+	    output?: string;
+	    added?: number;
+	    removed?: number;
+	    error?: boolean;
+	    done: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Tool(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.verb = source["verb"];
+	        this.target = source["target"];
+	        this.detail = source["detail"];
+	        this.output = source["output"];
+	        this.added = source["added"];
+	        this.removed = source["removed"];
+	        this.error = source["error"];
+	        this.done = source["done"];
+	    }
+	}
+	export class Entry {
+	    id: string;
+	    kind: string;
+	    // Go type: time
+	    at: any;
+	    text?: string;
+	    tool?: Tool;
+	    todos?: Todo[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Entry(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.kind = source["kind"];
+	        this.at = this.convertValues(source["at"], null);
+	        this.text = source["text"];
+	        this.tool = this.convertValues(source["tool"], Tool);
+	        this.todos = this.convertValues(source["todos"], Todo);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
 
 }
 

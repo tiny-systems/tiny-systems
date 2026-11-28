@@ -7,6 +7,8 @@ export function AllowHost(arg1:main.Target,arg2:string):Promise<void>;
 
 export function Answer(arg1:main.Target,arg2:main.Asking,arg3:string):Promise<void>;
 
+export function AttachImage(arg1:main.Target,arg2:string,arg3:string,arg4:string):Promise<string>;
+
 export function Changes(arg1:main.Target,arg2:string):Promise<main.Changes>;
 
 export function CheckForUpdates():Promise<boolean>;
@@ -60,6 +62,8 @@ export function Health(arg1:main.Target):Promise<fleet.Health>;
 export function Install(arg1:main.InstallRequest):Promise<void>;
 
 export function InstallLocal(arg1:main.LocalInstallRequest):Promise<void>;
+
+export function Interrupt(arg1:main.Target,arg2:string):Promise<void>;
 
 export function Local():Promise<main.LocalStatus>;
 
@@ -128,6 +132,8 @@ export function Targets():Promise<Array<main.Target>>;
 export function TermInput(arg1:string,arg2:string):Promise<void>;
 
 export function TermResize(arg1:string,arg2:number,arg3:number):Promise<void>;
+
+export function Transcript(arg1:main.Target,arg2:string,arg3:number):Promise<main.TranscriptView>;
 
 export function Updater():Promise<boolean>;
 

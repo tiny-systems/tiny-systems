@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- **The whole conversation in Chat.** Chat now shows what the helper
+  says and does, read from its own Claude Code or Codex session log:
+  its replies (with formatting and code), each step as one line (ran a
+  command, edited or wrote a file, read, searched, asked a sub-agent)
+  that opens to its output or a coloured diff, its to-do list, and when
+  it was stopped or compacted. Questions, permission cards and shown
+  files sit among them in time. Reading the log costs a small read every
+  few seconds; a resting helper keeps showing what was read last.
+- **A better message box.** Paste an image to add it to your message.
+  A **Stop** button ends what the helper is doing, like Esc in the CLI,
+  and keeps the conversation. Type `/` for the slash commands that make
+  sense from here (`/compact`, `/clear`, `/model`, `/review`, `/init`).
+  Messages sent while it works say they're queued until it finishes the
+  current step.
+- Chat keeps your place: it no longer jumps to the bottom every few
+  seconds while you scroll back, and opened steps stay open.
 - The helper list is quieter: no hint lines or helper counts under each
   garden, + appears on hover (always on an empty garden), and an asleep
   garden's name opens Gardens.

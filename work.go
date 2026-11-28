@@ -2,11 +2,13 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
@@ -213,3 +215,68 @@ func (a *App) OpenShell(t Target, session string, cols, rows int) (string, error
 }
 
 var errNotInDemo = errors.New("not available in the demo garden")
+
+// Interrupt stops what a helper is doing, like Esc at its prompt. It
+// keeps its conversation and waits for your next message.
+func (a *App) Interrupt(t Target, session string) error {
+	if isDemo(t) {
+		return nil
+	}
+	store, row, err := a.findRow(t, session)
+	if err != nil {
+		return err
+	}
+	if row.Phase != "Running" || row.Pod == "" {
+		return fmt.Errorf("%s isn't running", session)
+	}
+	ctx, cancel := context.WithTimeout(a.ctx, 20*time.Second)
+	defer cancel()
+	return store.Interrupt(ctx, row.Pod)
+}
+
+// maxPasted caps an image pasted into a message.
+const maxPasted = 20 << 20
+
+// AttachImage puts an image pasted into the message box into the
+// helper's workspace and returns its path there, for the message to
+// mention. data is base64; name is only a hint for the file's name.
+func (a *App) AttachImage(t Target, session, name, data string) (string, error) {
+	if isDemo(t) {
+		return "/workspace/uploads/" + safeName(name), nil
+	}
+	b, err := base64.StdEncoding.DecodeString(data)
+	if err != nil {
+		return "", err
+	}
+	if len(b) > maxPasted {
+		return "", fmt.Errorf("that image is over %d MB", maxPasted>>20)
+	}
+	dir, err := os.MkdirTemp("", "tiny-paste-")
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	local := filepath.Join(dir, safeName(name))
+	if err := os.WriteFile(local, b, 0o600); err != nil {
+		return "", err
+	}
+	store, err := a.store(t)
+	if err != nil {
+		return "", err
+	}
+	ctx, cancel := context.WithTimeout(a.ctx, 5*time.Minute)
+	defer cancel()
+	return store.AttachFile(ctx, session, local)
+}
+
+// safeName keeps a pasted file's name to plain characters, with a time so
+// two pastes of "image.png" don't collide.
+func safeName(name string) string {
+	ext := strings.ToLower(filepath.Ext(name))
+	switch ext {
+	case ".png", ".jpg", ".jpeg", ".gif", ".webp":
+	default:
+		ext = ".png"
+	}
+	return "pasted-" + time.Now().Format("20060102-150405.000") + ext
+}

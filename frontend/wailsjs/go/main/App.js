@@ -10,6 +10,10 @@ export function Answer(arg1, arg2, arg3) {
   return window['go']['main']['App']['Answer'](arg1, arg2, arg3);
 }
 
+export function AttachImage(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['AttachImage'](arg1, arg2, arg3, arg4);
+}
+
 export function Changes(arg1, arg2) {
   return window['go']['main']['App']['Changes'](arg1, arg2);
 }
@@ -116,6 +120,10 @@ export function Install(arg1) {
 
 export function InstallLocal(arg1) {
   return window['go']['main']['App']['InstallLocal'](arg1);
+}
+
+export function Interrupt(arg1, arg2) {
+  return window['go']['main']['App']['Interrupt'](arg1, arg2);
 }
 
 export function Local() {
@@ -252,6 +260,10 @@ export function TermInput(arg1, arg2) {
 
 export function TermResize(arg1, arg2, arg3) {
   return window['go']['main']['App']['TermResize'](arg1, arg2, arg3);
+}
+
+export function Transcript(arg1, arg2, arg3) {
+  return window['go']['main']['App']['Transcript'](arg1, arg2, arg3);
 }
 
 export function Updater() {

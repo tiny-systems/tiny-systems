@@ -113,6 +113,9 @@ type App struct {
 	emitTo func(name string, data ...any)
 	// phone is the phone page while it is on.
 	phone *phoneServer
+	// transcripts are helpers' session logs as read so far, by
+	// "context/namespace/session".
+	transcripts map[string]*transcriptState
 }
 
 func NewApp() *App {

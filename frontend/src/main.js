@@ -24,6 +24,10 @@ const state = {
   mode: 'chat',        // chat | changes | terminal | shell
   convo: [],           // messages of the selected helper
   convoFor: '',
+  // The helper's own session log, as the full conversation: what it said
+  // and each step it took. none = no log read; tiny's record is shown.
+  trx: { for: '', version: 0, entries: [], earlier: false, none: true },
+  openSteps: new Set(), // expanded steps, by entry id
   term: null,          // {id, key, name, kind, term, fit, host}
   changes: { for: '', data: null, sel: '', patch: null, error: '' },
   collapsed: new Set(), // parents whose helpers are folded, by key/name
@@ -239,10 +243,27 @@ function select(key, name, mode = 'chat') {
 async function loadConvo() {
   const r = selectedRow();
   if (!r) { state.convo = []; return; }
+  await Promise.all([
+    (async () => {
+      try {
+        state.convo = (await App.Conversation(targetOf(r.key), r.name)) || [];
+        state.convoFor = `${r.key}/${r.name}`;
+      } catch { state.convo = []; }
+    })(),
+    loadTranscript(r),
+  ]);
+}
+
+async function loadTranscript(r) {
+  const id = `${r.key}/${r.name}`;
+  const t = state.trx;
   try {
-    state.convo = (await App.Conversation(targetOf(r.key), r.name)) || [];
-    state.convoFor = `${r.key}/${r.name}`;
-  } catch { state.convo = []; }
+    const v = await App.Transcript(targetOf(r.key), r.name, t.for === id ? t.version : 0);
+    if (v.same) return;
+    state.trx = { for: id, version: v.version, entries: v.entries || [], earlier: v.earlier, none: v.none, agent: v.agent || '' };
+  } catch {
+    if (t.for !== id) state.trx = { for: id, version: 0, entries: [], earlier: false, none: true };
+  }
 }
 
 function renderPane() {
@@ -265,7 +286,20 @@ function renderPane() {
     return;
   }
   const switched = body.dataset.for !== `${r.key}/${r.name}`;
+  // Same helper, same state, chat open: update the conversation in place,
+  // keeping where you've scrolled to (following the end only if you were
+  // at it) and what you've expanded.
+  const sameChat = !switched && state.mode === 'chat' && body.dataset.kind === r.kind && body.querySelector('.chat-inner');
+  if (sameChat) {
+    const chat = body.querySelector('.chat');
+    const atEnd = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 60;
+    body.querySelector('.tabbar').replaceWith(tabbar(r));
+    renderChat(body.querySelector('.chat-inner'), r);
+    if (atEnd) chat.scrollTop = chat.scrollHeight;
+    return;
+  }
   body.dataset.for = `${r.key}/${r.name}`;
+  body.dataset.kind = r.kind;
   const live = isTermMode(state.mode) ? (state.term?.kind === state.mode && body.querySelector('.term-wrap'))
     : state.mode === 'changes' ? body.querySelector('.changes') : null;
   if (live && !switched) { body.querySelector('.tabbar').replaceWith(tabbar(r)); return; }
@@ -349,6 +383,8 @@ function helperMenu(r) {
 }
 
 function renderChat(inner, r) {
+  const tx = state.trx;
+  if (tx.for === `${r.key}/${r.name}` && !tx.none && tx.entries.length) { renderFullChat(inner, r, tx); return; }
   const msgs = state.convo;
   const out = [];
   let lastDay = '';
@@ -428,6 +464,253 @@ function renderChat(inner, r) {
   }
   seen.msgs = ids;
   seen.msgsFor = forId;
+  inner.replaceChildren(...out);
+}
+
+/* The full conversation, from the helper's own session log: your
+   messages, its replies and each step it took, with tiny's question cards
+   and shown files placed among them by time. */
+
+const STEP_ICON = {
+  Ran: '<path d="M5 7l4 5-4 5M12 17h7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+  Edited: '<path d="M5 19h4L19 9l-4-4L5 15v4ZM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>',
+  Wrote: '<path d="M7 3.5h7l4 4V20.5H7ZM14 3.5v4h4M10 13h5M10 16.5h5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>',
+  Read: '<path d="M3.5 6.5c3-1.5 6-1.5 8.5 0 2.5-1.5 5.5-1.5 8.5 0v12c-3-1.5-6-1.5-8.5 0-2.5-1.5-5.5-1.5-8.5 0ZM12 6.5v12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>',
+  find: '<circle cx="10.5" cy="10.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m15 15 4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+  web: '<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4 12h16M12 4c2.5 2.5 2.5 13.5 0 16M12 4c-2.5 2.5-2.5 13.5 0 16" fill="none" stroke="currentColor" stroke-width="1.4"/>',
+  agent: '<circle cx="12" cy="9" r="3.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M5.5 19.5c1-3.5 3.5-5 6.5-5s5.5 1.5 6.5 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
+  tool: '<path d="M14.5 5.5a4 4 0 0 0-5 5L4 16l4 4 5.5-5.5a4 4 0 0 0 5-5l-2.5 2.5-2.5-.5-.5-2.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>',
+};
+const LOOKING = new Set(['Read', 'Searched for', 'Looked for files']);
+function stepIcon(verb) {
+  const k = STEP_ICON[verb] ? verb : LOOKING.has(verb) ? 'find' : /web|Opened/.test(verb) ? 'web' : /sub-agent/.test(verb) ? 'agent' : 'tool';
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('viewBox', '0 0 24 24');
+  s.setAttribute('class', 'tstep-ic');
+  s.innerHTML = STEP_ICON[k] || STEP_ICON.find;
+  return s;
+}
+
+// A small, safe Markdown: paragraphs, lists, headings, code blocks and
+// inline code, bold and links. It builds nodes; text never becomes HTML.
+function mdEl(text) {
+  const root = el('div', 'md');
+  const inline = (parent, line) => {
+    const re = /(`[^`]+`)|(\*\*[^*]+\*\*)|(\[[^\]]+\]\((https?:\/\/[^)\s]+)\))|(https?:\/\/[^\s)]+)/g;
+    let last = 0, m;
+    while ((m = re.exec(line))) {
+      if (m.index > last) parent.append(line.slice(last, m.index));
+      if (m[1]) parent.append(el('code', '', m[1].slice(1, -1)));
+      else if (m[2]) parent.append(el('b', '', m[2].slice(2, -2)));
+      else {
+        const url = m[4] || m[5];
+        const a = el('button', 'linkish', m[3] ? m[3].slice(1, m[3].indexOf(']')) : url);
+        a.title = url;
+        a.onclick = () => BrowserOpenURL(url);
+        parent.append(a);
+      }
+      last = m.index + m[0].length;
+    }
+    if (last < line.length) parent.append(line.slice(last));
+  };
+  const lines = text.split('\n');
+  let list = null, para = null;
+  const flush = () => { list = null; para = null; };
+  for (let i = 0; i < lines.length; i++) {
+    const ln = lines[i];
+    if (/^\s*```/.test(ln)) {
+      flush();
+      const code = [];
+      for (i++; i < lines.length && !/^\s*```/.test(lines[i]); i++) code.push(lines[i]);
+      root.append(el('pre', 'code', code.join('\n')));
+      continue;
+    }
+    if (!ln.trim()) { flush(); continue; }
+    const h = /^(#{1,4})\s+(.*)$/.exec(ln);
+    if (h) { flush(); const e = el('div', 'h'); inline(e, h[2]); root.append(e); continue; }
+    const li = /^\s*(?:[-*]|\d+[.)])\s+(.*)$/.exec(ln);
+    if (li) {
+      if (!list) { list = el(/^\s*\d/.test(ln) ? 'ol' : 'ul'); root.append(list); para = null; }
+      const item = el('li'); inline(item, li[1]); list.append(item);
+      continue;
+    }
+    if (list && /^\s{2,}\S/.test(ln)) { inline(list.lastChild, ` ${ln.trim()}`); continue; }
+    list = null;
+    if (!para) { para = el('p'); root.append(para); } else para.append(el('br'));
+    inline(para, ln);
+  }
+  return root;
+}
+
+function diffEl(text) {
+  const pre = el('pre', 'diff');
+  for (const ln of text.split('\n')) {
+    const cls = ln.startsWith('+') ? 'add' : ln.startsWith('-') ? 'del' : ln.startsWith('…') ? 'more' : '';
+    pre.append(el('span', cls, `${ln}\n`));
+  }
+  return pre;
+}
+
+function stepEl(e) {
+  const t = e.tool;
+  const open = state.openSteps.has(e.id);
+  const box = el('div', 'tstep' + (t.error ? ' bad' : '') + (open ? ' open' : ''));
+  const head = el('button', 'tstep-h');
+  head.append(stepIcon(t.verb), el('span', 'verb', t.verb));
+  head.append(el('span', t.verb === 'Ran' ? 'target cmd' : 'target', t.target));
+  if (t.added || t.removed) {
+    const c = el('span', 'counts');
+    if (t.added) c.append(el('span', 'add', `+${t.added}`));
+    if (t.removed) c.append(el('span', 'del', `−${t.removed}`));
+    head.append(c);
+  }
+  head.append(t.done ? el('span', t.error ? 'st bad' : 'st ok', t.error ? 'failed' : '') : el('span', 'spin'));
+  const hasMore = t.detail || t.output;
+  head.disabled = !hasMore;
+  head.onclick = () => {
+    if (state.openSteps.has(e.id)) state.openSteps.delete(e.id); else state.openSteps.add(e.id);
+    box.replaceWith(stepEl(e));
+  };
+  box.append(head);
+  if (open && hasMore) {
+    const more = el('div', 'tstep-more');
+    if (t.detail) more.append(/^[+-]/m.test(t.detail) && (t.added || t.removed) ? diffEl(t.detail) : el('pre', 'detail', t.detail));
+    if (t.output) more.append(el('pre', 'out', t.output));
+    box.append(more);
+  }
+  return box;
+}
+
+// Reads and searches in a row fold into one line: "Looked at 4 files".
+function lookEl(group) {
+  const id = `look:${group[0].id}`;
+  const open = state.openSteps.has(id);
+  const box = el('div', 'tstep look' + (open ? ' open' : ''));
+  const head = el('button', 'tstep-h');
+  const reads = group.filter((e) => e.tool.verb === 'Read').length;
+  const label = reads === group.length ? `Read ${reads} files` : `Looked through ${group.length} files and searches`;
+  head.append(stepIcon('Read'), el('span', 'verb', label));
+  if (group.some((e) => !e.tool.done)) head.append(el('span', 'spin'));
+  head.onclick = () => {
+    if (state.openSteps.has(id)) state.openSteps.delete(id); else state.openSteps.add(id);
+    box.replaceWith(lookEl(group));
+  };
+  box.append(head);
+  if (open) {
+    const list = el('div', 'tstep-more');
+    for (const e of group) list.append(stepEl(e));
+    box.append(list);
+  }
+  return box;
+}
+
+function todoEl(e, latest) {
+  const box = el('div', 'todo' + (latest ? '' : ' old'));
+  if (!latest) { box.append(el('span', 'verb', 'Updated its to-do list')); return box; }
+  const done = e.todos.filter((t) => t.status === 'completed').length;
+  box.append(el('div', 'todo-h', `To-do · ${done} of ${e.todos.length} done`));
+  for (const t of e.todos) {
+    const row = el('div', `todo-i ${t.status}`);
+    row.append(el('span', 'box'), el('span', '', t.text));
+    box.append(row);
+  }
+  return box;
+}
+
+function renderFullChat(inner, r, tx) {
+  const entries = tx.entries;
+  // Your messages already in the log aren't repeated from tiny's record;
+  // ones it hasn't reached yet (a resting helper's inbox) still show.
+  const said = new Set(entries.filter((e) => e.kind === 'you').map((e) => e.text.trim()));
+  const extra = state.convo.filter((m) => m.from === 'helper' ? (m.question || m.file) : !said.has((m.text || '').trim()));
+  let lastAt = '';
+  const items = entries.map((e) => {
+    const at = e.at && !e.at.startsWith('0001') ? e.at : lastAt;
+    lastAt = at;
+    return { at, e };
+  });
+  for (const m of extra) items.push({ at: m.at, m });
+  items.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  const lastTodo = [...entries].reverse().find((e) => e.kind === 'todo');
+
+  const out = [];
+  if (tx.earlier) out.push(el('div', 'day', 'Earlier messages aren’t shown here. The whole conversation is in Terminal.'));
+  let lastDay = '', helperOpen = false, look = [];
+  const flushLook = () => {
+    if (!look.length) return;
+    out.push(look.length === 1 ? stepEl(look[0]) : lookEl(look));
+    look = [];
+  };
+  const helperHead = (at) => {
+    if (helperOpen) return;
+    const h = el('div', 'msg-helper head');
+    const meta = el('div', 'meta');
+    meta.append(el('b', '', helperName(r.name)), at ? clock(at) : '');
+    h.append(glyph('grow', 16, { tile: true }), meta);
+    out.push(h);
+    helperOpen = true;
+  };
+  for (const it of items) {
+    const day = it.at ? new Date(it.at).toDateString() : lastDay;
+    if (day !== lastDay && it.at) {
+      flushLook();
+      lastDay = day;
+      const today = day === new Date().toDateString();
+      out.push(el('div', 'day', `${today ? 'Today' : new Date(it.at).toLocaleDateString([], { month: 'short', day: 'numeric' })} ${clock(it.at)}`));
+      helperOpen = false;
+    }
+    const e = it.e;
+    if (e && e.kind === 'tool' && LOOKING.has(e.tool.verb)) { helperHead(it.at); look.push(e); continue; }
+    flushLook();
+    if (it.m) {
+      // tiny's own: a question card, a shown file, or a message not yet read.
+      const m = it.m;
+      if (m.from === 'you') {
+        out.push(Object.assign(el('div', 'msg-you queued'), { textContent: m.text }));
+        if (!r.paused) out.push(el('div', 'queued-note', 'Queued · it reads this when it finishes the current step'));
+        helperOpen = false;
+        continue;
+      }
+      helperHead(it.at);
+      const text = el('div', 'text indent');
+      if (m.question && m.action) { text.append(m.text, actionCard(r, m)); } else if (m.question) {
+        text.append(m.idle ? 'Finished a step and is waiting for you.' : m.text);
+        const card = el('div', 'ask-card' + (m.open ? '' : ' answered'));
+        if (m.open && (m.options || []).length) {
+          card.append(el('div', '', 'Pick one, or type below:'));
+          const opts = el('div', 'opts');
+          for (const o of m.options) { const b = el('button', 'btn small', o); b.onclick = () => answer(r, m, o); opts.append(b); }
+          card.append(opts);
+        } else if (m.open) card.append(el('div', '', 'Type your reply below.'));
+        else if (m.answer) { const a = el('div', 'answer'); a.append('You answered ', el('b', '', m.answer)); card.append(a); }
+        text.append(card);
+      } else if (m.file) { if (m.text) text.append(m.text); text.append(shownEl(r, m.file)); }
+      out.push(text);
+      continue;
+    }
+    switch (e.kind) {
+      case 'you': out.push(el('div', 'msg-you', e.text)); helperOpen = false; break;
+      case 'text': helperHead(it.at); out.push(Object.assign(mdEl(e.text), { className: 'md indent' })); break;
+      case 'tool': helperHead(it.at); out.push(stepEl(e)); break;
+      case 'todo': helperHead(it.at); out.push(todoEl(e, e === lastTodo)); break;
+      case 'note': out.push(el('div', 'day', e.text)); helperOpen = false; break;
+    }
+  }
+  flushLook();
+  if (r.kind === 'grow' && !r.question) {
+    const w = el('div', 'working');
+    w.append(el('span', 'spin'), r.activity || 'Working…');
+    out.push(w);
+  }
+  if (r.kind === 'fail' && r.message) out.push(el('div', 'problem', r.message));
+  if (r.paused) {
+    const n = el('div', 'resting');
+    n.append(el('span', '', `${helperName(r.name)} is resting. Messages wait in its inbox and it reads them when you resume it.`));
+    const b = el('button', 'btn small', 'Resume');
+    b.onclick = () => run(`${helperName(r.name)} resumed`, () => App.Resume(targetOf(r.key), r.name));
+    n.append(b);
+    out.push(n);
+  }
   inner.replaceChildren(...out);
 }
 
@@ -511,48 +794,148 @@ function openQuestion() {
   return [...state.convo].reverse().find((m) => m.question && m.open);
 }
 
+// Slash commands that make sense from here: their effect shows in the
+// conversation (or starts a new one). Ones that open a menu in the CLI
+// are left out; they belong in Terminal.
+const SLASH = {
+  claude: [
+    ['/compact', 'Shorten the conversation to free up room'],
+    ['/clear', 'Start a fresh conversation'],
+    ['/model sonnet', 'Switch to Sonnet'],
+    ['/model opus', 'Switch to Opus'],
+    ['/review', 'Review the changes so far'],
+    ['/init', 'Write a CLAUDE.md that explains the project'],
+  ],
+  codex: [
+    ['/compact', 'Shorten the conversation to free up room'],
+    ['/new', 'Start a fresh conversation'],
+    ['/review', 'Review the changes so far'],
+    ['/init', 'Write an AGENTS.md that explains the project'],
+  ],
+};
+
 function composer(r) {
   const c = el('div', 'composer');
   const inner = el('div', 'composer-inner');
   const ta = el('textarea');
   ta.rows = 1;
-  ta.placeholder = `Message ${helperName(r.name)}`;
+  ta.placeholder = `Message ${helperName(r.name)}${r.kind === 'grow' ? ' (it reads this after the current step)' : ''}`;
   const send = el('button', 'send');
   send.setAttribute('aria-label', 'Send');
   send.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   send.disabled = true;
+
+  // Images pasted into the box wait here as thumbnails until Send.
+  const pics = [];
+  const tray = el('div', 'pics');
+  tray.hidden = true;
+  const drawPics = () => {
+    tray.replaceChildren(...pics.map((p, i) => {
+      const t = el('div', 'pic');
+      const img = el('img'); img.src = p.url; img.alt = 'Pasted image';
+      const x = el('button', 'pic-x', '×');
+      x.setAttribute('aria-label', 'Remove image');
+      x.onclick = () => { pics.splice(i, 1); drawPics(); sync(); };
+      t.append(img, x);
+      return t;
+    }));
+    tray.hidden = !pics.length;
+  };
+  const sync = () => { send.disabled = !ta.value.trim() && !pics.length; };
+  ta.addEventListener('paste', (e) => {
+    const files = [...(e.clipboardData?.items || [])].filter((it) => it.kind === 'file' && it.type.startsWith('image/')).map((it) => it.getAsFile()).filter(Boolean);
+    if (!files.length) return;
+    e.preventDefault();
+    for (const f of files) {
+      const rd = new FileReader();
+      rd.onload = () => { pics.push({ name: f.name || 'image.png', url: rd.result, data: String(rd.result).split(',')[1] }); drawPics(); sync(); };
+      rd.readAsDataURL(f);
+    }
+  });
+
+  // Slash commands: suggestions while the box holds just a command.
+  const menu = el('div', 'slash');
+  menu.hidden = true;
+  let pick = 0, shown = [];
+  const agent = (state.trx.for === `${r.key}/${r.name}` && state.trx.agent) || 'claude';
+  const drawMenu = () => {
+    const v = ta.value;
+    shown = /^\/\S*( \S*)?$/.test(v) && !v.includes('\n') ? SLASH[agent].filter(([cmd]) => cmd.startsWith(v.trim()) && cmd !== v.trim()) : [];
+    pick = Math.min(pick, Math.max(0, shown.length - 1));
+    menu.replaceChildren(...shown.map(([cmd, what], i) => {
+      const b = el('button', 'slash-i' + (i === pick ? ' on' : ''));
+      b.append(el('b', '', cmd), el('span', '', what));
+      b.onmousedown = (e) => { e.preventDefault(); choose(i); };
+      return b;
+    }));
+    menu.hidden = !shown.length;
+  };
+  const choose = (i) => { ta.value = shown[i][0]; menu.hidden = true; sync(); ta.focus(); };
+
   ta.oninput = () => {
-    send.disabled = !ta.value.trim();
+    sync();
     ta.style.height = 'auto';
     ta.style.height = `${Math.min(ta.scrollHeight, 160)}px`;
+    drawMenu();
   };
   const go = async () => {
-    const v = ta.value.trim();
-    if (!v) return;
+    let v = ta.value.trim();
+    if (!v && !pics.length) return;
     send.disabled = true;
     const q = openQuestion();
     try {
+      if (pics.length) {
+        const t = targetOf(r.key);
+        const paths = [];
+        for (const p of pics) paths.push(await App.AttachImage(t, r.name, p.name, p.data));
+        v = `${v || 'Take a look at this.'}\n\n${paths.map((p) => `[Attached image: ${p}]`).join('\n')}`;
+      }
       if (q) await App.Answer(targetOf(r.key), { name: q.question, session: r.name, text: q.text, idle: !!q.idle }, v);
       else await App.SendMessage(targetOf(r.key), r.name, v);
       if (r.paused) toast(`Delivered. ${helperName(r.name)} reads it when you resume it.`);
       ta.value = '';
       ta.style.height = 'auto';
+      pics.length = 0;
+      drawPics();
+      menu.hidden = true;
       await refresh();
     } catch (e) {
       toast(friendly(e), true);
     }
-    send.disabled = !ta.value.trim();
+    sync();
   };
   send.onclick = go;
-  ta.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); go(); } };
+  ta.onkeydown = (e) => {
+    if (!menu.hidden && shown.length) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); pick = (pick + (e.key === 'ArrowDown' ? 1 : shown.length - 1)) % shown.length; drawMenu(); return; }
+      if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey && shown[pick][0].startsWith(ta.value.trim()) && shown[pick][0] !== ta.value.trim())) { e.preventDefault(); choose(pick); return; }
+      if (e.key === 'Escape') { e.preventDefault(); menu.hidden = true; return; }
+    }
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); go(); }
+  };
+  ta.onblur = () => { setTimeout(() => { menu.hidden = true; }, 100); };
+
   const attach = el('button', 'attach');
   attach.setAttribute('aria-label', 'Send files');
-  attach.title = 'Send files (or drop them here)';
+  attach.title = 'Send files (or drop them here). Paste an image to add it to your message.';
   attach.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M20 11.5 12.6 19a5 5 0 0 1-7.1-7.1l7.8-7.8a3.3 3.3 0 0 1 4.7 4.7l-7.6 7.6a1.7 1.7 0 0 1-2.4-2.4l7-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   attach.onclick = () => upload(r, null);
   inner.prepend(attach);
-  inner.append(ta, send);
-  c.append(inner);
+  inner.append(ta);
+  // Stop: while it works, end the current step the way Esc does in the CLI.
+  if (r.kind === 'grow' && !r.question && r.attachable) {
+    const stop = el('button', 'stop');
+    stop.setAttribute('aria-label', 'Stop');
+    stop.title = 'Stop what it’s doing (like Esc). It keeps the conversation and waits for you.';
+    stop.innerHTML = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor"/></svg>';
+    stop.onclick = async () => {
+      stop.disabled = true;
+      try { await App.Interrupt(targetOf(r.key), r.name); toast(`${helperName(r.name)} stopped. It’s waiting for your next message.`); await refresh(); } catch (e) { toast(friendly(e), true); stop.disabled = false; }
+    };
+    inner.append(stop);
+  }
+  inner.append(send);
+  c.append(menu, tray, inner);
   return c;
 }
 

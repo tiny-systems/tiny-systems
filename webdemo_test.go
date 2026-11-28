@@ -12,15 +12,16 @@ import (
 // serves instead of a backend: the same demo garden TINY_DEMO=1 shows, so
 // the page and the app never drift apart.
 type webDemo struct {
-	Targets       []Target             `json:"targets"`
-	Fleet         Fleet                `json:"fleet"`
-	Gardens       []Garden             `json:"gardens"`
-	Health        fleet.Health         `json:"health"`
-	Conversations map[string][]Message `json:"conversations"`
-	Shown         map[string]ShownFile `json:"shown"`
-	Changes       map[string]Changes   `json:"changes"`
-	Patches       map[string]string    `json:"patches"`
-	GardenSet     GardenSettings       `json:"gardenSettings"`
+	Targets       []Target                  `json:"targets"`
+	Fleet         Fleet                     `json:"fleet"`
+	Gardens       []Garden                  `json:"gardens"`
+	Health        fleet.Health              `json:"health"`
+	Conversations map[string][]Message      `json:"conversations"`
+	Shown         map[string]ShownFile      `json:"shown"`
+	Changes       map[string]Changes        `json:"changes"`
+	Patches       map[string]string         `json:"patches"`
+	GardenSet     GardenSettings            `json:"gardenSettings"`
+	Transcripts   map[string]TranscriptView `json:"transcripts"`
 }
 
 func buildWebDemo() webDemo {
@@ -34,6 +35,7 @@ func buildWebDemo() webDemo {
 		Shown:         map[string]ShownFile{},
 		Changes:       map[string]Changes{},
 		Patches:       demoPatches,
+		Transcripts:   map[string]TranscriptView{},
 	}
 	d.Shown[demoChart], _ = demoShown(demoChart)
 	d.Health, _ = a.Health(demoTarget())
@@ -41,6 +43,9 @@ func buildWebDemo() webDemo {
 	for _, r := range f.Rows {
 		d.Conversations[r.Name] = demoConversation(r.Name)
 		d.Changes[r.Name] = demoChanges(r.Name)
+		if v := demoTranscript(r.Name, 0); !v.None {
+			d.Transcripts[r.Name] = v
+		}
 	}
 	return d
 }

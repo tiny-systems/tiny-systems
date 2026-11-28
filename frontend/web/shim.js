@@ -43,8 +43,18 @@
     state.fleet.needsYou = rows.filter((r) => r.question).length;
     state.fleet.running = rows.filter((r) => r.phase === 'Running' && !r.paused).length;
   }
-  function reply(name, text, ms = 1400) {
-    later(ms, () => { convo(name).push({ from: 'helper', text, at: now() }); });
+  // A reply goes where a real helper's would: into its session log, which
+  // Chat shows (with the message it was answering, once read), or into
+  // tiny's record for helpers without a log.
+  let seq = 0;
+  function reply(name, text, ms = 1400, heard = '') {
+    later(ms, () => {
+      const log = state.transcripts?.[name];
+      if (!log) { convo(name).push({ from: 'helper', text, at: now() }); return; }
+      if (heard) log.entries.push({ id: `demo-you-${++seq}`, kind: 'you', at: now(), text: heard });
+      log.entries.push({ id: `demo-text-${++seq}`, kind: 'text', at: now(), text });
+      log.version += 1;
+    });
   }
 
   const names = ['s-thyme', 's-yarrow', 's-juniper', 's-willow', 's-hazel', 's-olive', 's-poppy', 's-rowan', 's-aster'];
@@ -72,6 +82,7 @@
     Health: async () => { await ready; return clone(state.health); },
     Local: async () => ({ lima: false, vms: [], hint: 'Get the app to add gardens.' }),
     Conversation: async (t, name) => { await ready; return clone(convo(name)); },
+    Transcript: async (t, name, have) => { await ready; const v = state.transcripts?.[name]; if (!v) return { none: true, entries: [] }; return v.version === have ? { version: have, same: true } : clone(v); },
     ReadShown: async (t, name, file) => { await ready; const f = state.shown?.[file]; if (!f) throw new Error(`no such file: ${file}`); return clone(f); },
     SaveShown: async () => '',
     Changes: async (t, name) => { await ready; return clone(state.changes?.[name] || { branch: 'main', files: [] }); },
@@ -147,7 +158,7 @@
     SendMessage: async (t, name, text) => {
       await ready;
       convo(name).push({ from: 'you', text, at: now() });
-      reply(name, 'Noted. I’ll take that into account as I go.');
+      reply(name, 'Noted. I’ll take that into account as I go.', 1400, text);
     },
     NewSession: async (t, req) => {
       await ready;
@@ -215,6 +226,8 @@
     ForgetPhone: async () => ({ on: false, links: [] }),
     SetPhoneWiFi: async () => ({ on: false, wifi: false, links: [] }),
     SetPhoneTailscale: async () => ({ on: false, tailscale: false, links: [] }),
+    Interrupt: async () => {},
+    AttachImage: async (t, name, file) => `/workspace/uploads/pasted-${Date.now()}.png`,
     SaveSettings: notInDemo,
     CopyDiagnostics: notInDemo,
     SetSandbox: async () => {},

@@ -28,7 +28,13 @@ helpers with what each is doing, and the conversation with the one you
 picked.
 
 - **Helpers.** Start one with a task, or with none and talk to it. Each row
-  shows its state: working, needs you, finished, stuck, resting. Answer a
+  shows its state: working, needs you, finished, stuck, resting. **Chat**
+  shows the whole conversation, read from the helper's own Claude Code or
+  Codex session log: its replies, each step it took (commands, edits with
+  a diff, reads, searches) with the result a click away, and its to-do
+  list. Paste an image into a message, press **Stop** to end what it's
+  doing (like Esc), and type `/` for slash commands such as `/compact`.
+  Answer a
   question right in the conversation, send a message, open its terminal to
   watch it work (closing the terminal leaves it running), let it rest, or
   remove it. **Changes** shows what it changed in the project, file by
