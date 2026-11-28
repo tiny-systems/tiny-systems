@@ -1324,8 +1324,64 @@ $('#help').onclick = (e) => {
   ]);
 };
 
+/* Answer from your phone: the Mac serves a small page your phone opens
+   after scanning a code. The code carries the pairing key, so it is shown
+   only here, never as text. */
+function phoneSection(st) {
+  const box = el('div', 'phone');
+  const draw = (s) => {
+    box.replaceChildren();
+    const l = el('label', 'check');
+    const c = el('input');
+    c.type = 'checkbox'; c.checked = s.on;
+    c.onchange = async () => {
+      c.disabled = true;
+      try { draw(await App.SetPhone(c.checked)); } catch (err) { toast(friendly(err), true); c.checked = !c.checked; c.disabled = false; }
+    };
+    l.append(c, 'Answer helpers from your phone');
+    box.append(l);
+    if (!s.on) {
+      box.append(el('p', 'hint', 'Your Mac shows a code; scan it with your phone to answer questions, allow requests and message helpers while you’re away from the desk.'));
+      return;
+    }
+    if (!s.links.length) {
+      box.append(el('p', 'hint warn', 'This Mac isn’t on a network your phone can reach. Join Wi-Fi or Tailscale, then switch this off and on.'));
+      return;
+    }
+    let pick = 0;
+    const qr = el('img', 'phone-qr');
+    qr.alt = 'Code to scan with your phone';
+    const where = el('p', 'hint');
+    const show = () => {
+      const k = s.links[pick];
+      qr.src = k.qr;
+      where.textContent = k.label === 'Tailscale'
+        ? `Over Tailscale (${k.host}): works anywhere your phone is on your tailnet, encrypted.`
+        : `On your Wi-Fi (${k.host}): your phone must be on the same network. Others on it can read the page but can’t answer for you.`;
+    };
+    if (s.links.length > 1) {
+      const seg = el('div', 'seg');
+      s.links.forEach((k, i) => {
+        const b = el('button', '', k.label);
+        b.type = 'button';
+        b.setAttribute('aria-pressed', String(i === pick));
+        b.onclick = () => { pick = i; for (const x of seg.children) x.setAttribute('aria-pressed', String(x === b)); show(); };
+        seg.append(b);
+      });
+      box.append(seg);
+    }
+    show();
+    const forget = el('button', 'btn small ghost', 'Unpair phones');
+    forget.type = 'button';
+    forget.onclick = async () => { try { draw(await App.ForgetPhone()); toast('Phones paired before can’t do anything now; scan the new code'); } catch (err) { toast(friendly(err), true); } };
+    box.append(qr, where, el('p', 'hint', 'Your Mac has to be awake and Tiny Systems open. Anyone holding a paired phone can answer for you.'), forget);
+  };
+  draw(st);
+  return box;
+}
+
 function openSettings() {
-  Promise.all([App.GetSettings(), App.Updater()]).then(([cur, updater]) => {
+  Promise.all([App.GetSettings(), App.Updater(), App.PhoneStatus()]).then(([cur, updater, phone]) => {
     const form = el('form');
     form.style.cssText = 'padding:0;display:flex;flex-direction:column;gap:12px';
     const check = (name, label, on) => {
@@ -1342,6 +1398,7 @@ function openSettings() {
       ...(updater ? [check('autoUpdate', 'Install updates automatically when the app quits', cur.autoUpdate)] : []),
       el('p', 'hint', 'Closing the window keeps Tiny Systems running, so helpers can still reach you. Quit with ⌘Q.'),
     );
+    form.append(phoneSection(phone));
     const save = el('button', 'btn primary', 'Save');
     save.type = 'submit';
     form.append(actionsRow(wbtn('Cancel', 'ghost', () => dismiss($('#wizard'))), save));

@@ -454,3 +454,9 @@ select { -webkit-appearance: none; appearance: none; cursor: pointer; padding-ri
 .row2.tight { align-items: end; }
 .preset-save { display: flex; gap: 6px; align-items: center; margin-top: 2px; }
 .row2.tight:has(> [hidden]) { grid-template-columns: 1fr; }
+
+/* Settings: answer from your phone */
+.phone { display: flex; flex-direction: column; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+.phone-qr { width: 184px; height: 184px; border-radius: 10px; image-rendering: pixelated; align-self: flex-start; }
+.phone .btn { align-self: flex-start; }
+.phone .seg { align-self: flex-start; }

@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **Answer from your phone** (Settings): your Mac serves a small page your
+  phone opens after scanning a code. Answer helpers' questions, allow or
+  deny their requests (every detail Allow uses is shown, as in the
+  window), read a helper's conversation and message it. Answers run with
+  this Mac's own access, exactly like a click in the window. Works on the
+  same Wi-Fi or over Tailscale while the Mac is awake and the app open.
+  Off until you switch it on; **Unpair phones** makes a new code.
+  The code's key never crosses the network: every request is signed with
+  it and can't be replayed, so others on the Wi-Fi can read the page but
+  can't answer for you. Over Tailscale the traffic is encrypted too.
+
 ## 0.1.7
 
 - **Garden settings** (the sliders button in Gardens): choose what a

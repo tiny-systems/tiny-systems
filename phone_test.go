@@ -1,0 +1,173 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+const testPhoneKey = "k3y-for-tests-only-not-a-real-pairing-key"
+
+// signed builds a request the phone page would send.
+func signed(t *testing.T, method, path, body, key, nonce string, at time.Time) *http.Request {
+	t.Helper()
+	r := httptest.NewRequest(method, path, strings.NewReader(body))
+	ms := strconv.FormatInt(at.UnixMilli(), 10)
+	r.Header.Set("X-Tiny-Time", ms)
+	r.Header.Set("X-Tiny-Nonce", nonce)
+	r.Header.Set("X-Tiny-Sig", phoneSign(key, method, path, ms, nonce, []byte(body)))
+	return r
+}
+
+func TestPhoneVerify(t *testing.T) {
+	p := &phoneServer{token: testPhoneKey, nonces: map[string]time.Time{}}
+	now := time.Now()
+	body := `{"answer":"allow"}`
+	check := func(r *http.Request, b string) error { return p.verify(r, []byte(b), now) }
+
+	if err := check(signed(t, "POST", "/api/answer", body, testPhoneKey, "nonce-0000000001", now), body); err != nil {
+		t.Fatalf("good request refused: %v", err)
+	}
+	if check(signed(t, "POST", "/api/answer", body, testPhoneKey, "nonce-0000000001", now), body) == nil {
+		t.Error("a replayed nonce must be refused")
+	}
+	if check(signed(t, "POST", "/api/answer", body, "another-key", "nonce-0000000002", now), body) == nil {
+		t.Error("a request signed with another key must be refused")
+	}
+	if check(signed(t, "POST", "/api/answer", body, testPhoneKey, "nonce-0000000003", now), `{"answer":"deny"}`) == nil {
+		t.Error("a changed body must be refused")
+	}
+	moved := signed(t, "POST", "/api/message", body, testPhoneKey, "nonce-0000000005", now)
+	moved.URL.Path = "/api/answer"
+	if check(moved, body) == nil {
+		t.Error("a request moved to another path must be refused")
+	}
+	if err := check(signed(t, "POST", "/api/answer", body, testPhoneKey, "nonce-0000000006", now.Add(-2*time.Minute)), body); err == nil || !strings.Contains(err.Error(), "clock") {
+		t.Errorf("an old request must be refused for its clock, got %v", err)
+	}
+	if check(signed(t, "POST", "/api/answer", body, testPhoneKey, "short", now), body) == nil {
+		t.Error("a short nonce must be refused")
+	}
+}
+
+func phoneApp(t *testing.T) (*App, http.Handler) {
+	t.Helper()
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("TINY_DEMO", "1")
+	a := NewApp()
+	a.ctx = context.Background()
+	p := &phoneServer{token: testPhoneKey, nonces: map[string]time.Time{}}
+	return a, a.phoneHandler(p)
+}
+
+var nonceN int
+
+func do(t *testing.T, h http.Handler, method, path, body string) (int, string) {
+	t.Helper()
+	nonceN++
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, signed(t, method, path, body, testPhoneKey, "test-nonce-"+strconv.Itoa(1e6+nonceN), time.Now()))
+	b, _ := io.ReadAll(w.Result().Body)
+	return w.Code, string(b)
+}
+
+func TestPhoneHandler(t *testing.T) {
+	_, h := phoneApp(t)
+
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "Pair this phone first") || !strings.Contains(w.Header().Get("Content-Security-Policy"), "connect-src 'self'") {
+		t.Fatalf("page: %d %q", w.Code, w.Header())
+	}
+
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/api/fleet", nil))
+	if w.Code != http.StatusUnauthorized {
+		t.Errorf("unsigned fleet read: %d, want 401", w.Code)
+	}
+
+	code, body := do(t, h, "GET", "/api/fleet", "")
+	var gardens []phoneGarden
+	if err := json.Unmarshal([]byte(body), &gardens); code != 200 || err != nil || len(gardens) == 0 {
+		t.Fatalf("fleet: %d %s", code, body)
+	}
+	waiting := 0
+	for _, r := range gardens[0].Rows {
+		if r.Question != nil {
+			waiting++
+		}
+	}
+	if waiting != 2 {
+		t.Errorf("demo garden should have 2 waiting, got %d", waiting)
+	}
+
+	ans := func(q, a string) (int, string) {
+		b, _ := json.Marshal(map[string]string{"context": demoContext, "namespace": "demo", "question": q, "answer": a})
+		return do(t, h, "POST", "/api/answer", string(b))
+	}
+	if code, body := ans("q-rue", "allow"); code != 200 {
+		t.Errorf("answer: %d %s", code, body)
+	}
+	if code, body := ans("q-nope", "allow"); code != 400 || !strings.Contains(body, "already answered") {
+		t.Errorf("unknown question: %d %s", code, body)
+	}
+	if code, _ := ans("q-fern", "  "); code != 400 {
+		t.Errorf("an empty answer must be refused, got %d", code)
+	}
+
+	b, _ := json.Marshal(map[string]string{"context": "someone-elses-cluster", "namespace": "tiny", "session": "s-x", "text": "hi"})
+	if code, body := do(t, h, "POST", "/api/message", string(b)); code != 400 || !strings.Contains(body, "isn’t in Tiny Systems") {
+		t.Errorf("a garden the app doesn't know: %d %s", code, body)
+	}
+
+	if code, body := do(t, h, "GET", "/api/conversation?context="+demoContext+"&namespace=demo&session=s-fern", ""); code != 200 || !strings.HasPrefix(body, "[") {
+		t.Errorf("conversation: %d %s", code, body)
+	}
+
+	big := strings.Repeat("x", phoneBodyLimit+10)
+	if code, _ := do(t, h, "POST", "/api/message", big); code != 400 {
+		t.Errorf("an oversized body must be refused, got %d", code)
+	}
+}
+
+func TestPhoneOnOff(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	a := NewApp()
+	a.ctx = context.Background()
+	st, err := a.SetPhone(true)
+	if err != nil || !st.On {
+		t.Fatalf("on: %+v %v", st, err)
+	}
+	c := loadPhone()
+	if !c.On || c.Port == 0 || len(c.Token) < 40 {
+		t.Fatalf("saved config: on=%v port=%d key length %d", c.On, c.Port, len(c.Token))
+	}
+	res, err := http.Get("http://127.0.0.1:" + strconv.Itoa(c.Port) + "/")
+	if err != nil || res.StatusCode != 200 {
+		t.Fatalf("page not served: %v", err)
+	}
+	_ = res.Body.Close()
+	for _, l := range st.Links {
+		if strings.Contains(l.Host, c.Token) || !strings.Contains(l.URL, c.Token) || !strings.HasPrefix(l.QR, "data:image/svg+xml;base64,") {
+			t.Errorf("link %s: the key belongs in the QR URL only", l.Label)
+		}
+	}
+
+	old := c.Token
+	if _, err := a.ForgetPhone(); err != nil || loadPhone().Token == old || a.phone.key() == old {
+		t.Error("forget should replace the key, saved and live")
+	}
+
+	if st, err := a.SetPhone(false); err != nil || st.On || loadPhone().On {
+		t.Errorf("off: %+v %v", st, err)
+	}
+	if _, err := http.Get("http://127.0.0.1:" + strconv.Itoa(c.Port) + "/"); err == nil {
+		t.Error("the page should stop listening when switched off")
+	}
+}

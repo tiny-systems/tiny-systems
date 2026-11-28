@@ -63,6 +63,17 @@ picked.
 - **Notifications** when a helper starts waiting for you, and the count on
   the Dock icon. Closing the window keeps the app running so helpers can
   still reach you; click the Dock icon to bring it back, ⌘Q to quit.
+- **Answer from your phone** (Settings): switch it on and scan the code
+  with your phone. The page lists what's waiting for you across every
+  garden, with the same option buttons and Allow/Deny details as the
+  window, plus each helper's conversation and a message box. Your Mac
+  serves it (awake, app open), over the same Wi-Fi or Tailscale, and
+  answers run with this Mac's own access. While it's on, the app listens
+  on a port on your network; that's the one open port in the setup.
+  Requests are signed with the key in the code (it never crosses the
+  network), so others on the Wi-Fi can read the page but can't answer,
+  allow or message for you. Use Tailscale if you want it encrypted.
+  **Unpair phones** makes a new code and locks out the old one.
 - **Settings** (the ? button): open at login, start this Mac's gardens
   when the app opens, update checks. **Copy diagnostics** puts a report
   for support on the clipboard: versions, VMs, each garden's health and

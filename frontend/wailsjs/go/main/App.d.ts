@@ -45,6 +45,8 @@ export function Fleet(arg1:main.Target):Promise<main.Fleet>;
 
 export function Folder(arg1:string):Promise<main.FolderInfo>;
 
+export function ForgetPhone():Promise<main.PhoneStatus>;
+
 export function GardenSettings(arg1:main.Target):Promise<main.GardenSettings>;
 
 export function Gardens():Promise<Array<main.Garden>>;
@@ -70,6 +72,8 @@ export function OpenShell(arg1:main.Target,arg2:string,arg3:number,arg4:number):
 export function OpenTerminal(arg1:main.Target,arg2:string,arg3:number,arg4:number):Promise<string>;
 
 export function Pause(arg1:main.Target,arg2:string):Promise<void>;
+
+export function PhoneStatus():Promise<main.PhoneStatus>;
 
 export function PickFolder(arg1:string):Promise<string>;
 
@@ -104,6 +108,8 @@ export function SetEgressMode(arg1:main.Target,arg2:string):Promise<void>;
 export function SetFederation(arg1:main.Target,arg2:main.FederationInfo):Promise<void>;
 
 export function SetGateway(arg1:main.Target,arg2:boolean):Promise<void>;
+
+export function SetPhone(arg1:boolean):Promise<main.PhoneStatus>;
 
 export function SetSandbox(arg1:main.Target,arg2:boolean):Promise<void>;
 

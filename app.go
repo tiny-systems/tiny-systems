@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"runtime/debug"
@@ -110,6 +111,8 @@ type App struct {
 	shipping map[string]string
 	// emitTo, when set, receives events instead of the window (tests).
 	emitTo func(name string, data ...any)
+	// phone is the phone page while it is on.
+	phone *phoneServer
 }
 
 func NewApp() *App {
@@ -123,6 +126,13 @@ func (a *App) startup(ctx context.Context) {
 	includeDefaultKubeconfig()
 	installReopen()
 	startUpdater(loadSettings())
+	if c := loadPhone(); c.On && !demoOn() {
+		if err := a.startPhone(&c); err != nil {
+			log.Printf("phone page: %v", err)
+		} else {
+			_ = savePhone(c)
+		}
+	}
 	if !demoOn() && loadSettings().StartVMs {
 		go func() { defer guard("start VMs", nil); a.startVMs() }()
 	}
@@ -150,6 +160,7 @@ func includeDefaultKubeconfig() {
 }
 
 func (a *App) shutdown(context.Context) {
+	a.stopPhone()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for _, t := range a.terms {

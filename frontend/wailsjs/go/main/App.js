@@ -86,6 +86,10 @@ export function Folder(arg1) {
   return window['go']['main']['App']['Folder'](arg1);
 }
 
+export function ForgetPhone() {
+  return window['go']['main']['App']['ForgetPhone']();
+}
+
 export function GardenSettings(arg1) {
   return window['go']['main']['App']['GardenSettings'](arg1);
 }
@@ -136,6 +140,10 @@ export function OpenTerminal(arg1, arg2, arg3, arg4) {
 
 export function Pause(arg1, arg2) {
   return window['go']['main']['App']['Pause'](arg1, arg2);
+}
+
+export function PhoneStatus() {
+  return window['go']['main']['App']['PhoneStatus']();
 }
 
 export function PickFolder(arg1) {
@@ -204,6 +212,10 @@ export function SetFederation(arg1, arg2) {
 
 export function SetGateway(arg1, arg2) {
   return window['go']['main']['App']['SetGateway'](arg1, arg2);
+}
+
+export function SetPhone(arg1) {
+  return window['go']['main']['App']['SetPhone'](arg1);
 }
 
 export function SetSandbox(arg1, arg2) {
