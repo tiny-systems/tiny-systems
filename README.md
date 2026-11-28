@@ -67,13 +67,15 @@ picked.
   with your phone. The page lists what's waiting for you across every
   garden, with the same option buttons and Allow/Deny details as the
   window, plus each helper's conversation and a message box. Your Mac
-  serves it (awake, app open), over the same Wi-Fi or Tailscale, and
-  answers run with this Mac's own access. While it's on, the app listens
-  on a port on your network; that's the one open port in the setup.
-  Requests are signed with the key in the code (it never crosses the
-  network), so others on the Wi-Fi can read the page but can't answer,
-  allow or message for you. Use Tailscale if you want it encrypted.
-  **Unpair phones** makes a new code and locks out the old one.
+  serves it (awake, app open) and answers run with this Mac's own access.
+  By default it is reachable only over [Tailscale](https://tailscale.com),
+  which encrypts it and keeps it to your own devices; that port is the
+  one opening in the setup. Every request is signed with the key in the
+  code (it never crosses the network) and can't be replayed. **Also on
+  Wi-Fi** is an opt-in: the page is plain http there, so someone who can
+  intercept traffic on that network could change the page and take over
+  the pairing. On Wi-Fi the phone keeps the key only until the tab
+  closes. **Unpair phones** makes a new code and locks out the old one.
 - **Settings** (the ? button): open at login, start this Mac's gardens
   when the app opens, update checks. **Copy diagnostics** puts a report
   for support on the clipboard: versions, VMs, each garden's health and

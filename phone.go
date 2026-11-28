@@ -32,14 +32,19 @@ a phone. The Mac serves it, not the garden, so an answer runs with this
 Mac's own kube access exactly as a click in the window does; tiny's gate
 (your credentials carry out what you allow) stays whole.
 
-It is off until switched on in Settings, and it listens on this Mac's
-network while on. Pairing is a QR code holding a random key in the URL's
-fragment, which browsers never send. The key itself never crosses the
-network either: every request is signed with it (HMAC-SHA256 over the
-method, path, time, a one-use nonce and the body), so someone on the same
-Wi-Fi can read what the page shows but cannot answer, approve or message
-for you, or replay a request they saw. Over Tailscale the traffic is
-encrypted too.
+It is off until switched on in Settings. By default it listens only on
+this Mac's Tailscale addresses: WireGuard encrypts the traffic and only
+devices on your tailnet can reach it. Pairing is a QR code holding a
+random key in the URL's fragment, which browsers never send, and every
+request is signed with it (HMAC-SHA256 over the method, path, time, a
+one-use nonce and the body), so a request seen once can't be replayed.
+
+Wi-Fi is an opt-in with a warning, because plain http there can't be made
+safe against someone who can intercept traffic: they could serve the
+phone a changed page that reads the key. Signing still stops a listener
+who only watches, and the page keeps the key only in memory on a non-
+Tailscale address (another device can hold that address on another
+network, and would share its storage).
 */
 
 //go:embed frontend/phone/index.html
@@ -55,7 +60,9 @@ const (
 // phoneConfig is what survives a restart: whether the page is on, the
 // port (so the phone's bookmark keeps working) and the pairing key.
 type phoneConfig struct {
-	On    bool   `json:"on"`
+	On bool `json:"on"`
+	// WiFi also serves the page on the local network, not only Tailscale.
+	WiFi  bool   `json:"wifi"`
 	Port  int    `json:"port"`
 	Token string `json:"token"`
 }
@@ -91,6 +98,7 @@ func newPhoneToken() string {
 // PhoneStatus is what Settings shows about the phone page.
 type PhoneStatus struct {
 	On    bool       `json:"on"`
+	WiFi  bool       `json:"wifi"`
 	Links []PhoneURL `json:"links"`
 	Error string     `json:"error,omitempty"`
 }
@@ -106,7 +114,9 @@ type PhoneURL struct {
 // phoneServer is the running page.
 type phoneServer struct {
 	srv   *http.Server
+	lns   []net.Listener
 	port  int
+	wifi  bool
 	token string
 
 	mu     sync.Mutex
@@ -119,9 +129,9 @@ func (a *App) PhoneStatus() PhoneStatus {
 	p := a.phone
 	a.mu.Unlock()
 	if p == nil {
-		return PhoneStatus{Links: []PhoneURL{}}
+		return PhoneStatus{WiFi: loadPhone().WiFi, Links: []PhoneURL{}}
 	}
-	return PhoneStatus{On: true, Links: phoneLinks(p.port, p.key())}
+	return PhoneStatus{On: true, WiFi: p.wifi, Links: phoneLinks(p.port, p.key(), p.wifi)}
 }
 
 func (p *phoneServer) key() string {
@@ -140,6 +150,19 @@ func (a *App) SetPhone(on bool) (PhoneStatus, error) {
 	}
 	if err := a.startPhone(&c); err != nil {
 		return a.PhoneStatus(), err
+	}
+	return a.PhoneStatus(), savePhone(c)
+}
+
+// SetPhoneWiFi also serves the page on the local network (true), or only
+// over Tailscale. It restarts the page if it is on.
+func (a *App) SetPhoneWiFi(on bool) (PhoneStatus, error) {
+	c := loadPhone()
+	c.WiFi = on
+	if c.On {
+		if err := a.startPhone(&c); err != nil {
+			return a.PhoneStatus(), err
+		}
 	}
 	return a.PhoneStatus(), savePhone(c)
 }
@@ -170,27 +193,58 @@ func (a *App) startPhone(c *phoneConfig) error {
 	if c.Token == "" {
 		c.Token = newPhoneToken()
 	}
-	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", c.Port))
+	hosts := []string{""} // every address, Wi-Fi included
+	if !c.WiFi {
+		hosts = nil
+		for _, ip := range phoneAddrs() {
+			if tailscale.Contains(ip) {
+				hosts = append(hosts, ip.String())
+			}
+		}
+		if len(hosts) == 0 {
+			return errors.New("Tailscale isn’t connected on this Mac: connect it (on the phone too), or allow Wi-Fi")
+		}
+	}
+	lns, port, err := listenAll(hosts, c.Port)
 	if err != nil && c.Port != 0 {
-		ln, err = net.Listen("tcp", ":0")
+		lns, port, err = listenAll(hosts, 0)
 	}
 	if err != nil {
 		return fmt.Errorf("the phone page could not listen: %w", err)
 	}
-	c.Port = ln.Addr().(*net.TCPAddr).Port
-	p := &phoneServer{port: c.Port, token: c.Token, nonces: map[string]time.Time{}}
+	c.Port = port
+	p := &phoneServer{lns: lns, port: port, wifi: c.WiFi, token: c.Token, nonces: map[string]time.Time{}}
 	p.srv = &http.Server{Handler: a.phoneHandler(p), ReadHeaderTimeout: 10 * time.Second}
 	a.mu.Lock()
 	a.phone = p
 	a.mu.Unlock()
-	go func() {
-		defer guard("phone page", nil)
-		if err := p.srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Printf("phone page: %v", err)
-		}
-	}()
-	log.Printf("phone page listening on port %d", c.Port)
+	for _, ln := range lns {
+		go func() {
+			defer guard("phone page", nil)
+			if err := p.srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				log.Printf("phone page: %v", err)
+			}
+		}()
+	}
+	log.Printf("phone page listening on port %d (wifi %v)", port, c.WiFi)
 	return nil
+}
+
+// listenAll listens on the same port on every host; port 0 picks one.
+func listenAll(hosts []string, port int) ([]net.Listener, int, error) {
+	var lns []net.Listener
+	for _, h := range hosts {
+		ln, err := net.Listen("tcp", net.JoinHostPort(h, strconv.Itoa(port)))
+		if err != nil {
+			for _, l := range lns {
+				_ = l.Close()
+			}
+			return nil, 0, err
+		}
+		port = ln.Addr().(*net.TCPAddr).Port
+		lns = append(lns, ln)
+	}
+	return lns, port, nil
 }
 
 func (a *App) stopPhone() {
@@ -199,6 +253,9 @@ func (a *App) stopPhone() {
 	a.phone = nil
 	a.mu.Unlock()
 	if p != nil {
+		for _, ln := range p.lns {
+			_ = ln.Close()
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		_ = p.srv.Shutdown(ctx)
@@ -207,12 +264,14 @@ func (a *App) stopPhone() {
 
 // phoneLinks lists the addresses a phone can reach this Mac on: its local
 // network and Tailscale.
-func phoneLinks(port int, token string) []PhoneURL {
+func phoneLinks(port int, token string, wifi bool) []PhoneURL {
 	out := []PhoneURL{}
 	for _, ip := range phoneAddrs() {
 		label := "Wi-Fi"
 		if tailscale.Contains(ip) {
 			label = "Tailscale"
+		} else if !wifi {
+			continue
 		}
 		host := net.JoinHostPort(ip.String(), strconv.Itoa(port))
 		u := "http://" + host + "/#k=" + url.QueryEscape(token)
@@ -394,7 +453,18 @@ func (a *App) phoneHandler(p *phoneServer) http.Handler {
 		}
 		return map[string]bool{"ok": true}, a.SendMessage(t, req.Session, req.Text)
 	})
-	return mux
+	// Bound to Tailscale addresses only when Wi-Fi is off; this refuses
+	// anything that still arrives another way.
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !p.wifi {
+			ad, _ := r.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr)
+			if ad == nil || !tailscale.Contains(ad.IP) {
+				http.Error(w, "the phone page answers over Tailscale only", http.StatusForbidden)
+				return
+			}
+		}
+		mux.ServeHTTP(w, r)
+	})
 }
 
 // phoneTarget finds a garden the app knows. The phone names one; it can't

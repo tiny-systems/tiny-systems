@@ -218,6 +218,10 @@ export function SetPhone(arg1) {
   return window['go']['main']['App']['SetPhone'](arg1);
 }
 
+export function SetPhoneWiFi(arg1) {
+  return window['go']['main']['App']['SetPhoneWiFi'](arg1);
+}
+
 export function SetSandbox(arg1, arg2) {
   return window['go']['main']['App']['SetSandbox'](arg1, arg2);
 }

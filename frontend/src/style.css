@@ -120,9 +120,9 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 .tile-ask { background: var(--amber-bg); }
 .tile-done { background: #F07FA31C; }
 .tile-fail { background: var(--red-bg); }
-.glyph .g-stroke { stroke: var(--leaf-2); stroke-width: 1.8; stroke-linecap: round; fill: none; }
-.glyph .g-leaf { fill: var(--leaf); }
-.glyph .g-leaf2 { fill: var(--leaf-2); }
+.glyph .g-stroke, .mark .g-stroke { stroke: var(--leaf-2); stroke-width: 1.8; stroke-linecap: round; fill: none; }
+.glyph .g-leaf, .mark .g-leaf { fill: var(--leaf); }
+.glyph .g-leaf2, .mark .g-leaf2 { fill: var(--leaf-2); }
 .glyph .g-seed { fill: #B08455; }
 .glyph .g-bud { fill: var(--amber); }
 .glyph .g-petals { fill: var(--petal); }

@@ -1340,12 +1340,21 @@ function phoneSection(st) {
     };
     l.append(c, 'Answer helpers from your phone');
     box.append(l);
+    const wl = el('label', 'check');
+    const wc = el('input');
+    wc.type = 'checkbox'; wc.checked = s.wifi;
+    wc.onchange = async () => {
+      wc.disabled = true;
+      try { draw(await App.SetPhoneWiFi(wc.checked)); } catch (err) { toast(friendly(err), true); wc.checked = !wc.checked; wc.disabled = false; }
+    };
+    wl.append(wc, 'Also on Wi-Fi, not only Tailscale');
     if (!s.on) {
-      box.append(el('p', 'hint', 'Your Mac shows a code; scan it with your phone to answer questions, allow requests and message helpers while you’re away from the desk.'));
+      box.append(el('p', 'hint', 'Scan a code with your phone to answer questions, allow requests and message helpers while you’re away from the desk. It works over Tailscale, which encrypts it and keeps it to your own devices.'), wl);
+      if (s.wifi) box.append(el('p', 'hint warn', 'On Wi-Fi the page isn’t encrypted. Anyone who can intercept traffic on that network could change the page and take over your phone’s pairing, then answer for you. Use it only on a network you trust.'));
       return;
     }
     if (!s.links.length) {
-      box.append(el('p', 'hint warn', 'This Mac isn’t on a network your phone can reach. Join Wi-Fi or Tailscale, then switch this off and on.'));
+      box.append(el('p', 'hint warn', 'This Mac isn’t on a network your phone can reach. Connect Tailscale, then switch this off and on.'), wl);
       return;
     }
     let pick = 0;
@@ -1357,7 +1366,7 @@ function phoneSection(st) {
       qr.src = k.qr;
       where.textContent = k.label === 'Tailscale'
         ? `Over Tailscale (${k.host}): works anywhere your phone is on your tailnet, encrypted.`
-        : `On your Wi-Fi (${k.host}): your phone must be on the same network. Others on it can read the page but can’t answer for you.`;
+        : `On your Wi-Fi (${k.host}): not encrypted. Someone who can intercept traffic on this network could take over the pairing. Your phone forgets the code here and asks you to scan again.`;
     };
     if (s.links.length > 1) {
       const seg = el('div', 'seg');
@@ -1374,7 +1383,7 @@ function phoneSection(st) {
     const forget = el('button', 'btn small ghost', 'Unpair phones');
     forget.type = 'button';
     forget.onclick = async () => { try { draw(await App.ForgetPhone()); toast('Phones paired before can’t do anything now; scan the new code'); } catch (err) { toast(friendly(err), true); } };
-    box.append(qr, where, el('p', 'hint', 'Your Mac has to be awake and Tiny Systems open. Anyone holding a paired phone can answer for you.'), forget);
+    box.append(qr, where, el('p', 'hint', 'Your Mac has to be awake and Tiny Systems open. Anyone holding a paired phone can answer for you.'), wl, forget);
   };
   draw(st);
   return box;

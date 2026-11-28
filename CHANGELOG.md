@@ -6,12 +6,13 @@
   phone opens after scanning a code. Answer helpers' questions, allow or
   deny their requests (every detail Allow uses is shown, as in the
   window), read a helper's conversation and message it. Answers run with
-  this Mac's own access, exactly like a click in the window. Works on the
-  same Wi-Fi or over Tailscale while the Mac is awake and the app open.
-  Off until you switch it on; **Unpair phones** makes a new code.
-  The code's key never crosses the network: every request is signed with
-  it and can't be replayed, so others on the Wi-Fi can read the page but
-  can't answer for you. Over Tailscale the traffic is encrypted too.
+  this Mac's own access, exactly like a click in the window. Off until you
+  switch it on; reachable only over Tailscale unless you also allow
+  Wi-Fi, which says plainly what that risks. Requests are signed with the
+  code's key, which never crosses the network. **Unpair phones** makes a
+  new code.
+- The sprout in the empty helper pane and the rail shows in green again
+  (it was drawn black on the dark background).
 
 ## 0.1.7
 

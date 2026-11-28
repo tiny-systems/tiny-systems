@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -62,7 +63,7 @@ func phoneApp(t *testing.T) (*App, http.Handler) {
 	t.Setenv("TINY_DEMO", "1")
 	a := NewApp()
 	a.ctx = context.Background()
-	p := &phoneServer{token: testPhoneKey, nonces: map[string]time.Time{}}
+	p := &phoneServer{token: testPhoneKey, wifi: true, nonces: map[string]time.Time{}}
 	return a, a.phoneHandler(p)
 }
 
@@ -140,6 +141,9 @@ func TestPhoneOnOff(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	a := NewApp()
 	a.ctx = context.Background()
+	if _, err := a.SetPhoneWiFi(true); err != nil { // CI has no Tailscale
+		t.Fatal(err)
+	}
 	st, err := a.SetPhone(true)
 	if err != nil || !st.On {
 		t.Fatalf("on: %+v %v", st, err)
@@ -169,5 +173,31 @@ func TestPhoneOnOff(t *testing.T) {
 	}
 	if _, err := http.Get("http://127.0.0.1:" + strconv.Itoa(c.Port) + "/"); err == nil {
 		t.Error("the page should stop listening when switched off")
+	}
+}
+
+func TestPhoneTailscaleOnly(t *testing.T) {
+	a, _ := phoneApp(t)
+	h := a.phoneHandler(&phoneServer{token: testPhoneKey, nonces: map[string]time.Time{}})
+	for _, ip := range []string{"192.168.1.20", "100.101.102.103"} {
+		r := httptest.NewRequest("GET", "/", nil)
+		r = r.WithContext(context.WithValue(r.Context(), http.LocalAddrContextKey, &net.TCPAddr{IP: net.ParseIP(ip), Port: 4000}))
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		want := http.StatusForbidden
+		if strings.HasPrefix(ip, "100.") {
+			want = http.StatusOK
+		}
+		if w.Code != want {
+			t.Errorf("request to %s with Wi-Fi off: %d, want %d", ip, w.Code, want)
+		}
+	}
+	t.Setenv("HOME", t.TempDir())
+	if links := phoneLinks(4000, testPhoneKey, false); len(links) > 0 {
+		for _, l := range links {
+			if l.Label != "Tailscale" {
+				t.Errorf("Wi-Fi off still offers %s", l.Label)
+			}
+		}
 	}
 }
