@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **The helper list, tidied.** Every helper says its state in words and
+  colour (Needs you, Working, Resting, Stuck, Finished) before what it's
+  doing. Garden headers read the same way everywhere: name, how many
+  helpers (or empty, asleep), and + on the right. An empty garden offers
+  Start one; one that can't be reached offers Open Gardens. The tabs
+  show counts, and New is a labelled button that no longer gets cut off
+  by the search box.
+
 ## 0.1.8
 
 - **Answer from your phone** (Settings): your Mac serves a small page your

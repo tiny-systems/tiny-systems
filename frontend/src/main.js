@@ -129,7 +129,10 @@ function renderList() {
   syncPhase();
   const rows = allRows();
   const asks = rows.filter((r) => r.kind === 'ask').length;
+  const working = rows.filter((r) => r.kind === 'grow').length;
   $('#count-ask').textContent = asks ? String(asks) : '';
+  $('#count-all').textContent = rows.length ? String(rows.length) : '';
+  $('#count-grow').textContent = working ? String(working) : '';
   const q = state.query.toLowerCase();
   const show = rows.filter((r) => (state.filter === 'all' || r.kind === state.filter) &&
     (!q || `${helperName(r.name)} ${r.title} ${r.task} ${r.activity}`.toLowerCase().includes(q)));
@@ -140,11 +143,17 @@ function renderList() {
     const f = state.fleets[key];
     const mine = show.filter((r) => r.key === key);
     if (!mine.length && (state.filter !== 'all' || q)) continue;
-    const g = el('div', 'group' + (f && !f.error && !(f.rows || []).length ? ' empty' : ''));
-    const dot = el('span', 'gdot' + (f?.error ? ' asleep' : ''));
+    // Every garden header says the same three things in the same places:
+    // reachable or not, its name with what's in it, and + on the right.
     const n = (f?.rows || []).length;
-    g.append(dot, el('span', 'gn', gardenName(t)), el('span', 'gc', f?.error ? 'asleep' : n ? String(n) : ''));
-    if (!f?.error) {
+    const asleep = !!f?.error;
+    const empty = f && !asleep && !n;
+    const g = el('div', 'group' + (empty ? ' empty' : '') + (asleep ? ' asleep' : ''));
+    const dot = el('span', 'gdot' + (asleep ? ' asleep' : !f ? ' wait' : ''));
+    const gn = el('span', 'gn');
+    gn.append(el('b', '', gardenName(t)), el('span', 'gm', !f ? 'connecting…' : asleep ? 'asleep' : empty ? 'empty' : `${n} helper${n === 1 ? '' : 's'}`));
+    g.append(dot, gn);
+    if (f && !asleep) {
       const add = el('button', 'gadd');
       add.setAttribute('aria-label', `New helper in ${gardenName(t)}`);
       add.title = `New helper in ${gardenName(t)}`;
@@ -153,6 +162,13 @@ function renderList() {
       g.append(add);
     }
     out.push(g);
+    if (!q && state.filter === 'all' && (empty || asleep)) {
+      const hint = el('div', 'ghint');
+      const act = el('button', 'linkish', empty ? 'Start one' : 'Open Gardens');
+      act.onclick = () => (empty ? openNew(t) : setView('gardens'));
+      hint.append(empty ? 'No helpers yet' : 'Can’t reach this garden', ' · ', act);
+      out.push(hint);
+    }
     const kids = {};
     for (const r of f?.rows || []) if (r.parent) kids[r.parent] = (kids[r.parent] || 0) + 1;
     for (const r of mine) {
@@ -184,9 +200,14 @@ function rowEl(r, kids = 0) {
   name.append(helperName(r.name));
   const chipText = repoLabel(r.task) || (r.command ? 'command' : '');
   if (chipText) name.append(el('span', 'chip', chipText));
-  const preview = r.question ? (r.question.idle ? 'Waiting for you' : r.question.text)
-    : r.kind === 'fail' ? (r.message || 'Stuck') : (r.activity || r.title || r.task || STATE[r.kind]);
-  b.append(glyph(r.kind, 20, { tile: true }), name, el('span', 'time', r.age), el('div', 'preview', preview));
+  // The state is always spelled out, in its colour, before what it's doing:
+  // a grey tile alone didn't say "resting".
+  const detail = r.question ? (r.question.idle ? 'finished its turn' : r.question.text)
+    : r.kind === 'fail' ? (r.message || '') : r.activity || r.title || r.task || '';
+  const preview = el('div', 'preview');
+  preview.append(el('span', `st st-${r.kind}`, STATE[r.kind] || r.phase));
+  if (detail) preview.append(el('span', 'sep', ' · '), detail);
+  b.append(glyph(r.kind, 20, { tile: true }), name, el('span', 'time', r.age), preview);
   if (r.question) b.append(el('span', 'badge', '1'));
   if (kids) {
     // A helper that started helpers: fold them away or show them.
