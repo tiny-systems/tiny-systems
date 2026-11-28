@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.10
 
 - **Your phone, anywhere, nothing to install.** The phone page now opens
   at phone.tinysystems.io: scan the code and it works over mobile data
