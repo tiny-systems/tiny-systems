@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.9
 
 - **The helper list, tidied.** Every helper says its state in words and
   colour (Needs you, Working, Resting, Stuck, Finished) before what it's
