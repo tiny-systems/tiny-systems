@@ -141,9 +141,13 @@ function hmac(key, msg) {
 /* The pairing key arrives in the URL's fragment (never sent to the Mac)
    and stays on this phone. */
 const KEY = 'tiny-phone-key';
-// Remembered only on a Tailscale address (100.64.0.0/10): on Wi-Fi another
-// device can hold this same address on another network and would share
-// this page's storage. There the key lives in memory and you scan again.
+// Remembered only on a Tailscale-range address (100.64.0.0/10): on Wi-Fi
+// another device can hold this same address on another network and would
+// share this page's storage. There the key lives in memory and you scan
+// again. The Mac only serves Tailscale-range addresses that Tailscale
+// itself reports, so a stored key is only ever offered to the tailnet;
+// a carrier-NAT network reusing the exact address and port is the
+// residual case.
 const onTailnet = (() => { const m = /^100\.(\d+)\./.exec(location.hostname); return !!m && +m[1] >= 64 && +m[1] <= 127; })();
 let key = '';
 try { if (onTailnet) key = localStorage.getItem(KEY) || ''; else localStorage.removeItem(KEY); } catch { /* private mode */ }

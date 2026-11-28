@@ -178,14 +178,16 @@ func TestPhoneOnOff(t *testing.T) {
 
 func TestPhoneTailscaleOnly(t *testing.T) {
 	a, _ := phoneApp(t)
-	h := a.phoneHandler(&phoneServer{token: testPhoneKey, nonces: map[string]time.Time{}})
-	for _, ip := range []string{"192.168.1.20", "100.101.102.103"} {
+	// 100.70.1.1 is in Tailscale's range but isn't this Mac's Tailscale
+	// address: a hotspot handing out carrier-NAT space must not count.
+	h := a.phoneHandler(&phoneServer{token: testPhoneKey, tsAddrs: []net.IP{net.ParseIP("100.101.102.103")}, nonces: map[string]time.Time{}})
+	for _, ip := range []string{"192.168.1.20", "100.70.1.1", "100.101.102.103"} {
 		r := httptest.NewRequest("GET", "/", nil)
 		r = r.WithContext(context.WithValue(r.Context(), http.LocalAddrContextKey, &net.TCPAddr{IP: net.ParseIP(ip), Port: 4000}))
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
 		want := http.StatusForbidden
-		if strings.HasPrefix(ip, "100.") {
+		if ip == "100.101.102.103" {
 			want = http.StatusOK
 		}
 		if w.Code != want {
@@ -193,11 +195,8 @@ func TestPhoneTailscaleOnly(t *testing.T) {
 		}
 	}
 	t.Setenv("HOME", t.TempDir())
-	if links := phoneLinks(4000, testPhoneKey, false); len(links) > 0 {
-		for _, l := range links {
-			if l.Label != "Tailscale" {
-				t.Errorf("Wi-Fi off still offers %s", l.Label)
-			}
-		}
+	links := phoneLinks(4000, testPhoneKey, false, []net.IP{net.ParseIP("100.101.102.103")})
+	if len(links) != 1 || links[0].Label != "Tailscale" || links[0].Host != "http://100.101.102.103:4000" {
+		t.Errorf("Wi-Fi off should offer only the Tailscale address, got %+v", links)
 	}
 }

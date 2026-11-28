@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -113,11 +114,14 @@ type PhoneURL struct {
 
 // phoneServer is the running page.
 type phoneServer struct {
-	srv   *http.Server
-	lns   []net.Listener
-	port  int
-	wifi  bool
-	token string
+	srv  *http.Server
+	lns  []net.Listener
+	port int
+	wifi bool
+	// tsAddrs are this Mac's Tailscale addresses, the only ones the page
+	// answers on while Wi-Fi is off.
+	tsAddrs []net.IP
+	token   string
 
 	mu     sync.Mutex
 	nonces map[string]time.Time
@@ -131,7 +135,7 @@ func (a *App) PhoneStatus() PhoneStatus {
 	if p == nil {
 		return PhoneStatus{WiFi: loadPhone().WiFi, Links: []PhoneURL{}}
 	}
-	return PhoneStatus{On: true, WiFi: p.wifi, Links: phoneLinks(p.port, p.key(), p.wifi)}
+	return PhoneStatus{On: true, WiFi: p.wifi, Links: phoneLinks(p.port, p.key(), p.wifi, p.tsAddrs)}
 }
 
 func (p *phoneServer) key() string {
@@ -194,12 +198,11 @@ func (a *App) startPhone(c *phoneConfig) error {
 		c.Token = newPhoneToken()
 	}
 	hosts := []string{""} // every address, Wi-Fi included
+	ts := tailscaleAddrs()
 	if !c.WiFi {
 		hosts = nil
-		for _, ip := range phoneAddrs() {
-			if tailscale.Contains(ip) {
-				hosts = append(hosts, ip.String())
-			}
+		for _, ip := range ts {
+			hosts = append(hosts, ip.String())
 		}
 		if len(hosts) == 0 {
 			return errors.New("Tailscale isn’t connected on this Mac: connect it (on the phone too), or allow Wi-Fi")
@@ -213,7 +216,7 @@ func (a *App) startPhone(c *phoneConfig) error {
 		return fmt.Errorf("the phone page could not listen: %w", err)
 	}
 	c.Port = port
-	p := &phoneServer{lns: lns, port: port, wifi: c.WiFi, token: c.Token, nonces: map[string]time.Time{}}
+	p := &phoneServer{lns: lns, port: port, wifi: c.WiFi, tsAddrs: ts, token: c.Token, nonces: map[string]time.Time{}}
 	p.srv = &http.Server{Handler: a.phoneHandler(p), ReadHeaderTimeout: 10 * time.Second}
 	a.mu.Lock()
 	a.phone = p
@@ -264,14 +267,21 @@ func (a *App) stopPhone() {
 
 // phoneLinks lists the addresses a phone can reach this Mac on: its local
 // network and Tailscale.
-func phoneLinks(port int, token string, wifi bool) []PhoneURL {
+func phoneLinks(port int, token string, wifi bool, ts []net.IP) []PhoneURL {
 	out := []PhoneURL{}
-	for _, ip := range phoneAddrs() {
-		label := "Wi-Fi"
-		if tailscale.Contains(ip) {
-			label = "Tailscale"
-		} else if !wifi {
+	addrs := ts
+	if wifi {
+		addrs = append(phoneAddrs(), ts...)
+	}
+	seen := map[string]bool{}
+	for _, ip := range addrs {
+		if seen[ip.String()] {
 			continue
+		}
+		seen[ip.String()] = true
+		label := "Wi-Fi"
+		if hasIP(ts, ip) {
+			label = "Tailscale"
 		}
 		host := net.JoinHostPort(ip.String(), strconv.Itoa(port))
 		u := "http://" + host + "/#k=" + url.QueryEscape(token)
@@ -280,12 +290,64 @@ func phoneLinks(port int, token string, wifi bool) []PhoneURL {
 	return out
 }
 
+func hasIP(list []net.IP, ip net.IP) bool {
+	for _, x := range list {
+		if x.Equal(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+// tailscaleAddrs is this Mac's own Tailscale IPv4 addresses. The range
+// alone isn't enough: 100.64.0.0/10 is carrier-grade NAT space, and a
+// phone hotspot or an ISP can hand it out on an ordinary network. So ask
+// Tailscale itself, and without its CLI trust only tunnel (utun)
+// interfaces in that range.
+func tailscaleAddrs() []net.IP {
+	for _, bin := range []string{"tailscale", "/Applications/Tailscale.app/Contents/MacOS/Tailscale"} {
+		path, err := exec.LookPath(bin)
+		if err != nil {
+			continue
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		out, err := exec.CommandContext(ctx, path, "ip", "-4").Output()
+		cancel()
+		if err != nil {
+			continue
+		}
+		var ips []net.IP
+		for _, f := range strings.Fields(string(out)) {
+			if ip := net.ParseIP(f).To4(); ip != nil && tailscale.Contains(ip) {
+				ips = append(ips, ip)
+			}
+		}
+		if len(ips) > 0 {
+			return ips
+		}
+	}
+	var ips []net.IP
+	ifs, _ := net.Interfaces()
+	for _, i := range ifs {
+		if i.Flags&net.FlagUp == 0 || !strings.HasPrefix(i.Name, "utun") {
+			continue
+		}
+		addrs, _ := i.Addrs()
+		for _, ad := range addrs {
+			if n, ok := ad.(*net.IPNet); ok && n.IP.To4() != nil && tailscale.Contains(n.IP) {
+				ips = append(ips, n.IP.To4())
+			}
+		}
+	}
+	return ips
+}
+
 // tailscale is the address range Tailscale hands out (CGNAT space).
 var tailscale = &net.IPNet{IP: net.IPv4(100, 64, 0, 0), Mask: net.CIDRMask(10, 32)}
 
-// phoneAddrs is this Mac's private IPv4 addresses, local network first.
+// phoneAddrs is this Mac's local network IPv4 addresses.
 func phoneAddrs() []net.IP {
-	var lan, ts []net.IP
+	var lan []net.IP
 	ifs, _ := net.Interfaces()
 	for _, i := range ifs {
 		if i.Flags&net.FlagUp == 0 || i.Flags&net.FlagLoopback != 0 {
@@ -300,14 +362,12 @@ func phoneAddrs() []net.IP {
 			ip := n.IP.To4()
 			switch {
 			case ip == nil:
-			case tailscale.Contains(ip):
-				ts = append(ts, ip)
 			case ip.IsPrivate() && !strings.HasPrefix(i.Name, "bridge") && !strings.HasPrefix(i.Name, "vmnet"):
 				lan = append(lan, ip)
 			}
 		}
 	}
-	return append(lan, ts...)
+	return lan
 }
 
 // qrSVG draws a QR code as an SVG data URI, with the quiet zone readers
@@ -458,7 +518,7 @@ func (a *App) phoneHandler(p *phoneServer) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !p.wifi {
 			ad, _ := r.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr)
-			if ad == nil || !tailscale.Contains(ad.IP) {
+			if ad == nil || !hasIP(p.tsAddrs, ad.IP) {
 				http.Error(w, "the phone page answers over Tailscale only", http.StatusForbidden)
 				return
 			}
