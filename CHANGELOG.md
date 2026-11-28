@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **Phone notifications.** When your tailnet has HTTPS certificates
+  switched on, the phone page is served over https at your Mac's
+  Tailscale name, and **Turn on** in it sends a notification to your
+  phone whenever a helper starts waiting for you. On iPhone, add the page
+  to the Home Screen first (iOS 16.4 or later). The Mac sends each one
+  through your phone's push service, encrypted end to end, so that
+  service sees only that a notification was sent. Unpair phones turns
+  notifications off for them too.
+
 ## 0.1.9
 
 - **The helper list, tidied.** Every helper says its state in words and

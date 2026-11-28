@@ -76,6 +76,13 @@ picked.
   intercept traffic on that network could change the page and take over
   the pairing. On Wi-Fi the phone keeps the key only until the tab
   closes. **Unpair phones** makes a new code and locks out the old one.
+  **Notifications:** switch on HTTPS certificates for your tailnet (in
+  the Tailscale admin console, DNS page) and the page is served over
+  https at your Mac's Tailscale name with a real certificate; tap **Turn
+  on** in it to be notified when a helper needs you. On iPhone, add the
+  page to the Home Screen first. Notifications go through your phone's
+  push service (Apple's or Google's), encrypted end to end: the service
+  sees that one was sent, not what it says.
 - **Settings** (the ? button): open at login, start this Mac's gardens
   when the app opens, update checks. **Copy diagnostics** puts a report
   for support on the clipboard: versions, VMs, each garden's health and

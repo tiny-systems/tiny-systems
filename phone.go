@@ -5,6 +5,7 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/tls"
 	"embed"
 	"encoding/base64"
 	"encoding/hex"
@@ -25,6 +26,8 @@ import (
 	"time"
 
 	"rsc.io/qr"
+
+	webpush "github.com/SherClockHolmes/webpush-go"
 )
 
 /*
@@ -48,7 +51,7 @@ Tailscale address (another device can hold that address on another
 network, and would share its storage).
 */
 
-//go:embed frontend/phone/index.html
+//go:embed frontend/phone/index.html frontend/phone/sw.js frontend/phone/icon.png
 var phoneFS embed.FS
 
 const (
@@ -66,6 +69,11 @@ type phoneConfig struct {
 	WiFi  bool   `json:"wifi"`
 	Port  int    `json:"port"`
 	Token string `json:"token"`
+	// VAPIDPublic and VAPIDPrivate sign this Mac's push messages; Subs are
+	// the phones that asked for them.
+	VAPIDPublic  string     `json:"vapidPublic,omitempty"`
+	VAPIDPrivate string     `json:"vapidPrivate,omitempty"`
+	Subs         []phoneSub `json:"subs,omitempty"`
 }
 
 func phonePath() string { return filepath.Join(appDir(), "phone.json") }
@@ -102,6 +110,12 @@ type PhoneStatus struct {
 	WiFi  bool       `json:"wifi"`
 	Links []PhoneURL `json:"links"`
 	Error string     `json:"error,omitempty"`
+	// HTTPS is the Mac's tailnet name when the page is served over https
+	// (needed for notifications); NoHTTPS says why it isn't.
+	HTTPS   string `json:"https,omitempty"`
+	NoHTTPS string `json:"noHttps,omitempty"`
+	// Notified is how many phones get notifications.
+	Notified int `json:"notified"`
 }
 
 // PhoneURL is one address the phone can open, with its QR code.
@@ -122,9 +136,17 @@ type phoneServer struct {
 	// answers on while Wi-Fi is off.
 	tsAddrs []net.IP
 	token   string
+	// cert is set when Tailscale issued one: the Tailscale listeners then
+	// speak https at cert.name. noTLS says why not.
+	cert  *tlsCert
+	noTLS string
+	done  chan struct{}
 
-	mu     sync.Mutex
-	nonces map[string]time.Time
+	mu        sync.Mutex
+	nonces    map[string]time.Time
+	subs      []phoneSub
+	vapidPub  string
+	vapidPriv string
 }
 
 // PhoneStatus reports whether the page is on and where to open it.
@@ -135,7 +157,19 @@ func (a *App) PhoneStatus() PhoneStatus {
 	if p == nil {
 		return PhoneStatus{WiFi: loadPhone().WiFi, Links: []PhoneURL{}}
 	}
-	return PhoneStatus{On: true, WiFi: p.wifi, Links: phoneLinks(p.port, p.key(), p.wifi, p.tsAddrs)}
+	st := PhoneStatus{On: true, WiFi: p.wifi, Links: phoneLinks(p.port, p.key(), p.wifi, p.tsAddrs, p.tlsName()), NoHTTPS: p.noTLS}
+	st.HTTPS = p.tlsName()
+	p.mu.Lock()
+	st.Notified = len(p.subs)
+	p.mu.Unlock()
+	return st
+}
+
+func (p *phoneServer) tlsName() string {
+	if p.cert == nil {
+		return ""
+	}
+	return p.cert.name
 }
 
 func (p *phoneServer) key() string {
@@ -176,6 +210,7 @@ func (a *App) SetPhoneWiFi(on bool) (PhoneStatus, error) {
 func (a *App) ForgetPhone() (PhoneStatus, error) {
 	c := loadPhone()
 	c.Token = newPhoneToken()
+	c.Subs = nil // an unpaired phone stops getting notifications too
 	if err := savePhone(c); err != nil {
 		return a.PhoneStatus(), err
 	}
@@ -185,6 +220,7 @@ func (a *App) ForgetPhone() (PhoneStatus, error) {
 	if p != nil {
 		p.mu.Lock()
 		p.token = c.Token
+		p.subs = nil
 		p.mu.Unlock()
 	}
 	return a.PhoneStatus(), nil
@@ -197,16 +233,28 @@ func (a *App) startPhone(c *phoneConfig) error {
 	if c.Token == "" {
 		c.Token = newPhoneToken()
 	}
-	hosts := []string{""} // every address, Wi-Fi included
+	if err := vapidKeys(c); err != nil {
+		return err
+	}
+	// Every address is named: Tailscale's, and the local network's only
+	// with Wi-Fi allowed. Tailscale's speak https when there's a cert.
 	ts := tailscaleAddrs()
-	if !c.WiFi {
-		hosts = nil
-		for _, ip := range ts {
+	var hosts []string
+	for _, ip := range ts {
+		hosts = append(hosts, ip.String())
+	}
+	nTS := len(hosts)
+	if c.WiFi {
+		for _, ip := range phoneAddrs() {
 			hosts = append(hosts, ip.String())
 		}
-		if len(hosts) == 0 {
-			return errors.New("Tailscale isn’t connected on this Mac: connect it (on the phone too), or allow Wi-Fi")
-		}
+		hosts = append(hosts, extraPhoneHosts...)
+	}
+	if nTS == 0 && !c.WiFi {
+		return errors.New("Tailscale isn’t connected on this Mac: connect it (on the phone too), or allow Wi-Fi")
+	}
+	if len(hosts) == 0 {
+		return errors.New("this Mac isn’t on a network a phone can reach")
 	}
 	lns, port, err := listenAll(hosts, c.Port)
 	if err != nil && c.Port != 0 {
@@ -216,11 +264,40 @@ func (a *App) startPhone(c *phoneConfig) error {
 		return fmt.Errorf("the phone page could not listen: %w", err)
 	}
 	c.Port = port
-	p := &phoneServer{lns: lns, port: port, wifi: c.WiFi, tsAddrs: ts, token: c.Token, nonces: map[string]time.Time{}}
+	p := &phoneServer{lns: lns, port: port, wifi: c.WiFi, tsAddrs: ts, token: c.Token, nonces: map[string]time.Time{},
+		done: make(chan struct{}), subs: c.Subs, vapidPub: c.VAPIDPublic, vapidPriv: c.VAPIDPrivate}
+	if nTS > 0 {
+		if cert, err := tailnetCert(); err == nil {
+			p.cert = cert
+			for i := range nTS {
+				lns[i] = tls.NewListener(lns[i], cert.config())
+			}
+		} else {
+			p.noTLS = err.Error()
+		}
+	}
 	p.srv = &http.Server{Handler: a.phoneHandler(p), ReadHeaderTimeout: 10 * time.Second}
 	a.mu.Lock()
 	a.phone = p
 	a.mu.Unlock()
+	go func() { defer guard("phone notifications", nil); a.watchQuestions(p, 15*time.Second) }()
+	if p.cert != nil {
+		go func() {
+			defer guard("phone certificate", nil)
+			t := time.NewTicker(24 * time.Hour)
+			defer t.Stop()
+			for {
+				select {
+				case <-p.done:
+					return
+				case <-t.C:
+					if err := p.cert.renew(); err != nil {
+						log.Printf("phone page: %v", err)
+					}
+				}
+			}
+		}()
+	}
 	for _, ln := range lns {
 		go func() {
 			defer guard("phone page", nil)
@@ -232,6 +309,10 @@ func (a *App) startPhone(c *phoneConfig) error {
 	log.Printf("phone page listening on port %d (wifi %v)", port, c.WiFi)
 	return nil
 }
+
+// extraPhoneHosts are listened on too while Wi-Fi is allowed (tests use
+// the loopback address).
+var extraPhoneHosts []string
 
 // listenAll listens on the same port on every host; port 0 picks one.
 func listenAll(hosts []string, port int) ([]net.Listener, int, error) {
@@ -256,6 +337,7 @@ func (a *App) stopPhone() {
 	a.phone = nil
 	a.mu.Unlock()
 	if p != nil {
+		close(p.done)
 		for _, ln := range p.lns {
 			_ = ln.Close()
 		}
@@ -267,12 +349,20 @@ func (a *App) stopPhone() {
 
 // phoneLinks lists the addresses a phone can reach this Mac on: its local
 // network and Tailscale.
-func phoneLinks(port int, token string, wifi bool, ts []net.IP) []PhoneURL {
+func phoneLinks(port int, token string, wifi bool, ts []net.IP, tlsName string) []PhoneURL {
 	out := []PhoneURL{}
+	if tlsName != "" {
+		// With a certificate, Tailscale is reached by name, over https.
+		host := net.JoinHostPort(tlsName, strconv.Itoa(port))
+		u := "https://" + host + "/#k=" + url.QueryEscape(token)
+		out = append(out, PhoneURL{Label: "Tailscale", URL: u, Host: "https://" + host, QR: qrSVG(u)})
+		ts = nil
+	}
 	addrs := ts
 	if wifi {
 		addrs = append(phoneAddrs(), ts...)
 	}
+	isTS := func(ip net.IP) bool { return hasIP(ts, ip) }
 	seen := map[string]bool{}
 	for _, ip := range addrs {
 		if seen[ip.String()] {
@@ -280,8 +370,10 @@ func phoneLinks(port int, token string, wifi bool, ts []net.IP) []PhoneURL {
 		}
 		seen[ip.String()] = true
 		label := "Wi-Fi"
-		if hasIP(ts, ip) {
+		if isTS(ip) {
 			label = "Tailscale"
+		} else if tailscale.Contains(ip) && tlsName != "" {
+			continue // a Tailscale address, already offered by name
 		}
 		host := net.JoinHostPort(ip.String(), strconv.Itoa(port))
 		u := "http://" + host + "/#k=" + url.QueryEscape(token)
@@ -445,9 +537,23 @@ func (a *App) phoneHandler(p *phoneServer) http.Handler {
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
 		b, _ := phoneFS.ReadFile("frontend/phone/index.html")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data: 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		_, _ = w.Write(b)
+	})
+	static := func(path, file, ctype string) {
+		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, _ *http.Request) {
+			b, _ := phoneFS.ReadFile(file)
+			w.Header().Set("Content-Type", ctype)
+			w.Header().Set("Cache-Control", "no-cache")
+			_, _ = w.Write(b)
+		})
+	}
+	static("/sw.js", "frontend/phone/sw.js", "text/javascript; charset=utf-8")
+	static("/icon.png", "frontend/phone/icon.png", "image/png")
+	mux.HandleFunc("GET /manifest.webmanifest", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/manifest+json")
+		_, _ = w.Write([]byte(`{"name":"Tiny Systems","short_name":"Tiny Systems","start_url":"/","scope":"/","display":"standalone","background_color":"#111512","theme_color":"#111512","icons":[{"src":"/icon.png","sizes":"180x180","type":"image/png"}]}`))
 	})
 	api := func(method, path string, h func(body []byte, r *http.Request) (any, error)) {
 		mux.HandleFunc(method+" "+path, func(w http.ResponseWriter, r *http.Request) {
@@ -476,6 +582,33 @@ func (a *App) phoneHandler(p *phoneServer) http.Handler {
 			_ = json.NewEncoder(w).Encode(out)
 		})
 	}
+	api("GET", "/api/push/key", func([]byte, *http.Request) (any, error) {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		return map[string]string{"key": p.vapidPub}, nil
+	})
+	api("POST", "/api/push/subscribe", func(body []byte, r *http.Request) (any, error) {
+		if r.TLS == nil {
+			return nil, errors.New("notifications need the https address: scan the code again")
+		}
+		var sub webpush.Subscription
+		if err := json.Unmarshal(body, &sub); err != nil {
+			return nil, err
+		}
+		if err := a.addSub(p, sub); err != nil {
+			return nil, err
+		}
+		go a.sendPushTo(p, sub, pushMsg{Title: "Notifications are on", Body: "You’ll hear from Tiny Systems when a helper needs you.", Tag: "tiny-on"})
+		return map[string]bool{"ok": true}, nil
+	})
+	api("POST", "/api/push/unsubscribe", func(body []byte, _ *http.Request) (any, error) {
+		var req struct{ Endpoint string }
+		if err := json.Unmarshal(body, &req); err != nil {
+			return nil, err
+		}
+		a.removeSub(p, req.Endpoint)
+		return map[string]bool{"ok": true}, nil
+	})
 	api("GET", "/api/fleet", func([]byte, *http.Request) (any, error) { return a.phoneFleet(), nil })
 	api("GET", "/api/conversation", func(_ []byte, r *http.Request) (any, error) {
 		t, err := a.phoneTarget(r.URL.Query().Get("context"), r.URL.Query().Get("namespace"))

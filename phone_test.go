@@ -139,6 +139,8 @@ func TestPhoneHandler(t *testing.T) {
 
 func TestPhoneOnOff(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
+	extraPhoneHosts = []string{"127.0.0.1"}
+	t.Cleanup(func() { extraPhoneHosts = nil })
 	a := NewApp()
 	a.ctx = context.Background()
 	if _, err := a.SetPhoneWiFi(true); err != nil { // CI has no Tailscale
@@ -195,8 +197,15 @@ func TestPhoneTailscaleOnly(t *testing.T) {
 		}
 	}
 	t.Setenv("HOME", t.TempDir())
-	links := phoneLinks(4000, testPhoneKey, false, []net.IP{net.ParseIP("100.101.102.103")})
+	links := phoneLinks(4000, testPhoneKey, false, []net.IP{net.ParseIP("100.101.102.103")}, "")
 	if len(links) != 1 || links[0].Label != "Tailscale" || links[0].Host != "http://100.101.102.103:4000" {
 		t.Errorf("Wi-Fi off should offer only the Tailscale address, got %+v", links)
+	}
+}
+
+func TestPhoneLinksByName(t *testing.T) {
+	links := phoneLinks(4000, testPhoneKey, false, []net.IP{net.ParseIP("100.101.102.103")}, "mac.tail1234.ts.net")
+	if len(links) != 1 || links[0].Host != "https://mac.tail1234.ts.net:4000" || !strings.HasPrefix(links[0].URL, "https://mac.tail1234.ts.net:4000/#k=") {
+		t.Errorf("with a certificate the phone should get the https name only, got %+v", links)
 	}
 }

@@ -7,6 +7,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Tiny Systems">
 <title>Tiny Systems</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon.png">
 <style>
 /* The app's own look, sized for a thumb: green-tinted charcoal, leaf green
    for go, amber for "needs you". Dark only, like the app. */
@@ -75,6 +77,8 @@ textarea::placeholder { color: var(--text-3); }
 .msg .when { display: block; margin-top: 4px; font-size: 11px; color: var(--text-3); }
 .sheet .reply { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); max-width: 560px; width: 100%; margin: 0 auto; }
 
+.notify { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
+.notify span { color: var(--text-2); font-size: 14px; }
 .pair { padding: 40px 4px; display: flex; flex-direction: column; gap: 12px; color: var(--text-2); }
 .pair b { color: var(--text); font-size: 18px; }
 .toast { position: fixed; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); max-width: 528px; margin: 0 auto; padding: 12px 14px; border-radius: 12px; background: var(--raised); border: 1px solid var(--line-2); z-index: 3; }
@@ -89,6 +93,7 @@ textarea::placeholder { color: var(--text-3); }
     <b>Pair this phone first</b>
     <span>On your Mac, open Tiny Systems, then Settings, switch on “Answer from your phone” and scan the code with this phone’s camera.</span>
   </section>
+  <section id="notify" class="card notify" hidden><span id="notify-text"></span><button class="btn" id="notify-btn" type="button"></button></section>
   <section id="waiting-sec" hidden><h2>Waiting for you <span class="count" id="count"></span></h2><div class="stack" id="waiting"></div></section>
   <section id="helpers-sec" hidden><h2>Helpers</h2><div id="helpers"></div></section>
 </main>
@@ -148,7 +153,7 @@ const KEY = 'tiny-phone-key';
 // itself reports, so a stored key is only ever offered to the tailnet;
 // a carrier-NAT network reusing the exact address and port is the
 // residual case.
-const onTailnet = (() => { const m = /^100\.(\d+)\./.exec(location.hostname); return !!m && +m[1] >= 64 && +m[1] <= 127; })();
+const onTailnet = location.hostname.endsWith('.ts.net') || (() => { const m = /^100\.(\d+)\./.exec(location.hostname); return !!m && +m[1] >= 64 && +m[1] <= 127; })();
 let key = '';
 try { if (onTailnet) key = localStorage.getItem(KEY) || ''; else localStorage.removeItem(KEY); } catch { /* private mode */ }
 const frag = new URLSearchParams(location.hash.slice(1)).get('k');
@@ -355,7 +360,42 @@ $('#send-form').onsubmit = async (ev) => {
   finally { b.disabled = false; }
 };
 
+/* Notifications: Web Push needs an https page (the Mac's tailnet name),
+   and on iPhone the page must be opened from the Home Screen. */
+const b64u = (s) => { const p = '='.repeat((4 - s.length % 4) % 4); const r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, (c) => c.charCodeAt(0)); };
+async function setupNotify() {
+  const box = $('#notify'), text = $('#notify-text'), btn = $('#notify-btn');
+  if (!key) return;
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const ios = /iPhone|iPad/.test(navigator.userAgent);
+  const say = (t, label, fn) => { box.hidden = false; text.textContent = t; btn.hidden = !label; btn.textContent = label || ''; btn.onclick = fn; };
+  if (!isSecureContext) { say('For notifications, switch on HTTPS certificates in Tailscale, then scan the new code on your Mac.'); return; }
+  if (ios && !standalone) { say('For notifications, add this page to your Home Screen (Share, then Add to Home Screen) and open it from there.'); return; }
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) { box.hidden = true; return; }
+  const reg = await navigator.serviceWorker.register('/sw.js');
+  const sub = await reg.pushManager.getSubscription();
+  if (sub && Notification.permission === 'granted') {
+    say('Notifications are on for this phone.', 'Turn off', async () => {
+      try { await call('POST', '/api/push/unsubscribe', { endpoint: sub.endpoint }); await sub.unsubscribe(); toast('Notifications off'); setupNotify(); } catch (e) { toast(e.message, true); }
+    });
+    return;
+  }
+  if (Notification.permission === 'denied') { say('Notifications are blocked for this page in your phone’s settings.'); return; }
+  say('Get a notification when a helper needs you.', 'Turn on', async () => {
+    btn.disabled = true;
+    try {
+      if (await Notification.requestPermission() !== 'granted') throw new Error('Notifications weren’t allowed');
+      const { key: vapid } = await call('GET', '/api/push/key');
+      const s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(vapid) });
+      await call('POST', '/api/push/subscribe', s.toJSON());
+      toast('Notifications on');
+    } catch (e) { toast(e.message, true); }
+    finally { btn.disabled = false; setupNotify(); }
+  });
+}
+
 refresh();
+setupNotify().catch(() => {});
 setInterval(() => { if (!document.hidden) refresh(); }, 5000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 </script>

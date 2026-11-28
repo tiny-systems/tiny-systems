@@ -1386,7 +1386,7 @@ function phoneSection(st) {
       const k = s.links[pick];
       qr.src = k.qr;
       where.textContent = k.label === 'Tailscale'
-        ? `Over Tailscale (${k.host}): works anywhere your phone is on your tailnet, encrypted.`
+        ? `Over Tailscale (${k.host}): works anywhere your phone is on your tailnet, encrypted${k.host.startsWith('https:') ? ' with a certificate' : ''}.`
         : `On your Wi-Fi (${k.host}): not encrypted. Someone who can intercept traffic on this network could take over the pairing. Your phone forgets the code here and asks you to scan again.`;
     };
     if (s.links.length > 1) {
@@ -1404,7 +1404,12 @@ function phoneSection(st) {
     const forget = el('button', 'btn small ghost', 'Unpair phones');
     forget.type = 'button';
     forget.onclick = async () => { try { draw(await App.ForgetPhone()); toast('Phones paired before can’t do anything now; scan the new code'); } catch (err) { toast(friendly(err), true); } };
-    box.append(qr, where, el('p', 'hint', 'Your Mac has to be awake and Tiny Systems open. Anyone holding a paired phone can answer for you.'), wl, forget);
+    const push = s.https
+      ? el('p', 'hint', s.notified
+        ? `${s.notified} phone${s.notified === 1 ? ' gets' : 's get'} a notification when a helper needs you.`
+        : 'For notifications, tap Turn on in the phone page. On iPhone, add it to the Home Screen first.')
+      : el('p', 'hint warn', `Notifications need the page on https. ${s.noHttps || ''}`.trim());
+    box.append(qr, where, push, el('p', 'hint', 'Your Mac has to be awake and Tiny Systems open. Anyone holding a paired phone can answer for you.'), wl, forget);
   };
   draw(st);
   return box;

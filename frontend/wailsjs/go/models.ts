@@ -708,6 +708,9 @@ export namespace main {
 	    wifi: boolean;
 	    links: PhoneURL[];
 	    error?: string;
+	    https?: string;
+	    noHttps?: string;
+	    notified: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new PhoneStatus(source);
@@ -719,6 +722,9 @@ export namespace main {
 	        this.wifi = source["wifi"];
 	        this.links = this.convertValues(source["links"], PhoneURL);
 	        this.error = source["error"];
+	        this.https = source["https"];
+	        this.noHttps = source["noHttps"];
+	        this.notified = source["notified"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
