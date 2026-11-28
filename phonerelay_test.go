@@ -12,7 +12,7 @@ import (
 // sealedReq is what the phone page sends through the relay.
 func sealedReq(c relayCreds, key, method, path, body, nonce string, dir string) string {
 	at := strconv.FormatInt(time.Now().UnixMilli(), 10)
-	b, _ := json.Marshal(tunnelReq{ID: 7, Method: method, Path: path, Body: body, Headers: map[string]string{
+	b, _ := json.Marshal(tunnelReq{ID: "req-7", Method: method, Path: path, Body: body, Headers: map[string]string{
 		"X-Tiny-Time": at, "X-Tiny-Nonce": nonce, "X-Tiny-Sig": phoneSign(key, method, path, at, nonce, []byte(body)),
 	}})
 	return c.seal(b, dir)
@@ -35,8 +35,8 @@ func TestServeTunnel(t *testing.T) {
 	}
 	var res tunnelRes
 	_ = json.Unmarshal(plain, &res)
-	if res.ID != 7 || res.Status != 200 || !strings.Contains(res.Body, "q-fern") {
-		t.Fatalf("answer: %d %d %.80s", res.ID, res.Status, res.Body)
+	if res.ID != "req-7" || res.Status != 200 || !strings.Contains(res.Body, "q-fern") {
+		t.Fatalf("answer: %s %d %.80s", res.ID, res.Status, res.Body)
 	}
 
 	other := credsFor("some-other-pairing-key-entirely")

@@ -18,6 +18,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -25,6 +26,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -34,10 +36,14 @@ import (
 )
 
 const (
-	maxFrame    = 4 << 20 // a fleet read can be large
-	maxPhones   = 8
-	maxRooms    = 20000
-	roomIdle    = 24 * time.Hour
+	maxFrame  = 4 << 20 // a fleet read can be large
+	maxPhones = 8
+	maxRooms  = 20000
+	// roomIdle is how long a room outlives its Mac; phones that come by
+	// later hear "offline" either way.
+	roomIdle = 10 * time.Minute
+	// roomsPerIP caps new rooms from one address per hour.
+	roomsPerIP  = 30
 	helloWithin = 10 * time.Second
 	ratePerSec  = 30
 )
@@ -84,7 +90,20 @@ type relay struct {
 	mu     sync.Mutex
 	rooms  map[string]*room
 	nextID int
+	// made counts rooms created per client address this hour.
+	made     map[string]int
+	madeHour time.Time
 }
+
+// roomFor is the only room a Mac credential may claim: a hash of it. So
+// a room can't be taken by anyone without the pairing key, even right
+// after a restart when the relay remembers nothing.
+func roomFor(macAuth string) string {
+	h := sha256.Sum256([]byte("tiny relay room\n" + macAuth))
+	return base64.RawURLEncoding.EncodeToString(h[:18])
+}
+
+var errOffline = errors.New("mac-offline")
 
 func hashOf(s string) []byte { h := sha256.Sum256([]byte(s)); return h[:] }
 
@@ -103,7 +122,7 @@ func validID(s string) bool {
 var errRefused = errors.New("not allowed")
 
 // join admits a connection to its room after checking its credential.
-func (r *relay) join(h hello, c *conn) (*room, int, error) {
+func (r *relay) join(h hello, c *conn, ip string) (*room, int, error) {
 	if !validID(h.Room) || len(h.Auth) < 32 || len(h.Auth) > 128 {
 		return nil, 0, errRefused
 	}
@@ -113,13 +132,20 @@ func (r *relay) join(h hello, c *conn) (*room, int, error) {
 	switch h.Hello {
 	case "mac":
 		phone, err := hex.DecodeString(h.Phone)
-		if err != nil || len(phone) != sha256.Size {
+		if err != nil || len(phone) != sha256.Size || h.Room != roomFor(h.Auth) {
 			return nil, 0, errRefused
 		}
 		if rm == nil {
 			if len(r.rooms) >= maxRooms {
 				return nil, 0, errors.New("the relay is full")
 			}
+			if time.Since(r.madeHour) > time.Hour {
+				r.made, r.madeHour = map[string]int{}, time.Now()
+			}
+			if r.made[ip] >= roomsPerIP {
+				return nil, 0, errors.New("too many new rooms from this address")
+			}
+			r.made[ip]++
 			rm = &room{macHash: hashOf(h.Auth), phoneHash: phone, phones: map[int]*conn{}}
 			r.rooms[h.Room] = rm
 		} else if subtle.ConstantTimeCompare(rm.macHash, hashOf(h.Auth)) != 1 {
@@ -136,7 +162,10 @@ func (r *relay) join(h hello, c *conn) (*room, int, error) {
 		}
 		return rm, 0, nil
 	case "phone":
-		if rm == nil || subtle.ConstantTimeCompare(rm.phoneHash, hashOf(h.Auth)) != 1 {
+		if rm == nil {
+			return nil, 0, errOffline // no Mac here lately: nothing to reach
+		}
+		if subtle.ConstantTimeCompare(rm.phoneHash, hashOf(h.Auth)) != 1 {
 			return nil, 0, errRefused
 		}
 		if len(rm.phones) >= maxPhones {
@@ -167,7 +196,7 @@ func (r *relay) leave(rm *room, id int, c *conn) {
 	delete(rm.phones, id)
 }
 
-// sweep drops rooms nobody has used for a day.
+// sweep drops rooms with no Mac and no phones for roomIdle.
 func (r *relay) sweep() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -196,7 +225,7 @@ func (r *relay) serveWS(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	c := &conn{ws: ws, out: make(chan frame, 64)}
-	rm, id, err := r.join(h, c)
+	rm, id, err := r.join(h, c, clientIP(req))
 	if err != nil {
 		_ = writeJSON(ctx, ws, frame{Err: err.Error()})
 		_ = ws.Close(websocket.StatusPolicyViolation, err.Error())
@@ -265,6 +294,15 @@ func (r *relay) serveWS(w http.ResponseWriter, req *http.Request) {
 	}
 }
 
+// clientIP is the caller's address: the ingress puts it in X-Real-IP.
+func clientIP(req *http.Request) string {
+	if ip := req.Header.Get("X-Real-IP"); ip != "" {
+		return ip
+	}
+	host, _, _ := strings.Cut(req.RemoteAddr, ":")
+	return host
+}
+
 func writeJSON(ctx context.Context, ws *websocket.Conn, f frame) error {
 	b, _ := json.Marshal(f)
 	wctx, cancel := context.WithTimeout(ctx, 15*time.Second)
@@ -305,9 +343,9 @@ func main() {
 	if p, err := strconv.Atoi(os.Getenv("PORT")); err == nil {
 		port = p
 	}
-	r := &relay{rooms: map[string]*room{}}
+	r := &relay{rooms: map[string]*room{}, made: map[string]int{}, madeHour: time.Now()}
 	go func() {
-		for range time.Tick(time.Hour) {
+		for range time.Tick(time.Minute) {
 			r.sweep()
 		}
 	}()

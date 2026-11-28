@@ -26,8 +26,8 @@ button, textarea { font: inherit; color: inherit; }
 [hidden] { display: none !important; }
 main { max-width: 560px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 22px; }
 header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-header h1 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -0.01em; }
-.status { color: var(--text-3); font-size: 13px; }
+header h1 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -0.01em; white-space: nowrap; }
+.status { color: var(--text-3); font-size: 13px; text-align: right; }
 .status.bad { color: var(--red); }
 h2 { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: var(--text-2); }
 .count { color: var(--amber); }
@@ -191,7 +191,7 @@ async function call(method, path, data) {
    direction; the relay never sees the key or what's inside. */
 const OFFLINE = 'Your Mac is offline. It needs to be awake with Tiny Systems open.';
 const tunnel = {
-  ws: null, ready: null, pending: new Map(), next: 1, mac: null, aes: null, wait: 1000,
+  ws: null, ready: null, pending: new Map(), mac: null, aes: null,
   async key() {
     if (!this.aes) {
       const base = await crypto.subtle.importKey('raw', enc.encode(key), 'HKDF', false, ['deriveKey']);
@@ -209,9 +209,10 @@ const tunnel = {
       ws.onopen = () => ws.send(JSON.stringify({ hello: 'phone', room, auth: hmac(key, enc.encode('tiny relay phone')) }));
       ws.onmessage = async (ev) => {
         let f; try { f = JSON.parse(ev.data); } catch { return; }
-        if (f.error) { const e = new Error(/allowed/.test(f.error) ? 'This phone isn’t paired with a Mac that’s online: scan the code in Tiny Systems › Settings again' : f.error); e.status = 401; reject(e); return; }
+        if (f.error === 'mac-offline') { reject(new Error(OFFLINE)); return; }
+        if (f.error) { const e = new Error(/allowed/.test(f.error) ? 'This phone isn’t paired with this Mac any more: scan the code in Tiny Systems › Settings again' : f.error); e.status = 401; reject(e); return; }
         if (typeof f.mac === 'boolean') { this.mac = f.mac; if (!f.mac) this.failAll(OFFLINE); }
-        if (f.ok) { opened = true; this.wait = 1000; resolve(); }
+        if (f.ok) { opened = true; resolve(); }
         if (f.d) {
           try {
             const raw = Uint8Array.from(atob(f.d), (c) => c.charCodeAt(0));
@@ -226,7 +227,6 @@ const tunnel = {
         this.ws = null; this.ready = null; this.mac = null;
         if (!opened) reject(new Error('Can’t reach the relay'));
         this.failAll('Lost the connection: trying again');
-        this.wait = Math.min(this.wait * 2, 30000);
       };
     });
     this.ready.catch(() => { this.ready = null; });
@@ -236,7 +236,9 @@ const tunnel = {
   async call(method, path, body) {
     await this.connect();
     if (this.mac === false) throw new Error(OFFLINE);
-    const id = this.next++;
+    // A random id per request, echoed inside the sealed answer: an answer
+    // recorded earlier can't be replayed as this one's.
+    const id = hex(crypto.getRandomValues(new Uint8Array(16)));
     const plain = enc.encode(JSON.stringify({ id, method, path, headers: signed(method, path, body), body }));
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode('p2m') }, await this.key(), plain));

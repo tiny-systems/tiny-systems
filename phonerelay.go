@@ -43,10 +43,11 @@ func relayURL() string {
 	return defaultRelay
 }
 
-func newRoom() string {
-	b := make([]byte, 18)
-	_, _ = rand.Read(b)
-	return base64.RawURLEncoding.EncodeToString(b)
+// roomFor is this Mac's room on the relay, derived from its credential
+// so no one without the pairing key can claim it (the relay checks).
+func roomFor(macAuth string) string {
+	h := sha256.Sum256([]byte("tiny relay room\n" + macAuth))
+	return base64.RawURLEncoding.EncodeToString(h[:18])
 }
 
 // relayCreds are derived from the pairing key: what the Mac and a phone
@@ -91,8 +92,10 @@ func (c relayCreds) open(d, dir string) ([]byte, error) {
 }
 
 // tunnelReq and tunnelRes are the plaintext inside a frame.
+// ID is random per request and comes back inside the sealed answer, so a
+// recorded answer can't be passed off as the reply to a new request.
 type tunnelReq struct {
-	ID      int               `json:"id"`
+	ID      string            `json:"id"`
 	Method  string            `json:"method"`
 	Path    string            `json:"path"`
 	Headers map[string]string `json:"headers"`
@@ -100,7 +103,7 @@ type tunnelReq struct {
 }
 
 type tunnelRes struct {
-	ID     int    `json:"id"`
+	ID     string `json:"id"`
 	Status int    `json:"status"`
 	Body   string `json:"body"`
 }
@@ -154,9 +157,10 @@ func (a *App) relayOnce(p *phoneServer, h http.Handler) error {
 		cancel()
 	}()
 	p.mu.Lock()
-	room, token := p.room, p.token
+	token := p.token
 	p.mu.Unlock()
 	creds := credsFor(token)
+	room := roomFor(creds.macAuth)
 
 	wsURL := strings.Replace(strings.Replace(relayURL(), "https://", "wss://", 1), "http://", "ws://", 1) + "/ws"
 	dctx, dcancel := context.WithTimeout(ctx, 20*time.Second)

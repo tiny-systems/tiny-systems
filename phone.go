@@ -63,9 +63,6 @@ const (
 // port (so the phone's bookmark keeps working) and the pairing key.
 type phoneConfig struct {
 	On bool `json:"on"`
-	// Room is this Mac's room on the relay; a new one comes with a new
-	// pairing key.
-	Room string `json:"room"`
 	// Tailscale also serves the page directly on this Mac's Tailscale
 	// addresses, without the relay. WiFi does the same on the local
 	// network.
@@ -150,7 +147,6 @@ type phoneServer struct {
 	done  chan struct{}
 	// repair restarts the relay connection after the pairing changes.
 	repair chan struct{}
-	room   string
 	ts     bool
 
 	mu        sync.Mutex
@@ -177,8 +173,9 @@ func (a *App) PhoneStatus() PhoneStatus {
 		return PhoneStatus{Tailscale: c.Tailscale, WiFi: c.WiFi, Links: []PhoneURL{}}
 	}
 	p.mu.Lock()
-	room, relayOn, n := p.room, p.relayOn, len(p.subs)
+	relayOn, n := p.relayOn, len(p.subs)
 	p.mu.Unlock()
+	room := roomFor(credsFor(p.key()).macAuth)
 	u := relayURL() + "/#r=" + url.QueryEscape(room) + "&k=" + url.QueryEscape(p.key())
 	links := []PhoneURL{{Label: "Anywhere", URL: u, Host: relayURL(), QR: qrSVG(u)}}
 	if p.port != 0 {
@@ -245,7 +242,6 @@ func (a *App) SetPhoneWiFi(on bool) (PhoneStatus, error) {
 func (a *App) ForgetPhone() (PhoneStatus, error) {
 	c := loadPhone()
 	c.Token = newPhoneToken()
-	c.Room = newRoom()
 	c.Subs = nil // an unpaired phone stops getting notifications too
 	if err := savePhone(c); err != nil {
 		return a.PhoneStatus(), err
@@ -256,7 +252,6 @@ func (a *App) ForgetPhone() (PhoneStatus, error) {
 	if p != nil {
 		p.mu.Lock()
 		p.token = c.Token
-		p.room = c.Room
 		p.subs = nil
 		p.mu.Unlock()
 		select {
@@ -273,9 +268,6 @@ func (a *App) startPhone(c *phoneConfig) error {
 	a.stopPhone()
 	if c.Token == "" {
 		c.Token = newPhoneToken()
-	}
-	if c.Room == "" {
-		c.Room = newRoom()
 	}
 	if err := vapidKeys(c); err != nil {
 		return err
@@ -314,7 +306,7 @@ func (a *App) startPhone(c *phoneConfig) error {
 		c.Port = port
 	}
 	p := &phoneServer{lns: lns, port: port, wifi: c.WiFi, ts: c.Tailscale, tsAddrs: ts, token: c.Token, nonces: map[string]time.Time{},
-		done: make(chan struct{}), repair: make(chan struct{}, 1), room: c.Room, subs: c.Subs, vapidPub: c.VAPIDPublic, vapidPriv: c.VAPIDPrivate}
+		done: make(chan struct{}), repair: make(chan struct{}, 1), subs: c.Subs, vapidPub: c.VAPIDPublic, vapidPriv: c.VAPIDPrivate}
 	if nTS > 0 {
 		if cert, err := tailnetCert(); err == nil {
 			p.cert = cert

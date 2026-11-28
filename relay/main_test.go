@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -40,17 +41,22 @@ func read(t *testing.T, ws *websocket.Conn) frame {
 }
 
 const (
-	testRoom  = "room-for-tests-0001"
 	macAuth   = "mac-credential-mac-credential-mac-credential-0001"
 	phoneAuth = "phone-credential-phone-credential-phone-crede-0001"
 )
 
+var testRoom = roomFor(macAuth)
+
 func TestRelayRoutes(t *testing.T) {
-	srv := httptest.NewServer((&relay{rooms: map[string]*room{}}).handler())
+	srv := httptest.NewServer((&relay{rooms: map[string]*room{}, made: map[string]int{}}).handler())
 	defer srv.Close()
 
-	if _, f := dial(t, srv, hello{Hello: "phone", Room: testRoom, Auth: phoneAuth}); f.Err == "" {
-		t.Fatal("a phone can't join a room no Mac has claimed")
+	if _, f := dial(t, srv, hello{Hello: "phone", Room: testRoom, Auth: phoneAuth}); f.Err != "mac-offline" {
+		t.Fatalf("a phone at a room no Mac has claimed hears offline, got %+v", f)
+	}
+	other := "another-mac-credential-another-mac-credential-0001"
+	if _, f := dial(t, srv, hello{Hello: "mac", Room: testRoom, Auth: other, Phone: hexHash(phoneAuth)}); f.Err == "" {
+		t.Fatal("a Mac can only claim the room its own credential names")
 	}
 	mac, f := dial(t, srv, hello{Hello: "mac", Room: testRoom, Auth: macAuth, Phone: hexHash(phoneAuth)})
 	if !f.OK {
@@ -91,4 +97,18 @@ func hexHash(s string) string {
 		out = append(out, digits[b>>4], digits[b&15])
 	}
 	return string(out)
+}
+
+func TestRoomsPerIP(t *testing.T) {
+	r := &relay{rooms: map[string]*room{}, made: map[string]int{}, madeHour: time.Now()}
+	for i := 0; i <= roomsPerIP; i++ {
+		auth := strings.Repeat("a", 40) + strconv.Itoa(i)
+		_, _, err := r.join(hello{Hello: "mac", Room: roomFor(auth), Auth: auth, Phone: hexHash("p")}, &conn{out: make(chan frame, 1)}, "203.0.113.9")
+		if i < roomsPerIP && err != nil {
+			t.Fatalf("room %d refused: %v", i, err)
+		}
+		if i == roomsPerIP && err == nil {
+			t.Fatal("one address can't make unlimited rooms")
+		}
+	}
 }
