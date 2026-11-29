@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.11
 
 - **The whole conversation in Chat.** Chat now shows what the helper
   says and does, read from its own Claude Code or Codex session log:
