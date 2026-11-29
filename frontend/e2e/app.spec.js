@@ -170,7 +170,7 @@ test('one message to several helpers', async ({ page }) => {
 
 test('a note passes from one helper to another', async ({ page }) => {
   await page.goto('/?select=s-fern');
-  await page.locator('.tabbar .icon-btn').click();
+  await page.getByRole('button', { name: 'More' }).click();
   await page.getByRole('button', { name: 'Send to another helper…' }).click();
   await page.locator('#wizard select').selectOption({ label: 'Basil · Garden' });
   await page.locator('#wizard textarea').fill('the fix is in clock.go');
@@ -266,4 +266,26 @@ test('the message box suggests slash commands, takes a pasted image and can stop
   });
   await expect(page.locator('.pic')).toHaveCount(1);
   await expect(page.locator('.composer .stop')).toBeVisible();
+});
+
+test('the header shows how full its memory is, with compact and model switch', async ({ page }) => {
+  await page.goto('/?select=s-fern');
+  const pill = page.locator('.usage');
+  await expect(pill).toContainText('Opus 5.5');
+  await expect(pill).toContainText('64%');
+  await pill.click();
+  await expect(page.locator('#menu')).toContainText('128k of 200k');
+  await expect(page.locator('#menu')).toContainText('Compact the conversation');
+});
+
+test('search finds words in the conversation, step output included', async ({ page }) => {
+  await page.goto('/?select=s-fern');
+  await expect(page.locator('#pane-body')).toContainText('local time zone');
+  await page.locator('.find-btn').click();
+  await page.locator('.findbar input').fill('monday');
+  await expect(page.locator('.find-count')).toContainText('of');
+  await expect(page.locator('mark.hit.cur')).toHaveCount(1);
+  await expect(page.locator('.tstep.open pre.out mark.hit').first()).toBeVisible();
+  await page.locator('.findbar input').press('Escape');
+  await expect(page.locator('mark.hit')).toHaveCount(0);
 });

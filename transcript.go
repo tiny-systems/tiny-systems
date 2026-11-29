@@ -43,6 +43,8 @@ type TranscriptView struct {
 	None bool `json:"none"`
 	// Agent is "claude" or "codex", from the log's location.
 	Agent string `json:"agent,omitempty"`
+	// Usage is how full the model's context is and what it has generated.
+	Usage fleet.TranscriptUsage `json:"usage"`
 }
 
 type transcriptState struct {
@@ -141,7 +143,7 @@ func (st *transcriptState) apply(c fleet.TranscriptChunk, off int64) {
 }
 
 func (st *transcriptState) view(have int) TranscriptView {
-	v := TranscriptView{Version: st.gen<<20 + st.log.Version, Agent: agentOf(st.path)}
+	v := TranscriptView{Version: st.gen<<20 + st.log.Version, Agent: agentOf(st.path), Usage: st.log.Usage}
 	if have == v.Version && have != 0 {
 		v.Same = true
 		return v

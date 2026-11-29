@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **How full its memory is.** The chat header shows the helper's model
+  and how much of its context window the conversation fills, green to
+  amber to red. Click it for the numbers, **Compact the conversation**,
+  and (Claude Code) a switch between Sonnet and Opus.
+- **Search the conversation.** ⌘F, or the magnifier in the header,
+  highlights every match in messages, replies and step names; a step
+  whose output or change matches opens so you can see it. Enter or the
+  arrows move between matches, Esc closes.
+
 ## 0.1.11
 
 - **The whole conversation in Chat.** Chat now shows what the helper

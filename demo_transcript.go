@@ -30,7 +30,7 @@ func demoTranscript(session string, have int) TranscriptView {
 	if have == l.Version {
 		return TranscriptView{Version: l.Version, Same: true}
 	}
-	return TranscriptView{Version: l.Version, Entries: l.Entries, Agent: "claude"}
+	return TranscriptView{Version: l.Version, Entries: l.Entries, Agent: "claude", Usage: l.Usage}
 }
 
 var demoAgo = regexp.MustCompile(`"timestamp":"T-(\d+)m"`)
@@ -47,7 +47,7 @@ var demoLogs = map[string]string{
 {"type":"assistant","uuid":"f8","timestamp":"T-33m","message":{"content":[{"type":"text","text":"Found it. The test uses the **local time zone**, so near midnight on Sunday in UTC it's already Monday where the CI runs:\n\n- ` + "`delivery.ts`" + ` calls ` + "`getDay()`" + ` on a local date\n- CI runs in UTC, laptops don't"},{"type":"tool_use","id":"ft6","name":"TodoWrite","input":{"todos":[{"content":"Reproduce the Monday failure","status":"completed"},{"content":"Find where the date is built","status":"completed"},{"content":"Decide: pin to UTC or test every zone","status":"in_progress"},{"content":"Fix and run the suite","status":"pending"}]}}]}}
 {"type":"assistant","uuid":"f9","timestamp":"T-32m","message":{"content":[{"type":"tool_use","id":"ft7","name":"Edit","input":{"file_path":"/workspace/repo/src/checkout/delivery.ts","old_string":"  const day = date.getDay();","new_string":"  // Weekday in UTC, so the answer doesn't depend on where it runs.\n  const day = date.getUTCDay();"}}]}}
 {"type":"user","uuid":"f10","timestamp":"T-32m","message":{"content":[{"type":"tool_result","tool_use_id":"ft7","content":"The file was updated."}]}}
-{"type":"assistant","uuid":"f11","timestamp":"T-31m","message":{"content":[{"type":"text","text":"Before I change the test too, one decision is yours."}]}}
+{"type":"assistant","uuid":"f11","timestamp":"T-31m","message":{"id":"fm11","model":"claude-opus-5-5","usage":{"input_tokens":4,"cache_creation_input_tokens":2100,"cache_read_input_tokens":126300,"output_tokens":9800},"content":[{"type":"text","text":"Before I change the test too, one decision is yours."}]}}
 `,
 	"s-basil": `
 {"type":"user","uuid":"b1","timestamp":"T-12m","message":{"content":"Write the welcome email for new customers. Friendly, short, and link the getting-started guide."}}
@@ -55,6 +55,6 @@ var demoLogs = map[string]string{
 {"type":"user","uuid":"b3","timestamp":"T-12m","message":{"content":[{"type":"tool_result","tool_use_id":"bt1","content":"…"},{"type":"tool_result","tool_use_id":"bt2","content":"emails/reset-password.md\nemails/receipt.md"}]}}
 {"type":"assistant","uuid":"b4","timestamp":"T-10m","message":{"content":[{"type":"tool_use","id":"bt3","name":"Write","input":{"file_path":"/workspace/repo/emails/welcome.md","content":"# Welcome aboard\n\nHi {{first_name}},\n\nThanks for joining. Here's how to get going in five minutes:\n\n1. Open the getting-started guide\n2. Invite a teammate\n3. Reply to this email if anything's unclear"}}]}}
 {"type":"user","uuid":"b5","timestamp":"T-10m","message":{"content":[{"type":"tool_result","tool_use_id":"bt3","content":"File created."}]}}
-{"type":"assistant","uuid":"b6","timestamp":"T-8m","message":{"content":[{"type":"text","text":"First draft is in ` + "`emails/welcome.md`" + `. I'm tightening the second paragraph to stay under 120 words."}]}}
+{"type":"assistant","uuid":"b6","timestamp":"T-8m","message":{"id":"bm6","model":"claude-sonnet-5-5","usage":{"input_tokens":3,"cache_creation_input_tokens":900,"cache_read_input_tokens":40100,"output_tokens":2300},"content":[{"type":"text","text":"First draft is in` + "`emails/welcome.md`" + `. I'm tightening the second paragraph to stay under 120 words."}]}}
 `,
 }

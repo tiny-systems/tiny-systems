@@ -28,6 +28,7 @@ const state = {
   // and each step it took. none = no log read; tiny's record is shown.
   trx: { for: '', version: 0, entries: [], earlier: false, none: true },
   openSteps: new Set(), // expanded steps, by entry id
+  find: { open: false, q: '', i: 0 }, // search in the conversation
   term: null,          // {id, key, name, kind, term, fit, host}
   changes: { for: '', data: null, sel: '', patch: null, error: '' },
   collapsed: new Set(), // parents whose helpers are folded, by key/name
@@ -260,7 +261,7 @@ async function loadTranscript(r) {
   try {
     const v = await App.Transcript(targetOf(r.key), r.name, t.for === id ? t.version : 0);
     if (v.same) return;
-    state.trx = { for: id, version: v.version, entries: v.entries || [], earlier: v.earlier, none: v.none, agent: v.agent || '' };
+    state.trx = { for: id, version: v.version, entries: v.entries || [], earlier: v.earlier, none: v.none, agent: v.agent || '', usage: v.usage || null };
   } catch {
     if (t.for !== id) state.trx = { for: id, version: 0, entries: [], earlier: false, none: true };
   }
@@ -295,7 +296,8 @@ function renderPane() {
     const atEnd = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 60;
     body.querySelector('.tabbar').replaceWith(tabbar(r));
     renderChat(body.querySelector('.chat-inner'), r);
-    if (atEnd) chat.scrollTop = chat.scrollHeight;
+    if (state.find.open && state.find.q) applyFind(false);
+    else if (atEnd) chat.scrollTop = chat.scrollHeight;
     return;
   }
   body.dataset.for = `${r.key}/${r.name}`;
@@ -318,13 +320,15 @@ function renderPane() {
     if (state.changes.for !== `${r.key}/${r.name}`) loadChanges(r);
     return;
   }
+  if (switched) state.find = { open: false, q: '', i: 0 };
   const chat = el('div', 'chat' + (switched ? ' enter' : ''));
   const inner = el('div', 'chat-inner');
   chat.append(inner);
   renderChat(inner, r);
-  parts.push(chat, composer(r));
+  parts.push(findBar(), chat, composer(r));
   body.replaceChildren(...parts);
   chat.scrollTop = chat.scrollHeight;
+  if (state.find.open && state.find.q) applyFind(false);
 }
 
 function tabbar(r) {
@@ -364,8 +368,62 @@ function tabbar(r) {
   more.setAttribute('aria-label', 'More');
   more.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="5" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="19" cy="12" r="1.7" fill="currentColor"/></svg>';
   more.onclick = (e) => openMenu(e.currentTarget, helperMenu(r));
-  bar.append(who, st, el('div', 'fill'), seg, more);
+  const use = usagePill(r);
+  const find = el('button', 'icon-btn find-btn');
+  find.setAttribute('aria-label', 'Search the conversation');
+  find.title = 'Search the conversation (⌘F)';
+  find.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m15 15 4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+  find.onclick = openFind;
+  find.hidden = state.mode !== 'chat';
+  bar.append(who, st, el('div', 'fill'), ...(use ? [use] : []), find, seg, more);
   return bar;
+}
+
+/* Usage: how full the helper's memory (its model's context window) is.
+   Claude Code's log doesn't say how big the window is: 200k is assumed,
+   1M once the conversation is past that. */
+function modelName(id) {
+  if (!id) return '';
+  const m = /^claude-([a-z]+)-(\d+)-(\d+)/.exec(id);
+  if (m) return `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}.${m[3]}`;
+  if (/^gpt-/i.test(id)) return `GPT-${id.slice(4)}`;
+  return id;
+}
+const kTokens = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
+
+function usagePill(r) {
+  const tx = state.trx;
+  const u = tx.for === `${r.key}/${r.name}` ? tx.usage : null;
+  if (!u || !u.context) return null;
+  const win = u.window || (u.context > 200000 ? 1000000 : 200000);
+  const pct = Math.min(100, Math.round((u.context / win) * 100));
+  const b = el('button', 'usage' + (pct >= 85 ? ' full' : pct >= 70 ? ' warn' : ''));
+  b.title = 'How full its memory is';
+  const bar = el('span', 'u-bar');
+  const fill = el('i');
+  fill.style.width = `${pct}%`;
+  bar.append(fill);
+  if (u.model) b.append(el('span', 'u-model', modelName(u.model)));
+  b.append(bar, el('span', 'u-pct', `${pct}%`));
+  const t = targetOf(r.key);
+  const send = (cmd, done) => App.SendMessage(t, r.name, cmd).then(() => { toast(done); refresh(); }, (e) => toast(friendly(e), true));
+  b.onclick = (e) => {
+    e.stopPropagation();
+    const items = [
+      [`${kTokens(u.context)} of ${kTokens(win)} in its memory${u.window ? '' : ' (window assumed)'}`, '', null],
+      [`${kTokens(u.output)} tokens written so far`, '', null],
+    ];
+    if (r.attachable) {
+      items.push(['Compact the conversation', '', () => send('/compact', `${helperName(r.name)} will compact its conversation`)]);
+      if ((tx.agent || 'claude') === 'claude') {
+        for (const [id, label] of [['sonnet', 'Sonnet'], ['opus', 'Opus']]) {
+          if (!new RegExp(id).test(u.model || '')) items.push([`Switch to ${label}`, '', () => send(`/model ${id}`, `${helperName(r.name)} switches to ${label}`)]);
+        }
+      }
+    }
+    openMenu(b, items);
+  };
+  return b;
 }
 
 function helperMenu(r) {
@@ -551,9 +609,16 @@ function diffEl(text) {
   return pre;
 }
 
+// While searching, a step whose output or change matches opens, so the
+// match can be seen.
+const findHit = (...texts) => {
+  const q = state.find.open && state.find.q.toLowerCase();
+  return !!q && texts.some((t) => (t || '').toLowerCase().includes(q));
+};
+
 function stepEl(e) {
   const t = e.tool;
-  const open = state.openSteps.has(e.id);
+  const open = state.openSteps.has(e.id) || findHit(t.detail, t.output);
   const box = el('div', 'tstep' + (t.error ? ' bad' : '') + (open ? ' open' : ''));
   const head = el('button', 'tstep-h');
   head.append(stepIcon(t.verb), el('span', 'verb', t.verb));
@@ -584,7 +649,7 @@ function stepEl(e) {
 // Reads and searches in a row fold into one line: "Looked at 4 files".
 function lookEl(group) {
   const id = `look:${group[0].id}`;
-  const open = state.openSteps.has(id);
+  const open = state.openSteps.has(id) || group.some((e) => findHit(e.tool.target, e.tool.detail, e.tool.output));
   const box = el('div', 'tstep look' + (open ? ' open' : ''));
   const head = el('button', 'tstep-h');
   const reads = group.filter((e) => e.tool.verb === 'Read').length;
@@ -713,6 +778,104 @@ function renderFullChat(inner, r, tx) {
   }
   inner.replaceChildren(...out);
 }
+
+/* Search in the conversation: highlights every match in what's shown,
+   steps included, and steps between Enter / ↑ ↓. */
+
+function findBar() {
+  const f = state.find;
+  const bar = el('div', 'findbar');
+  bar.hidden = !f.open;
+  const input = el('input');
+  input.placeholder = 'Search this conversation';
+  input.value = f.q;
+  input.spellcheck = false;
+  const count = el('span', 'find-count');
+  const btn = (label, title, fn) => { const b = el('button', 'icon-btn small', label); b.title = title; b.setAttribute('aria-label', title); b.onclick = fn; return b; };
+  const step = (d) => { f.i += d; applyFind(true); };
+  input.oninput = () => {
+    f.q = input.value; f.i = 0;
+    const r = selectedRow();
+    if (r) renderChat($('#pane-body .chat-inner'), r);
+    applyFind(true);
+  };
+  input.onkeydown = (e) => {
+    if (e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); step(e.shiftKey ? -1 : 1); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); step(-1); }
+    if (e.key === 'Escape') { e.preventDefault(); closeFind(); }
+  };
+  bar.append(input, count, btn('↑', 'Previous match', () => step(-1)), btn('↓', 'Next match', () => step(1)), btn('×', 'Close search', closeFind));
+  return bar;
+}
+
+function openFind() {
+  if (state.mode !== 'chat' || !selectedRow()) return;
+  state.find.open = true;
+  const bar = $('#pane-body .findbar');
+  if (!bar) return;
+  bar.hidden = false;
+  const input = bar.querySelector('input');
+  input.focus();
+  input.select();
+  if (state.find.q) applyFind(true);
+}
+
+function closeFind() {
+  state.find = { open: false, q: '', i: 0 };
+  const bar = $('#pane-body .findbar');
+  if (bar) { bar.hidden = true; bar.querySelector('input').value = ''; }
+  const r = selectedRow();
+  if (r && $('#pane-body .chat-inner')) renderChat($('#pane-body .chat-inner'), r);
+}
+
+// applyFind marks every match in the rendered conversation and brings the
+// current one into view (scroll = jump to it).
+function applyFind(scroll) {
+  const f = state.find;
+  const inner = $('#pane-body .chat-inner');
+  const count = $('#pane-body .find-count');
+  if (!inner) return;
+  const q = f.q.trim().toLowerCase();
+  const marks = [];
+  if (q) {
+    const walk = document.createTreeWalker(inner, NodeFilter.SHOW_TEXT, {
+      acceptNode: (n) => (n.parentElement.closest('textarea, mark, svg') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+    });
+    const nodes = [];
+    while (walk.nextNode()) nodes.push(walk.currentNode);
+    for (const n of nodes) {
+      const text = n.nodeValue;
+      const low = text.toLowerCase();
+      let at = low.indexOf(q);
+      if (at < 0) continue;
+      const frag = document.createDocumentFragment();
+      let last = 0;
+      while (at >= 0) {
+        frag.append(text.slice(last, at));
+        const m = el('mark', 'hit', text.slice(at, at + q.length));
+        marks.push(m);
+        frag.append(m);
+        last = at + q.length;
+        at = low.indexOf(q, last);
+      }
+      frag.append(text.slice(last));
+      n.replaceWith(frag);
+    }
+  }
+  if (count) count.textContent = q ? (marks.length ? `${(((f.i % marks.length) + marks.length) % marks.length) + 1} of ${marks.length}` : 'No matches') : '';
+  if (!marks.length) return;
+  f.i = ((f.i % marks.length) + marks.length) % marks.length;
+  const cur = marks[f.i];
+  cur.classList.add('cur');
+  if (scroll) cur.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
+
+document.addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f' && state.view === 'helpers' && state.mode === 'chat' && selectedRow()) {
+    e.preventDefault();
+    openFind();
+  }
+});
 
 /* Files a helper showed you (show_user). They stay in the helper's pod;
    each is read once per session of the app and kept as a data URL, so the
@@ -1357,6 +1520,7 @@ document.addEventListener('keydown', (e) => {
 function openMenu(anchor, items) {
   const m = $('#menu');
   m.replaceChildren(...items.map(([label, cls, fn]) => {
+    if (!fn) return el('div', `menu-info ${cls || ''}`, label); // a line to read, not a button
     const b = el('button', cls, label);
     b.onclick = () => { m.hidden = true; fn(); };
     return b;

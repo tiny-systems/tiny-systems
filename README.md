@@ -34,6 +34,8 @@ picked.
   a diff, reads, searches) with the result a click away, and its to-do
   list. Paste an image into a message, press **Stop** to end what it's
   doing (like Esc), and type `/` for slash commands such as `/compact`.
+  The header shows how full its memory is (click to compact or switch
+  model); ⌘F searches the conversation.
   Answer a
   question right in the conversation, send a message, open its terminal to
   watch it work (closing the terminal leaves it running), let it rest, or

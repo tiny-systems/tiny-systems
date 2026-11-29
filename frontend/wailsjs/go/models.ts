@@ -881,6 +881,7 @@ export namespace main {
 	    earlier: boolean;
 	    none: boolean;
 	    agent?: string;
+	    usage: transcript.Usage;
 	
 	    static createFrom(source: any = {}) {
 	        return new TranscriptView(source);
@@ -894,6 +895,7 @@ export namespace main {
 	        this.earlier = source["earlier"];
 	        this.none = source["none"];
 	        this.agent = source["agent"];
+	        this.usage = this.convertValues(source["usage"], transcript.Usage);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -1081,6 +1083,25 @@ export namespace transcript {
 		}
 	}
 	
+	
+	export class Usage {
+	    model?: string;
+	    context: number;
+	    window?: number;
+	    output: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Usage(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.model = source["model"];
+	        this.context = source["context"];
+	        this.window = source["window"];
+	        this.output = source["output"];
+	    }
+	}
 
 }
 
