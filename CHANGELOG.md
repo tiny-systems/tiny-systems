@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.16
 
 - **Delete a garden.** On a garden's page: **Delete garden** for one on
   this Mac deletes its virtual machine, its helpers and their files, after
