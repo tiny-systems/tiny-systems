@@ -13,6 +13,11 @@
 - **Pick the assistant up front.** New helper opens with Claude Code or
   Codex, remembers the last one picked on each garden, and says when the
   garden can't sign that one in yet, with a link to fix it.
+- **Move a Claude Code session from this Mac into a garden.** Under the
+  gardens, **On this Mac** lists the Claude Code conversations you had
+  here in the last month, one per folder. **Move to garden** opens New
+  helper with that folder and its conversation, so the helper carries on
+  where you left off.
 - **Codex sign-in in the app.** A garden's settings sign Codex in with
   this Mac's ChatGPT login (or a fresh `codex login`) or an OpenAI API
   key, replace it, or remove it. The Claude key can now be replaced or

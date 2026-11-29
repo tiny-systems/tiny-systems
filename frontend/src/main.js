@@ -215,6 +215,7 @@ function renderList() {
     }
   }
   if (!out.length) out.push(el('div', 'list-empty', q ? 'No helpers match.' : 'No helpers yet. Press + to start one.'));
+  if (state.filter === 'all') out.push(...macGroup(q));
   const first = seen.rows === null;
   const now = new Set();
   for (const b of out) {
@@ -290,6 +291,50 @@ function markSeen(key, name) {
   r.question = null;
   f.needsYou = Math.max(0, (f.needsYou || 0) - 1);
   App.Seen(targetOf(key), name).catch(() => {});
+}
+
+/* Claude Code conversations on this Mac, under the gardens: each can move
+   into a garden, its folder and conversation sent to a new helper that
+   carries on from where it was. */
+let macSessions = [];
+let macOpen = (() => { try { return localStorage.getItem('macOpen') === '1'; } catch { return false; } })();
+async function loadMacSessions() {
+  try { macSessions = (await App.MacSessions()) || []; } catch { macSessions = []; }
+  renderList();
+}
+function macGroup(q) {
+  const list = macSessions.filter((m) => !q || `${m.name} ${m.first} ${m.dir}`.toLowerCase().includes(q));
+  if (!list.length || !state.targets.some((t) => !state.fleets[keyOf(t)]?.error)) return [];
+  const g = el('button', 'group mac-group');
+  g.type = 'button';
+  g.setAttribute('aria-expanded', String(macOpen || !!q));
+  g.append(el('span', 'mac-chev', '›'), el('span', 'gn', ''));
+  g.lastChild.append(el('b', '', 'On this Mac'), el('span', 'gm', `${list.length} Claude Code ${list.length === 1 ? 'session' : 'sessions'}`));
+  g.onclick = () => { macOpen = !macOpen; try { localStorage.setItem('macOpen', macOpen ? '1' : '0'); } catch {} renderList(); };
+  const out = [g];
+  if (!macOpen && !q) return out;
+  for (const m of list) {
+    const r = el('div', 'mac-row');
+    const txt = el('div', 'mac-txt');
+    txt.append(el('b', '', m.name), el('span', '', m.first || m.dir));
+    r.title = m.dir;
+    const when = el('span', 'mac-at', m.recent ? 'open now' : ago(m.at));
+    const mv = el('button', 'btn small', 'Move to garden');
+    mv.type = 'button';
+    mv.onclick = () => moveToGarden(m);
+    r.append(txt, when, mv);
+    out.push(r);
+  }
+  return out;
+}
+async function moveToGarden(m) {
+  let info;
+  try { info = await App.Folder(m.dir); } catch (e) { toast(friendly(e), true); return; }
+  openNew();
+  setAgent('');
+  setSource('folder');
+  newFolder = info;
+  showFolder();
 }
 
 /* Helper pane */
@@ -2916,6 +2961,8 @@ async function start() {
   const first = allRows().find((r) => (pick ? r.name === pick : r.kind === 'ask')) || allRows()[0];
   if (first) select(first.key, first.name);
   setInterval(refresh, REFRESH_MS);
+  loadMacSessions();
+  setInterval(loadMacSessions, 60 * 1000);
 }
 
 start();

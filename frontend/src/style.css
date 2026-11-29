@@ -663,3 +663,18 @@ button.gp-hrow:hover { background: var(--hover); }
 .agents button[aria-checked="true"] { border-color: #46D87A80; background: var(--leaf-bg); }
 .agents button:focus-visible { outline: 2px solid var(--leaf); outline-offset: 2px; }
 #new-agent-note { margin: 6px 0 0; }
+
+/* Claude Code conversations on this Mac, under the gardens */
+.group.mac-group { width: 100%; background: none; border: 0; font: inherit; font-weight: 600; font-size: 12px; text-align: left; cursor: pointer; margin-top: 10px; }
+.group.mac-group:hover .gn b { color: var(--text); }
+.group.mac-group:focus-visible { outline: 2px solid var(--leaf); outline-offset: -2px; border-radius: 6px; }
+.mac-chev { width: 6px; display: inline-grid; place-items: center; transition: transform .15s; }
+.mac-group[aria-expanded="true"] .mac-chev { transform: rotate(90deg); }
+.mac-row { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; column-gap: 8px; row-gap: 6px; padding: 8px 10px; border-radius: 10px; }
+.mac-row:hover { background: var(--hover); }
+.mac-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mac-txt b { color: var(--text); font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mac-txt span { color: var(--text-3); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mac-at { color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+.mac-row .btn { grid-column: 1 / -1; justify-self: start; }
+@media (prefers-reduced-motion: reduce) { .mac-chev { transition: none; } }

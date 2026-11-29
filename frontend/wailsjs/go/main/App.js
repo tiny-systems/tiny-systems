@@ -162,6 +162,10 @@ export function Local() {
   return window['go']['main']['App']['Local']();
 }
 
+export function MacSessions() {
+  return window['go']['main']['App']['MacSessions']();
+}
+
 export function Monitor(arg1) {
   return window['go']['main']['App']['Monitor'](arg1);
 }

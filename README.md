@@ -46,7 +46,9 @@ picked.
   or start another helper, the card says exactly what Allow does.
   Helpers a helper started sit under it. Message several helpers at once,
   pass a note or a file from one helper to another, start a helper from
-  a folder on this Mac (and continue its Claude Code conversation), and
+  a folder on this Mac (and continue its Claude Code conversation; **On
+  this Mac**, under the gardens, lists the recent ones with **Move to
+  garden**), and
   export a conversation as Markdown. Save New helper choices (project,
   assistant, model, size, sandbox) as a **preset** and pick it next time.
   When a helper wants to show you something (a screenshot,

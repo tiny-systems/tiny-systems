@@ -159,7 +159,14 @@
       try { localStorage.setItem('demo-presets', JSON.stringify(JSON.parse(localStorage.getItem('demo-presets') || '[]').filter((x) => x.name !== name))); } catch { /* nothing kept */ }
     },
     PickFolder: notInDemo,
-    Folder: notInDemo,
+    Folder: async (dir) => ({ path: dir, name: dir.split('/').pop(), session: true, recent: false }),
+    MacSessions: async () => {
+      const ago = (m) => new Date(Date.now() - m * 60000).toISOString();
+      return [
+        { dir: '/Users/you/code/storefront', name: 'storefront', first: 'Add Apple Pay to checkout and keep the old card form as a fallback', at: ago(25), recent: false },
+        { dir: '/Users/you/code/blog', name: 'blog', first: 'Move the blog from Jekyll to Astro without breaking any old links', at: ago(60 * 26), recent: false },
+      ];
+    },
     Upload: notInDemo,
     PickUpload: notInDemo,
 

@@ -83,6 +83,8 @@ export function Interrupt(arg1:main.Target,arg2:string):Promise<void>;
 
 export function Local():Promise<main.LocalStatus>;
 
+export function MacSessions():Promise<Array<main.MacSession>>;
+
 export function Monitor(arg1:main.Target):Promise<fleet.Monitor>;
 
 export function NewSession(arg1:main.Target,arg2:main.NewSessionRequest):Promise<string>;

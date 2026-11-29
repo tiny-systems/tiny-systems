@@ -389,3 +389,18 @@ test('new helper: the assistant is picked up front, remembered per garden, and w
   await page.locator('#new-btn').click();
   await expect(picker.locator('[aria-checked=true]')).toContainText('Codex');
 });
+
+test('Claude Code sessions on this Mac are listed and move into a garden', async ({ page }) => {
+  await page.goto('/');
+  const group = page.locator('.mac-group');
+  await expect(group).toContainText('2 Claude Code sessions');
+  await group.click();
+  const row = page.locator('.mac-row', { hasText: 'storefront' });
+  await expect(row).toContainText('Add Apple Pay');
+  await row.getByRole('button', { name: 'Move to garden' }).click();
+  await expect(page.locator('#new-dialog')).toBeVisible();
+  await expect(page.locator('#new-folder-name')).toContainText('storefront');
+  await expect(page.locator('#new-continue')).toBeChecked();
+  await page.locator('#new-agent').getByRole('radio', { name: /Codex/ }).click();
+  await expect(page.locator('#new-continue-row')).toBeHidden();
+});
