@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.17
 
 - **See a helper start.** In place of a spinner, a starting helper shows
   four stages (find a machine, download its software, prepare the
