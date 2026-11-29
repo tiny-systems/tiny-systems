@@ -289,3 +289,21 @@ test('search finds words in the conversation, step output included', async ({ pa
   await page.locator('.findbar input').press('Escape');
   await expect(page.locator('mark.hit')).toHaveCount(0);
 });
+
+test('a garden has its own page: its computer, leftovers, helpers', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('.group .gn.golink').first().click();
+  const gp = page.locator('#gp');
+  await expect(gp).toBeVisible();
+  await expect(gp.locator('.meter')).toHaveCount(3);
+  await expect(gp).toContainText('1.3 of 4 cores busy');
+  await expect(gp).toContainText('3 old containers');
+  await expect(gp).toContainText('Downloading agent:main');
+  await gp.getByRole('button', { name: 'Clean up' }).click();
+  await expect(page.locator('.toast').last()).toContainText('Removed 3 old containers');
+  await expect(gp).not.toContainText('old containers');
+  await page.screenshot({ path: 'test-results/garden-page.png', fullPage: true });
+  await gp.locator('button.gp-hrow').nth(0).click();
+  await expect(page.locator('#gp')).toBeHidden();
+  await expect(page.locator('#pane-body')).toBeVisible();
+});

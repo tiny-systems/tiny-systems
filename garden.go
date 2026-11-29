@@ -258,3 +258,49 @@ func demoGardenSettings() GardenSettings {
 		Model: ModelKey{Mode: fleet.SignInGateway, Kind: "oauth"},
 	}
 }
+
+// Monitor is what a garden's machines and helpers are doing right now;
+// see fleet.Monitor.
+func (a *App) Monitor(t Target) (fleet.Monitor, error) {
+	if isDemo(t) {
+		return demoMonitor(), nil
+	}
+	var m fleet.Monitor
+	err := a.withStore(t, func(ctx context.Context, s *fleet.Client) error {
+		var err error
+		m, err = s.Monitor(ctx)
+		return err
+	})
+	return m, err
+}
+
+// CleanUp removes the failed pods a garden's restarts left behind and
+// says how many.
+func (a *App) CleanUp(t Target) (int, error) {
+	if isDemo(t) {
+		return 0, nil
+	}
+	var n int
+	err := a.withStore(t, func(ctx context.Context, s *fleet.Client) error {
+		var err error
+		n, err = s.CleanUp(ctx)
+		return err
+	})
+	return n, err
+}
+
+func demoMonitor() fleet.Monitor {
+	node := fleet.NodeUse{NodeHealth: fleet.NodeHealth{Name: "garden", Ready: true, DiskFreeGB: 61, DiskTotalGB: 100},
+		CPUUsed: 1.3, CPUTotal: 4, MemUsedGB: 5.2, MemTotalGB: 8}
+	return fleet.Monitor{
+		Nodes: []fleet.NodeUse{node},
+		Helpers: map[string]fleet.HelperUse{
+			"s-basil":  {CPU: 0.21, MemGB: 0.37, DiskGB: 0.4},
+			"s-sorrel": {CPU: 0.05, MemGB: 0.22, DiskGB: 0.4},
+			"s-fern":   {CPU: 0.01, MemGB: 0.31, DiskGB: 1.2},
+			"s-rue":    {CPU: 0.34, MemGB: 0.64, DiskGB: 0.9},
+			"s-moss":   {CPU: -1, MemGB: -1, DiskGB: -1, Stage: "Downloading its software (the first time takes a minute)"},
+		},
+		Dead: 3,
+	}
+}

@@ -17,6 +17,8 @@ export function CheckUpdate():Promise<main.Update>;
 
 export function ClaudeSetupToken():Promise<void>;
 
+export function CleanUp(arg1:main.Target):Promise<number>;
+
 export function ClearFederation(arg1:main.Target):Promise<void>;
 
 export function CloseTerminal(arg1:string):Promise<void>;
@@ -66,6 +68,8 @@ export function InstallLocal(arg1:main.LocalInstallRequest):Promise<void>;
 export function Interrupt(arg1:main.Target,arg2:string):Promise<void>;
 
 export function Local():Promise<main.LocalStatus>;
+
+export function Monitor(arg1:main.Target):Promise<fleet.Monitor>;
 
 export function NewSession(arg1:main.Target,arg2:main.NewSessionRequest):Promise<string>;
 

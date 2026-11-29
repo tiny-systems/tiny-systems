@@ -80,6 +80,8 @@
     Fleet: async () => { await ready; recount(); return clone({ ...state.fleet, readAt: new Date().toLocaleTimeString() }); },
     Gardens: async () => { await ready; return clone(state.gardens); },
     Health: async () => { await ready; return clone(state.health); },
+    Monitor: async () => { await ready; return clone(state.monitor); },
+    CleanUp: async () => { await ready; const n = state.monitor.dead || 0; state.monitor.dead = 0; return n; },
     Local: async () => ({ lima: false, vms: [], hint: 'Get the app to add gardens.' }),
     Conversation: async (t, name) => { await ready; return clone(convo(name)); },
     Transcript: async (t, name, have) => { await ready; const v = state.transcripts?.[name]; if (!v) return { none: true, entries: [] }; return v.version === have ? { version: have, same: true } : clone(v); },

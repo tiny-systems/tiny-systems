@@ -22,6 +22,7 @@ type webDemo struct {
 	Patches       map[string]string         `json:"patches"`
 	GardenSet     GardenSettings            `json:"gardenSettings"`
 	Transcripts   map[string]TranscriptView `json:"transcripts"`
+	Monitor       fleet.Monitor             `json:"monitor"`
 }
 
 func buildWebDemo() webDemo {
@@ -36,6 +37,7 @@ func buildWebDemo() webDemo {
 		Changes:       map[string]Changes{},
 		Patches:       demoPatches,
 		Transcripts:   map[string]TranscriptView{},
+		Monitor:       demoMonitor(),
 	}
 	d.Shown[demoChart], _ = demoShown(demoChart)
 	d.Health, _ = a.Health(demoTarget())

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"strings"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -112,5 +113,46 @@ func podStage(ctx context.Context, c *fleet.Client, pod string) (string, bool) {
 			node = n
 		}
 	}
-	return startStage(p, node)
+	stage, ready := startStage(p, node)
+	if !ready {
+		if img := pulling(ctx, c, pod); img != "" {
+			stage = "downloading " + shortImage(img) + " (this takes a minute when it's new)"
+		}
+	}
+	return stage, ready
+}
+
+// pulling is the image the pod's newest event says is being downloaded,
+// or "". Images tagged like :main are fetched again on every start even
+// when the machine holds an older copy, which the node's image list
+// can't tell.
+func pulling(ctx context.Context, c *fleet.Client, pod string) string {
+	evs := &corev1.EventList{}
+	if c.Kube.Client.List(ctx, evs, client.InNamespace(c.Kube.Namespace),
+		client.MatchingFields{"involvedObject.name": pod}) != nil {
+		return ""
+	}
+	var last *corev1.Event
+	for i := range evs.Items {
+		if e := &evs.Items[i]; last == nil || eventAt(e).After(eventAt(last)) {
+			last = e
+		}
+	}
+	if last == nil || last.Reason != "Pulling" {
+		return ""
+	}
+	if _, img, ok := strings.Cut(last.Message, `"`); ok {
+		return strings.TrimSuffix(img, `"`)
+	}
+	return "its software"
+}
+
+func eventAt(e *corev1.Event) time.Time {
+	switch {
+	case !e.LastTimestamp.IsZero():
+		return e.LastTimestamp.Time
+	case !e.EventTime.IsZero():
+		return e.EventTime.Time
+	}
+	return e.CreationTimestamp.Time
 }

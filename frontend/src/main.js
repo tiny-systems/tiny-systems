@@ -16,6 +16,8 @@ const REFRESH_MS = 2500;
 
 const state = {
   view: 'helpers',
+  garden: null,        // key of the garden whose page is open, on the Gardens view
+  monitor: {},         // garden key -> { m: fleet.Monitor, at } or { err, at }
   targets: [],
   fleets: {},          // garden key -> Fleet
   filter: 'all',
@@ -189,7 +191,9 @@ function renderList() {
     const meta = !f ? 'connecting…' : asleep ? (asking ? 'trying again…' : 'asleep') : empty ? 'empty' : '';
     gn.append(el('b', '', gardenName(t)));
     if (meta) gn.append(el('span', 'gm', meta));
-    if (asleep) { gn.classList.add('golink'); gn.title = 'Open Gardens'; gn.onclick = () => setView('gardens'); }
+    gn.classList.add('golink');
+    gn.title = `Open ${gardenName(t)}`;
+    gn.onclick = () => openGarden(t);
     g.append(dot, gn);
     if (f && !asleep) {
       const add = el('button', 'gadd');
@@ -1646,20 +1650,36 @@ new ResizeObserver(() => { if (state.term) state.term.fit.fit(); }).observe($('#
 
 async function renderGardens() {
   state.gardens = (await App.Gardens()) || [];
+  const page = state.garden && state.gardens.find((g) => keyOf(g.target) === state.garden);
+  if (!page) state.garden = null;
+  $('#gv-list').hidden = !!page;
+  $('#gp').hidden = !page;
+  if (page) { await renderGardenPage(page); return; }
   const rows = await Promise.all(state.gardens.map(async (g) => {
-    const key = keyOf(g.target);
-    const f = state.fleets[key];
-    let h = state.health[key];
-    if (!h || Date.now() - h.at > 30000) {
-      let v = null;
-      let gs = null;
-      try { v = await App.Health(g.target); } catch { /* unreachable */ }
-      if (v) { try { gs = await App.GardenSettings(g.target); } catch { /* shown in the sheet */ } }
-      h = state.health[key] = { h: v, gs, at: Date.now() };
-    }
-    return gardenRow(g, f, h.h, h.gs);
+    const h = await gardenHealth(g);
+    return gardenRow(g, state.fleets[keyOf(g.target)], h.h, h.gs);
   }));
+  if (state.garden) return; // a garden's page opened meanwhile
   $('#gv-rows').replaceChildren(...rows);
+}
+
+// gardenHealth is a garden's health and settings, read at most every 30s.
+async function gardenHealth(g) {
+  const key = keyOf(g.target);
+  let h = state.health[key];
+  if (!h || Date.now() - h.at > 30000) {
+    let v = null;
+    let gs = null;
+    try { v = await App.Health(g.target); } catch { /* unreachable */ }
+    if (v) { try { gs = await App.GardenSettings(g.target); } catch { /* shown in the sheet */ } }
+    h = state.health[key] = { h: v, gs, at: Date.now() };
+  }
+  return h;
+}
+
+function openGarden(t) {
+  state.garden = keyOf(t);
+  setView('gardens');
 }
 
 function gardenRow(g, f, h, gs) {
@@ -1668,7 +1688,10 @@ function gardenRow(g, f, h, gs) {
   const asleep = !!(f && f.error);
   const kind = asleep ? 'rest' : (f?.needsYou ? 'ask' : 'grow');
   const name = el('div', 'gname');
-  name.append(el('b', '', gardenName(t)), el('span', '', g.where || t.context));
+  const title = el('button', 'glink', gardenName(t));
+  title.title = `Open ${gardenName(t)}`;
+  title.onclick = () => openGarden(t);
+  name.append(title, el('span', '', g.where || t.context));
   const status = el('div', 'cell');
   const pill = el('span', 'pill' + (asleep ? ' off' : f?.needsYou ? ' warn' : ''), asleep ? (g.local ? 'Asleep' : 'Unreachable') : 'Awake');
   status.append(pill);
@@ -1707,7 +1730,18 @@ function gardenRow(g, f, h, gs) {
   }
   row.append(glyph(kind, 20, { tile: true }), name, status, helpers, disk, actions);
 
+  row.append(...gardenNotes(g, f, h, gs));
+  return row;
+}
+
+// gardenNotes are the things worth saying about a garden, each with the
+// button that deals with it.
+function gardenNotes(g, f, h, gs) {
+  const t = g.target;
+  const asleep = !!(f && f.error);
+  const n = h?.nodes?.[0];
   const notes = [];
+  const out = [];
   if (asleep) h = null;
   if (n?.diskPressure) notes.push(['bad', 'Out of disk: new helpers can’t start until space is freed on this computer.']);
   if (h && (h.runtimeMissing || []).length) notes.push(['', 'An update is available for this garden.', 'Update', async () => { await App.UpgradeRuntime(t); toast('Updated'); state.health = {}; renderGardens(); }]);
@@ -1735,9 +1769,196 @@ function gardenRow(g, f, h, gs) {
       b.onclick = () => fn().catch((e) => toast(friendly(e), true));
       note.append(b);
     }
-    row.append(note);
+    out.push(note);
   }
-  return row;
+  return out;
+}
+
+/* A garden's own page: its machine, what's wrong, and its helpers. */
+
+async function renderGardenPage(g) {
+  const t = g.target;
+  const key = keyOf(t);
+  const f = state.fleets[key];
+  const asleep = !!f?.error;
+  const hh = await gardenHealth(g);
+  let mo = state.monitor[key];
+  if (!asleep && (!mo || Date.now() - mo.at > 5000)) {
+    try { mo = { m: await App.Monitor(t), at: Date.now() }; } catch (e) { mo = { err: friendly(e), at: Date.now() }; }
+    state.monitor[key] = mo;
+  }
+  if (state.view !== 'gardens' || state.garden !== key) return; // left meanwhile
+  const m = asleep ? null : mo?.m;
+  const rows = (f?.rows || []).map((r) => ({ ...r, key, kind: plantKind(r) }));
+  const out = [];
+
+  const back = el('button', 'gp-back');
+  back.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M15 6l-6 6 6 6" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  back.append('Gardens');
+  back.onclick = () => { state.garden = null; renderGardens(); };
+  out.push(back);
+
+  const head = el('header', 'gp-head');
+  const who = el('div', 'gp-who');
+  who.append(el('h1', '', gardenName(t)), el('p', '', g.where || t.context));
+  const facts = el('div', 'gp-facts');
+  facts.append(el('span', 'pill' + (asleep ? ' off' : f?.needsYou ? ' warn' : ''), asleep ? (g.local ? 'Asleep' : 'Unreachable') : 'Awake'));
+  if (!asleep && hh.h) facts.append(el('span', hh.h.sandbox ? 'fact on' : 'fact', hh.h.sandbox ? 'Sandboxed' : 'Not sandboxed'));
+  const mode = hh.gs?.egress?.mode;
+  if (!asleep && EGRESS[mode]) facts.append(el('span', 'fact', `Internet: ${EGRESS[mode][0].toLowerCase()}`));
+  who.append(facts);
+  const acts = el('div', 'gp-acts');
+  if (asleep && g.local) {
+    const b = el('button', 'btn primary', 'Wake');
+    b.onclick = () => run(`${gardenName(t)} is awake`, () => App.StartVM(t.context), b, 'Waking…');
+    acts.append(b);
+  }
+  if (!asleep) {
+    const set = el('button', 'btn', 'Settings');
+    set.onclick = () => gardenSettings(t);
+    const nw = el('button', 'btn primary', 'New helper');
+    nw.onclick = () => openNew(t);
+    acts.append(set, nw);
+  }
+  head.append(glyph(asleep ? 'rest' : f?.needsYou ? 'ask' : 'grow', 26, { tile: true }), who, acts);
+  out.push(head);
+
+  const notes = gardenNotes(g, f, hh.h, hh.gs);
+  if (asleep) notes.push(el('div', 'gv-note', g.local ? 'This garden’s computer is asleep. Wake it to see and start helpers.' : `Can’t reach this garden: ${f.error}`));
+  if (notes.length) { const n = el('div', 'gp-notes'); n.append(...notes); out.push(n); }
+
+  // The machine(s).
+  if (m?.nodes?.length) {
+    const sec = gpSection(m.nodes.length === 1 ? 'Its computer' : 'Its computers');
+    for (const n of m.nodes) {
+      const card = el('div', 'gp-node');
+      if (m.nodes.length > 1) card.append(el('div', 'gp-node-name', n.name + (n.ready ? '' : ' (not ready)')));
+      const meters = el('div', 'gp-meters');
+      meters.append(
+        meter('Processor', n.cpuUsed, n.cpuTotal, (u, tot) => `${u.toFixed(1)} of ${fmtNum(tot)} cores busy`),
+        meter('Memory', n.memUsedGB, n.memTotalGB, (u, tot) => `${u.toFixed(1)} of ${tot.toFixed(0)} GB in use`, n.memoryPressure),
+        meter('Disk', n.diskTotalGB - n.diskFreeGB, n.diskTotalGB, (u, tot) => `${(tot - u).toFixed(0)} GB free of ${tot.toFixed(0)}`, n.diskPressure, n.diskFreeGB < 0),
+      );
+      card.append(meters);
+      sec.append(card);
+    }
+    out.push(sec);
+  } else if (mo?.err && !asleep) {
+    out.push(el('div', 'gv-note', `Couldn’t read how busy it is: ${mo.err}`));
+  }
+
+  // What needs looking at.
+  if (m && (m.problems?.length || m.dead)) {
+    const sec = gpSection('Needs a look');
+    const list = el('div', 'gp-problems');
+    for (const p of m.problems || []) {
+      const it = el('div', 'gp-problem bad');
+      const nm = el('button', 'glink', helperName(p.session));
+      nm.onclick = () => openHelper(key, p.session);
+      it.append(nm, el('span', '', p.text));
+      list.append(it);
+    }
+    if (m.dead) {
+      const it = el('div', 'gp-problem');
+      it.append(el('span', '', `${m.dead} old container${m.dead === 1 ? '' : 's'} left over from restarts or a full disk. They use nothing but clutter the garden; each was already replaced.`));
+      const b = el('button', 'btn small', 'Clean up');
+      b.onclick = () => run('', async () => {
+        const n = await App.CleanUp(t);
+        toast(n ? `Removed ${n} old container${n === 1 ? '' : 's'}` : 'Nothing to clean up');
+        delete state.monitor[key];
+      }, b, 'Cleaning…');
+      it.append(b);
+      list.append(it);
+    }
+    sec.append(list);
+    out.push(sec);
+  }
+
+  // Its helpers.
+  if (!asleep) {
+    const sec = gpSection('Helpers');
+    const counts = {};
+    for (const r of rows) counts[r.kind] = (counts[r.kind] || 0) + 1;
+    const sum = el('div', 'gp-counts');
+    for (const k of ['grow', 'ask', 'seed', 'rest', 'fail', 'done']) {
+      if (!counts[k]) continue;
+      const c = el('span', `gp-count k-${k}`);
+      c.append(glyph(k, 14), `${counts[k]} ${STATE[k].toLowerCase()}`);
+      sum.append(c);
+    }
+    if (rows.length) sec.append(sum);
+    if (!rows.length) {
+      const e = el('div', 'gp-empty');
+      e.append(el('p', '', 'No helpers here yet.'));
+      const b = el('button', 'btn primary', 'New helper');
+      b.onclick = () => openNew(t);
+      e.append(b);
+      sec.append(e);
+    } else {
+      const tbl = el('div', 'gp-helpers');
+      const hd = el('div', 'gp-hrow gp-hhead');
+      hd.append(el('span'), el('span', '', 'Helper'), el('span', '', 'Processor'), el('span', '', 'Memory'), el('span', '', 'Workspace'));
+      tbl.append(hd);
+      for (const r of rows) {
+        const u = m?.helpers?.[r.name];
+        const line = el('button', 'gp-hrow');
+        line.onclick = () => openHelper(key, r.name);
+        const nm = el('span', 'gp-hname');
+        const what = r.kind === 'seed' ? cap(r.stage || u?.stage || 'Starting') : r.kind === 'grow' ? (r.title || STATE.grow) : STATE[r.kind] + (r.title ? ` · ${r.title}` : '');
+        nm.append(el('b', '', helperName(r.name)), el('span', '', what));
+        line.append(glyph(r.kind, 18, { tile: true }), nm,
+          el('span', 'gp-num', u ? fmtCores(u.cpu) : '—'),
+          el('span', 'gp-num', u ? fmtGB(u.memGB) : '—'),
+          el('span', 'gp-num', u ? fmtGB(u.diskGB) : '—'));
+        tbl.append(line);
+      }
+      sec.append(tbl);
+    }
+    out.push(sec);
+  }
+  $('#gp').replaceChildren(...out);
+}
+
+function gpSection(title) {
+  const s = el('section', 'gp-sec');
+  s.append(el('h2', '', title));
+  return s;
+}
+
+// meter is one labelled bar: used of total, worded by say. Unknown
+// numbers (-1) show a dash.
+function meter(label, used, total, say, pressure = false, unknown = false) {
+  const box = el('div', 'meter');
+  const ok = !unknown && used >= 0 && total > 0;
+  const frac = ok ? Math.min(1, used / total) : 0;
+  const lvl = pressure || frac > 0.9 ? ' bad' : frac > 0.75 ? ' warn' : '';
+  const top = el('div', 'meter-top');
+  top.append(el('b', '', label), el('span', '', ok ? say(used, total) : 'not reported'));
+  const bar = el('div', 'meter-bar' + lvl);
+  const fill = el('i');
+  fill.style.width = `${Math.round(frac * 100)}%`;
+  bar.append(fill);
+  box.append(top, bar);
+  if (pressure) box.append(el('span', 'meter-warn', label === 'Disk' ? 'Out of disk: new helpers can’t start.' : 'Running out: helpers may be stopped.'));
+  return box;
+}
+
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const fmtNum = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+function fmtCores(c) {
+  if (c < 0) return '—';
+  if (c < 0.02) return 'idle';
+  return `${c < 1 ? c.toFixed(2) : c.toFixed(1)} cores`;
+}
+function fmtGB(g) {
+  if (g < 0) return '—';
+  return g < 1 ? `${Math.round(g * 1024)} MB` : `${g.toFixed(1)} GB`;
+}
+
+function openHelper(key, name) {
+  state.garden = null;
+  setView('helpers');
+  select(key, name);
 }
 
 /* Garden settings: internet access and Claude sign-in */
@@ -1907,7 +2128,7 @@ function setView(v) {
   for (const b of document.querySelectorAll('.rail-btn[data-view]')) b.setAttribute('aria-current', String(b.dataset.view === v));
   if (v === 'gardens') { closeTerminal(); renderGardens(); } else { renderPane(); }
 }
-for (const b of document.querySelectorAll('.rail-btn[data-view]')) b.onclick = () => setView(b.dataset.view);
+for (const b of document.querySelectorAll('.rail-btn[data-view]')) b.onclick = () => { state.garden = null; setView(b.dataset.view); };
 $('#help').onclick = (e) => {
   e.stopPropagation();
   openMenu($('#help'), [

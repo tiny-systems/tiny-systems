@@ -66,6 +66,12 @@ picked.
   same sheet shows where the Claude key is kept and can move it out of
   every helper (into the site filter) or switch to Claude Console
   federation, where no key is stored at all.
+- **A garden's page.** Click a garden's name (in the list or on Gardens)
+  to open its own page: how busy its computer is (processor, memory,
+  disk), what needs a look (a helper whose software won't download, one
+  that keeps crashing, no room to start; old containers left over from
+  restarts, with a **Clean up** button), and its helpers with what each
+  uses. **New helper** there starts one in this garden.
 - **Dialogs** close with a click outside them, Esc or Cancel; if you've
   typed something, the app asks before throwing it away.
 - **Notifications** when a helper starts waiting for you, and the count on

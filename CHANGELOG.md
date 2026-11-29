@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **Each garden has its own page.** Click a garden's name to see how
+  busy its computer is (processor, memory, disk), what needs a look
+  (software that won't download, a helper that keeps crashing, no room
+  to start, old containers left over from restarts with a **Clean up**
+  button) and its helpers with the processor, memory and workspace each
+  uses. Start a new helper there, or open its settings.
+- A helper that's starting says when it's downloading its software, even
+  when the garden holds an older copy.
+- The list no longer freezes while an unreachable garden times out: each
+  garden appears as soon as it answers, and its dot breathes while it's
+  being reached. **Resume** says "Waking…" until it's done.
+
 ## 0.1.12
 
 - **How full its memory is.** The chat header shows the helper's model

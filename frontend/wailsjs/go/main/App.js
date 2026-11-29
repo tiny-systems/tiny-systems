@@ -30,6 +30,10 @@ export function ClaudeSetupToken() {
   return window['go']['main']['App']['ClaudeSetupToken']();
 }
 
+export function CleanUp(arg1) {
+  return window['go']['main']['App']['CleanUp'](arg1);
+}
+
 export function ClearFederation(arg1) {
   return window['go']['main']['App']['ClearFederation'](arg1);
 }
@@ -128,6 +132,10 @@ export function Interrupt(arg1, arg2) {
 
 export function Local() {
   return window['go']['main']['App']['Local']();
+}
+
+export function Monitor(arg1) {
+  return window['go']['main']['App']['Monitor'](arg1);
 }
 
 export function NewSession(arg1, arg2) {
