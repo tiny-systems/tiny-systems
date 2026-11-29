@@ -79,8 +79,14 @@ function friendly(e) {
   return s;
 }
 
-async function run(done, fn) {
-  try { await fn(); if (done) toast(done); refresh(); } catch (e) { toast(friendly(e), true); }
+// run does fn and says how it went. btn, if given, shows it's working
+// (disabled, with busy as its label) until then, so a click is never silent.
+async function run(done, fn, btn, busy) {
+  const label = btn?.textContent;
+  if (btn) { btn.disabled = true; if (busy) btn.textContent = busy; }
+  try { await fn(); if (done) toast(done); refresh(); } catch (e) { toast(friendly(e), true); } finally {
+    if (btn) { btn.disabled = false; btn.textContent = label; }
+  }
 }
 
 function ago(iso) {
@@ -114,15 +120,38 @@ function selectedRow() {
   return r ? { ...r, key: state.sel.key, kind: plantKind(r) } : null;
 }
 
-async function refresh() {
-  await Promise.all(state.targets.map(async (t) => { state.fleets[keyOf(t)] = await App.Fleet(t); }));
+// Each garden is asked on its own and shown as soon as it answers, so a
+// slow or unreachable garden (up to 15s to give up) never holds back the
+// others; a garden still being asked isn't asked again on top.
+const inflight = new Set();
+
+function refresh() {
+  return Promise.all(state.targets.map(async (t) => {
+    const key = keyOf(t);
+    if (inflight.has(key)) return;
+    inflight.add(key);
+    if (!state.fleets[key] || state.fleets[key].error) renderList(); // show it's being asked
+    try {
+      state.fleets[key] = await App.Fleet(t);
+    } catch (e) {
+      state.fleets[key] = { error: String(e?.message || e), rows: [] };
+    } finally {
+      inflight.delete(key);
+    }
+    await shown(key);
+  }));
+}
+
+async function shown(key) {
   nameHelpers(allRows().map((r) => r.name));
   renderList();
   renderBadge();
   notify();
   if (state.view === 'helpers') {
-    await loadConvo();
-    renderPane();
+    if (!state.sel || state.sel.key === key) {
+      await loadConvo();
+      renderPane();
+    }
   } else {
     renderGardens();
   }
@@ -151,10 +180,13 @@ function renderList() {
     const asleep = !!f?.error;
     const empty = f && !asleep && !n;
     const g = el('div', 'group' + (empty ? ' empty' : '') + (asleep ? ' asleep' : ''));
-    const dot = el('span', 'gdot' + (asleep ? ' asleep' : !f ? ' wait' : ''));
+    // The dot breathes while the garden is being asked: connecting the
+    // first time, or trying again to reach one that was asleep.
+    const asking = inflight.has(key) && (!f || asleep);
+    const dot = el('span', 'gdot' + (asleep ? ' asleep' : !f ? ' wait' : '') + (asking ? ' asking' : ''));
     const gn = el('span', 'gn');
     // Only states that need saying: the rows already show how many.
-    const meta = !f ? 'connecting…' : asleep ? 'asleep' : empty ? 'empty' : '';
+    const meta = !f ? 'connecting…' : asleep ? (asking ? 'trying again…' : 'asleep') : empty ? 'empty' : '';
     gn.append(el('b', '', gardenName(t)));
     if (meta) gn.append(el('span', 'gm', meta));
     if (asleep) { gn.classList.add('golink'); gn.title = 'Open Gardens'; gn.onclick = () => setView('gardens'); }
@@ -430,7 +462,7 @@ function helperMenu(r) {
   const t = targetOf(r.key);
   const items = [];
   if (!r.command) {
-    if (r.paused) items.push(['Resume', '', () => run(`${helperName(r.name)} resumed`, () => App.Resume(t, r.name))]);
+    if (r.paused) items.push(['Resume', '', () => run(`${helperName(r.name)} is waking up`, () => App.Resume(t, r.name))]);
     else if (r.kind !== 'done') items.push(['Pause', '', () => run(`${helperName(r.name)} paused`, () => App.Pause(t, r.name))]);
   }
   items.push(['Send to another helper…', '', () => deliverDialog(r)]);
@@ -506,7 +538,7 @@ function renderChat(inner, r) {
     const n = el('div', 'resting');
     n.append(el('span', '', `${helperName(r.name)} is resting. Messages wait in its inbox and it reads them when you resume it.`));
     const b = el('button', 'btn small', 'Resume');
-    b.onclick = () => run(`${helperName(r.name)} resumed`, () => App.Resume(targetOf(r.key), r.name));
+    b.onclick = () => run(`${helperName(r.name)} is waking up`, () => App.Resume(targetOf(r.key), r.name), b, 'Waking…');
     n.append(b);
     out.push(n);
   }
@@ -772,7 +804,7 @@ function renderFullChat(inner, r, tx) {
     const n = el('div', 'resting');
     n.append(el('span', '', `${helperName(r.name)} is resting. Messages wait in its inbox and it reads them when you resume it.`));
     const b = el('button', 'btn small', 'Resume');
-    b.onclick = () => run(`${helperName(r.name)} resumed`, () => App.Resume(targetOf(r.key), r.name));
+    b.onclick = () => run(`${helperName(r.name)} is waking up`, () => App.Resume(targetOf(r.key), r.name), b, 'Waking…');
     n.append(b);
     out.push(n);
   }
