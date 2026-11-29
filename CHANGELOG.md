@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.12
 
 - **How full its memory is.** The chat header shows the helper's model
   and how much of its context window the conversation fills, green to
