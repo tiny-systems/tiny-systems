@@ -22,6 +22,7 @@ type GardenSettings struct {
 	// first; empty when the allow-list is off.
 	Refused []fleet.Refusal `json:"refused"`
 	Model   ModelKey        `json:"model"`
+	Codex   CodexSignIn     `json:"codex"`
 }
 
 // ModelKey says where a garden keeps its Claude sign-in.
@@ -31,7 +32,10 @@ type ModelKey struct {
 	// all) or "none".
 	Mode string `json:"mode"`
 	// Kind is the gateway's credential kind, "oauth" or "apikey".
-	Kind       string         `json:"kind,omitempty"`
+	Kind string `json:"kind,omitempty"`
+	// Stored is the kind of key helpers hold when Mode is "stored":
+	// "subscription" or "apikey".
+	Stored     string         `json:"stored,omitempty"`
 	Federation FederationInfo `json:"federation"`
 	// Leftover means federation is on but a key is still stored in the
 	// garden, unused, where helpers could read it.
@@ -76,6 +80,16 @@ func (a *App) GardenSettings(t Target) (GardenSettings, error) {
 			return err
 		}
 		out.Model.Mode = h.SignIn
+		env, err := agentEnv(ctx, c)
+		if err != nil {
+			return err
+		}
+		if env != nil {
+			out.Codex.Kind = codexKind(env.Data)
+			if h.SignIn == fleet.SignInStored {
+				out.Model.Stored = claudeStoredKind(env.Data)
+			}
+		}
 		if out.Model.Kind, err = c.GatewayState(ctx); err != nil {
 			return err
 		}
@@ -256,6 +270,7 @@ func demoGardenSettings() GardenSettings {
 			{Host: "telemetry.example.dev", Count: 2, Last: now.Add(-31 * time.Minute)},
 		},
 		Model: ModelKey{Mode: fleet.SignInGateway, Kind: "oauth"},
+		Codex: CodexSignIn{Kind: kindChatGPT},
 	}
 }
 

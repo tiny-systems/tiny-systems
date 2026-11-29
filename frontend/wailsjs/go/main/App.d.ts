@@ -17,11 +17,23 @@ export function CheckUpdate():Promise<main.Update>;
 
 export function ClaudeSetupToken():Promise<void>;
 
+export function ClaudeSignOut(arg1:main.Target):Promise<void>;
+
 export function CleanUp(arg1:main.Target):Promise<number>;
 
 export function ClearFederation(arg1:main.Target):Promise<void>;
 
 export function CloseTerminal(arg1:string):Promise<void>;
+
+export function CodexLogin():Promise<void>;
+
+export function CodexOnThisMac():Promise<main.CodexOnMac>;
+
+export function CodexSignInKey(arg1:main.Target,arg2:string):Promise<void>;
+
+export function CodexSignOut(arg1:main.Target):Promise<void>;
+
+export function CodexUseMacLogin(arg1:main.Target):Promise<void>;
 
 export function Contexts():Promise<Array<string>>;
 
@@ -132,6 +144,8 @@ export function SetSandbox(arg1:main.Target,arg2:boolean):Promise<void>;
 export function SignIn(arg1:main.Target,arg2:string):Promise<void>;
 
 export function StartVM(arg1:string):Promise<void>;
+
+export function Startup(arg1:main.Target,arg2:string):Promise<fleet.Startup>;
 
 export function StopVM(arg1:string):Promise<void>;
 

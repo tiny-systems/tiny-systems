@@ -52,9 +52,14 @@ picked.
   When a helper wants to show you something (a screenshot,
   a chart, a report) it appears in the conversation, images inline; the
   file stays on the garden until you open or save it. The + beside a
-  garden's name starts one there. A helper
-  that's starting says what it's waiting on; the first one on a garden
-  waits a minute or two while the helper image downloads.
+  garden's name starts one there. **New helper** asks which assistant
+  to run, Claude Code or Codex, remembers the last one picked on each
+  garden, and says when that garden can't sign it in yet. A helper
+  that's starting shows each stage (finding a machine, downloading its
+  software, preparing the workspace, starting the agent) with the one
+  it's on, and under **Details** what Kubernetes recorded about it and
+  the first lines it printed; the first one on a garden waits a minute
+  or two while the helper image downloads.
 - **Gardens.** Add a garden on this Mac or on another computer, see how
   each one is doing (disk, memory, runtime version, sign-in), with the fix
   beside what's wrong: start a stopped VM, upgrade the runtime, copy the
@@ -63,9 +68,11 @@ picked.
   the internet (anywhere, web only, or only the sites you allow), edit
   that list, and show the sites helpers were turned away from, each with
   an Allow button; the Gardens view says when there are new ones. The
-  same sheet shows where the Claude key is kept and can move it out of
-  every helper (into the site filter) or switch to Claude Console
-  federation, where no key is stored at all.
+  same sheet shows where the Claude key is kept and can replace or
+  remove it, move it out of every helper (into the site filter) or
+  switch to Claude Console federation, where no key is stored at all.
+  Codex signs in there too: with this Mac's ChatGPT login (or a fresh
+  `codex login` it opens in Terminal), or with an OpenAI API key.
 - **A garden's page.** Click a garden's name (in the list or on Gardens)
   to open its own page: how busy its computer is (processor, memory,
   disk), what needs a look (a helper whose software won't download, one

@@ -29,6 +29,7 @@ const state = {
   // The helper's own session log, as the full conversation: what it said
   // and each step it took. none = no log read; tiny's record is shown.
   trx: { for: '', version: 0, entries: [], earlier: false, none: true },
+  startup: { for: '', data: null, more: false }, // a starting helper's stages, events and first output
   openSteps: new Set(), // expanded steps, by entry id
   find: { open: false, q: '', i: 0 }, // search in the conversation
   term: null,          // {id, key, name, kind, term, fit, host}
@@ -304,7 +305,74 @@ async function loadConvo() {
       } catch { state.convo = []; }
     })(),
     loadTranscript(r),
+    loadStartup(r),
   ]);
+}
+
+async function loadStartup(r) {
+  const id = `${r.key}/${r.name}`;
+  if (r.kind !== 'seed') { if (state.startup.for === id) state.startup.data = null; return; }
+  try {
+    const d = await App.Startup(targetOf(r.key), r.name);
+    state.startup = { ...state.startup, for: id, data: d };
+  } catch {
+    if (state.startup.for !== id) state.startup = { for: id, data: null, more: false };
+  }
+}
+
+/* What a starting helper is doing: four stages a person recognizes, then,
+   one click away, what Kubernetes recorded about its pod and the first
+   lines it printed. */
+function startupEl(r) {
+  const su = state.startup;
+  const d = su.for === `${r.key}/${r.name}` ? su.data : null;
+  const box = el('div', 'startup');
+  const head = el('div', 'su-head');
+  const failed = d?.steps?.some((s) => s.state === 'fail') || !!d?.problem;
+  head.append(failed ? el('span', 'su-bang', '!') : el('span', 'spin'));
+  let title = failed ? `${helperName(r.name)} can't start` : `Starting ${helperName(r.name)}`;
+  head.append(el('span', 'su-title', title));
+  if (d?.since && !d.since.startsWith('0001')) {
+    const secs = Math.max(0, Math.round((Date.now() - new Date(d.since)) / 1000));
+    head.append(el('span', 'su-time', secs < 60 ? `${secs}s` : `${Math.floor(secs / 60)}m ${String(secs % 60).padStart(2, '0')}s`));
+  }
+  box.append(head);
+  if (!d) {
+    box.append(el('div', 'su-detail', r.stage ? cap(r.stage) : 'Asking the garden…'));
+    return box;
+  }
+  const ol = el('ol', 'su-steps');
+  for (const s of d.steps || []) {
+    const li = el('li', `su-step is-${s.state}`);
+    li.append(el('span', 'su-dot'), el('span', 'su-label', s.label));
+    if (s.detail) li.append(el('span', 'su-detail', s.detail));
+    ol.append(li);
+  }
+  box.append(ol);
+  if (d.problem) box.append(el('div', 'problem', d.problem));
+  const events = d.events || [];
+  const log = d.log || [];
+  if (events.length || log.length) {
+    const more = el('details', 'su-more');
+    more.open = su.more || failed;
+    more.ontoggle = () => { state.startup.more = more.open; };
+    more.append(el('summary', '', 'Details'));
+    if (events.length) {
+      const ul = el('ul', 'su-events');
+      for (const e of events) {
+        const li = el('li', e.warning ? 'warn' : '');
+        li.append(el('time', '', new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })), el('span', '', e.text));
+        ul.append(li);
+      }
+      more.append(el('div', 'su-sub', 'From Kubernetes'), ul);
+    }
+    if (log.length) {
+      more.append(el('div', 'su-sub', `Output of ${d.logFrom || 'the helper'}`), el('pre', 'su-log', log.join('\n')));
+    }
+    if (d.pod) more.append(el('div', 'su-pod', `Pod ${d.pod}${d.node ? ` on ${d.node}` : ''}`));
+    box.append(more);
+  }
+  return box;
 }
 
 async function loadTranscript(r) {
@@ -562,7 +630,7 @@ function renderChat(inner, r) {
     n.append(b);
     out.push(n);
   }
-  if (r.kind === 'seed') { const w = el('div', 'working'); w.append(el('span', 'spin'), r.stage ? `${r.stage[0].toUpperCase()}${r.stage.slice(1)}…` : 'Starting up…'); out.push(w); }
+  if (r.kind === 'seed') out.push(startupEl(r));
   if (!msgs.length && r.kind !== 'grow' && r.kind !== 'seed') out.push(el('div', 'day', 'No messages yet.'));
   const forId = `${r.key}/${r.name}`;
   const fresh = seen.msgsFor !== forId;
@@ -814,6 +882,7 @@ function renderFullChat(inner, r, tx) {
     }
   }
   flushLook();
+  if (r.kind === 'seed') out.push(startupEl(r));
   if (r.kind === 'grow' && !r.question) {
     const w = el('div', 'working');
     w.append(el('span', 'spin'), r.activity || 'Working…');
@@ -2134,10 +2203,15 @@ async function gardenSettings(t) {
         btn('Turn off federation', act(() => App.ClearFederation(t), 'Federation off: helpers use a stored key')),
       ));
     } else {
-      key.append(el('p', '', m.mode === 'none' ? 'Helpers can’t sign in here yet.' : 'Each helper holds your key while it works.'));
+      const held = m.stored === 'subscription' ? 'your Claude subscription' : m.stored === 'apikey' ? 'a Claude Console API key' : 'your key';
+      key.append(el('p', '', m.mode === 'none' ? 'Helpers can’t sign in here yet.' : `Each helper signs in with ${held} while it works.`));
       const acts = [];
       if (m.mode === 'none') acts.push(btn('Add key', () => signInDialog(t), 'btn small primary'));
       else {
+        acts.push(btn('Replace key…', () => signInDialog(t)));
+        acts.push(btn('Remove', async () => {
+          if (await ask({ title: 'Remove the Claude key?', body: 'New Claude Code helpers can’t sign in until you add one. Helpers already running keep working.', ok: 'Remove', keep: 'Keep' })) act(() => App.ClaudeSignOut(t), 'Claude key removed')();
+        }, 'btn small danger-text'));
         const gw = btn('Keep the key out of helpers', act(() => App.SetGateway(t, true), 'Key moved: new helpers never hold it'));
         if (eg.mode !== 'allowlist') { gw.disabled = true; gw.title = 'Needs “Sites you allow” above: the key lives in that filter'; }
         acts.push(gw);
@@ -2146,7 +2220,27 @@ async function gardenSettings(t) {
       key.append(row(...acts));
       if (m.mode !== 'none' && eg.mode !== 'allowlist') key.append(el('p', 'hint', 'Keeping the key out of helpers needs “Sites you allow”: the filter is where the key lives.'));
     }
-    body.replaceChildren(net, key);
+    body.replaceChildren(net, key, codexSection());
+  }
+  function codexSection() {
+    const sec = el('section', 'gs-sec');
+    sec.append(el('h3', '', 'Codex sign-in'));
+    const kind = gs.codex?.kind || '';
+    const row = (...b) => { const a = el('div', 'gs-acts'); a.append(...b); return a; };
+    const btn = (label, fn, cls = 'btn small') => { const b = el('button', cls, label); b.type = 'button'; b.onclick = fn; return b; };
+    sec.append(el('p', '', kind === 'chatgpt' ? 'Codex helpers sign in with your ChatGPT account.'
+      : kind === 'apikey' ? 'Codex helpers sign in with an OpenAI API key.'
+      : 'Codex helpers can’t sign in here yet.'));
+    const acts = [btn(kind ? 'Replace…' : 'Sign in…', () => codexDialog(t), kind ? 'btn small' : 'btn small primary')];
+    if (kind) acts.push(btn('Remove', async () => {
+      if (await ask({ title: 'Remove the Codex sign-in?', body: 'New Codex helpers can’t sign in until you add one. Helpers already running keep working.', ok: 'Remove', keep: 'Keep' })) act(() => App.CodexSignOut(t), 'Codex sign-in removed')();
+    }, 'btn small danger-text'));
+    sec.append(row(...acts));
+    const eg = gs.egress || {};
+    if (kind && eg.mode === 'allowlist' && !(eg.hosts || []).some((h) => /openai\.com$|chatgpt\.com$/.test(h))) {
+      sec.append(el('p', 'hint warn', 'Codex talks to api.openai.com and chatgpt.com, which aren’t on the allowed sites above.'));
+    }
+    return sec;
   }
   function fedForm() {
     const form = el('form');
@@ -2348,8 +2442,53 @@ function openNew(target) {
   newFolder = null;
   showFolder();
   loadPresets();
+  setAgent(lastAgent(sel.value));
   openModal($('#new-dialog'));
 }
+
+/* The assistant a new helper runs. Each garden remembers the last one
+   picked there, and the form says when the garden can't sign it in. */
+const AGENT_NAMES = { '': 'Claude Code', codex: 'Codex' };
+function lastAgent(key) {
+  try { return localStorage.getItem(`agent:${key}`) || ''; } catch { return ''; }
+}
+function rememberAgent(key, agent) {
+  try { localStorage.setItem(`agent:${key}`, agent); } catch { /* private window */ }
+}
+function setAgent(agent) {
+  if (!(agent in AGENT_NAMES)) agent = '';
+  $('#new-agent-value').value = agent;
+  for (const b of $('#new-agent').querySelectorAll('button')) b.setAttribute('aria-checked', String(b.dataset.agent === agent));
+  showFolder();
+  agentNote();
+}
+async function agentNote() {
+  const note = $('#new-agent-note');
+  const key = $('#new-garden').value;
+  const agent = $('#new-agent-value').value;
+  note.hidden = true;
+  const t = state.targets.find((x) => keyOf(x) === key);
+  if (!t) return;
+  let h = state.health[key]?.h;
+  if (!h) { try { h = await App.Health(t); state.health[key] = { ...(state.health[key] || {}), h, at: Date.now() }; } catch { return; } }
+  if (key !== $('#new-garden').value || agent !== $('#new-agent-value').value) return;
+  const missing = agent === 'codex' ? !h.codex : h.signIn === 'none';
+  if (!missing) return;
+  const link = el('button', 'linkish', 'Sign it in…');
+  link.type = 'button';
+  link.onclick = () => {
+    $('#new-dialog').close();
+    if (agent === 'codex') codexDialog(t, () => { state.health = {}; openNew(t); setAgent('codex'); });
+    else signInDialog(t);
+  };
+  note.replaceChildren(`${AGENT_NAMES[agent]} isn’t signed in on ${gardenName(t)} yet, so it can’t work there. `, link);
+  note.hidden = false;
+}
+$('#new-agent').onclick = (e) => {
+  const b = e.target.closest('button[data-agent]');
+  if (b) setAgent(b.dataset.agent);
+};
+$('#new-garden').addEventListener('change', () => setAgent(lastAgent($('#new-garden').value)));
 
 // Presets: saved New helper choices, kept on this Mac.
 const PRESET_FIELDS = ['repo', 'agent', 'model', 'image', 'cpu', 'memory', 'sandbox'];
@@ -2367,8 +2506,9 @@ $('#new-preset').onchange = () => {
   const p = presets.find((x) => x.name === $('#new-preset').value);
   const f = $('#new-form');
   for (const k of PRESET_FIELDS) if (f.elements[k]) f.elements[k].value = p?.[k] || '';
+  setAgent(p ? p.agent || '' : lastAgent($('#new-garden').value));
   if (p?.repo) setSource('git');
-  if (p && PRESET_FIELDS.some((k) => k !== 'repo' && p[k])) f.querySelector('details.advanced').open = true;
+  if (p && PRESET_FIELDS.some((k) => k !== 'repo' && k !== 'agent' && p[k])) f.querySelector('details.advanced').open = true;
   $('#preset-forget').hidden = !p;
   $('#preset-name').value = p?.name || '';
 };
@@ -2398,8 +2538,11 @@ for (const b of document.querySelectorAll('#new-source button')) b.onclick = () 
 function showFolder() {
   const f = newFolder;
   $('#new-folder-name').textContent = f ? f.path.replace(/^\/Users\/[^/]+/, '~') : 'No folder chosen';
-  $('#new-continue-row').hidden = !f?.session;
-  $('#new-continue').checked = !!f?.session;
+  // The conversation found in the folder is Claude Code's: a Codex
+  // helper starts fresh.
+  const claude = !$('#new-agent-value').value;
+  $('#new-continue-row').hidden = !f?.session || !claude;
+  $('#new-continue').checked = !!f?.session && claude;
   $('#new-continue-note').textContent = f?.recent ? 'Claude Code wrote to it seconds ago: quit it there first, or the two copies will drift apart.' : 'The helper picks up the conversation where you left it.';
   $('#new-continue-note').classList.toggle('warn', !!f?.recent);
 }
@@ -2419,6 +2562,7 @@ $('#new-form').onsubmit = async (e) => {
   if (fromMac && !newFolder) { toast('Choose a folder first', true); return; }
   $('#new-dialog').close();
   const t = targetOf(d.garden);
+  rememberAgent(d.garden, d.agent || '');
   try {
     const task = (d.task || '').trim();
     const name = await App.NewSession(t, { task, repo: fromMac ? '' : d.repo, dir: fromMac ? newFolder.path : '', continue: fromMac && $('#new-continue').checked, agent: d.agent, model: d.model, image: d.image, cpu: d.cpu || '', memory: d.memory || '', sandbox: d.sandbox || '' });
@@ -2495,6 +2639,56 @@ function signInDialog(t) {
     } catch (err) { toast(friendly(err), true); save.disabled = false; }
   };
   wizard(el('h2', '', `Sign helpers in to ${gardenName(t)}`), el('p', 'lead', 'Helpers use your Claude account to work. The key stays in this garden.'), form);
+}
+
+/* Codex signs in with a ChatGPT account (the login `codex login` saves on
+   this Mac, copied to the garden) or with an OpenAI API key. */
+async function codexDialog(t, then) {
+  let mac = { login: false, cli: false };
+  try { mac = await App.CodexOnThisMac(); } catch {}
+  const done = (msg) => { $('#wizard').close(); toast(msg); state.health = {}; if (then) then(); else gardenSettings(t); };
+  const chat = el('div', 'gs-choice');
+  chat.append(el('b', '', 'ChatGPT account'), el('p', 'hint', 'Uses your ChatGPT plan. The login Codex saved on this Mac is copied to the garden; Codex keeps it fresh in each helper.'));
+  const acts = el('div', 'gs-acts');
+  if (mac.login) {
+    const use = el('button', 'btn small primary', 'Use this Mac’s ChatGPT login');
+    use.type = 'button';
+    use.onclick = async () => { use.disabled = true; try { await App.CodexUseMacLogin(t); done(`Codex helpers in ${gardenName(t)} sign in with ChatGPT`); } catch (e) { toast(friendly(e), true); use.disabled = false; } };
+    acts.append(use);
+  }
+  if (mac.cli) {
+    const login = el('button', 'btn small', mac.login ? 'Sign in again…' : 'Sign in with ChatGPT…');
+    login.type = 'button';
+    login.onclick = async () => {
+      try { await App.CodexLogin(); } catch (e) { toast(friendly(e), true); return; }
+      toast('Finish signing in in Terminal, then come back here');
+      const wait = setInterval(async () => {
+        if (!$('#wizard').open) { clearInterval(wait); return; }
+        const now = await App.CodexOnThisMac().catch(() => mac);
+        if (now.login && !mac.login) { clearInterval(wait); codexDialog(t, then); }
+      }, 2000);
+    };
+    acts.append(login);
+  }
+  if (!mac.login && !mac.cli) acts.append(el('p', 'hint', 'Install Codex on this Mac (brew install codex) to sign in with ChatGPT, or use a key below.'));
+  chat.append(acts);
+  const form = el('form', 'gs-choice');
+  form.append(el('b', '', 'OpenAI API key'), el('p', 'hint', 'Billed to your OpenAI account per use. Create one at platform.openai.com.'));
+  const inp = el('input');
+  Object.assign(inp, { name: 'key', type: 'password', placeholder: 'sk-…', autocomplete: 'off', spellcheck: false });
+  inp.setAttribute('aria-label', 'OpenAI API key');
+  const save = el('button', 'btn small', 'Use this key');
+  save.type = 'submit';
+  const line = el('div', 'gs-add');
+  line.append(inp, save);
+  form.append(line);
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    save.disabled = true;
+    try { await App.CodexSignInKey(t, inp.value); done(`Codex helpers in ${gardenName(t)} sign in with the key`); } catch (err) { toast(friendly(err), true); save.disabled = false; }
+  };
+  wizard(el('h2', '', `Sign Codex in to ${gardenName(t)}`), el('p', 'lead', 'Pick how Codex helpers here sign in. It stays in this garden.'), chat, form,
+    actionsRow(wbtn(then ? 'Cancel' : 'Back', 'ghost', () => (then ? dismiss($('#wizard')) : gardenSettings(t)))));
 }
 
 function stepWhere() {

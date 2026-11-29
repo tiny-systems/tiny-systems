@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+- **See a helper start.** In place of a spinner, a starting helper shows
+  four stages (find a machine, download its software, prepare the
+  workspace, start the agent) with the one it's on, and under Details the
+  pod's Kubernetes events and the first lines it printed. A failed stage
+  says why.
+- **Fixed: a helper could read as starting forever.** With failed old
+  pods left behind (evictions after a full disk), the app sometimes read
+  one of those instead of the helper's running pod.
+- **Pick the assistant up front.** New helper opens with Claude Code or
+  Codex, remembers the last one picked on each garden, and says when the
+  garden can't sign that one in yet, with a link to fix it.
+- **Codex sign-in in the app.** A garden's settings sign Codex in with
+  this Mac's ChatGPT login (or a fresh `codex login`) or an OpenAI API
+  key, replace it, or remove it. The Claude key can now be replaced or
+  removed there too.
+
 ## 0.1.16
 
 - **Delete a garden.** On a garden's page: **Delete garden** for one on

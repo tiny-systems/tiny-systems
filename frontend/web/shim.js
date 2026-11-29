@@ -132,6 +132,17 @@
       g.refused = g.refused.filter((r) => r.host !== h);
     },
     RemoveHost: async (t, host) => { await ready; const g = state.gardenSettings; g.egress.hosts = g.egress.hosts.filter((h) => h !== host); },
+    CodexOnThisMac: async () => ({ login: true, cli: true }),
+    CodexUseMacLogin: async () => { await ready; state.gardenSettings.codex = { kind: 'chatgpt' }; state.health.codex = true; },
+    CodexSignInKey: async (t, key) => {
+      await ready;
+      if (!/^sk-/.test((key || '').trim()) || /^sk-ant-/.test(key)) throw new Error('that doesn’t look like an OpenAI key: it should start with sk-');
+      state.gardenSettings.codex = { kind: 'apikey' };
+      state.health.codex = true;
+    },
+    CodexSignOut: async () => { await ready; state.gardenSettings.codex = { kind: '' }; state.health.codex = false; },
+    CodexLogin: notInDemo,
+    ClaudeSignOut: async () => { await ready; Object.assign(state.gardenSettings.model, { mode: 'none', stored: '' }); },
     SetGateway: async (t, on) => { await ready; const m = state.gardenSettings.model; m.mode = on ? 'gateway' : 'stored'; m.kind = on ? 'oauth' : ''; },
     SetFederation: notInDemo,
     ClearFederation: notInDemo,
@@ -166,6 +177,39 @@
       if (acted) { recount(); return; }
       reply(q.session, `Got it: ${answer.toLowerCase()}. I'll make the change and run the tests again.`);
       recount();
+    },
+    Startup: async (t, name) => {
+      await ready;
+      if (name !== 's-moss') {
+        const r = row(name);
+        return { steps: [
+          { key: 'machine', label: 'Find a machine', state: 'now', detail: r?.stage || 'creating its pod' },
+          { key: 'download', label: 'Download its software', state: 'todo' },
+          { key: 'workspace', label: 'Prepare the workspace', state: 'todo' },
+          { key: 'agent', label: 'Start the agent', state: 'todo' },
+        ], events: [], log: [] };
+      }
+      // s-moss walks through the stages over about a minute, then stays
+      // on starting the agent.
+      const at = Date.now();
+      const since = (window.__mossSince ||= at - 20000);
+      const secs = (at - since) / 1000;
+      const st = (from, to) => (secs < from ? 'todo' : secs < to ? 'now' : 'done');
+      const ev = (ago, text) => ({ at: new Date(since + ago * 1000).toISOString(), warning: false, text });
+      return {
+        pod: 's-moss-agent-7d9f-x2k4q', node: 'garden', since: new Date(since).toISOString(),
+        steps: [
+          { key: 'machine', label: 'Find a machine', state: 'done', detail: 'garden' },
+          { key: 'download', label: 'Download its software', state: st(0, 45), detail: secs < 45 ? 'downloading agent:0.19.16' : '824 MB on the machine' },
+          { key: 'workspace', label: 'Prepare the workspace', state: st(45, 52), detail: secs >= 45 && secs < 52 ? 'installing the agent' : '' },
+          { key: 'agent', label: 'Start the agent', state: secs < 52 ? 'todo' : 'now', detail: secs >= 52 ? 'cloning and setting up' : '' },
+        ],
+        events: [ev(1, 'Successfully assigned agents/s-moss-agent-7d9f-x2k4q to garden'), ev(2, 'Container image "busybox:1.36" already present on machine'), ev(4, 'Pulling image "ghcr.io/tiny-systems/agent:0.19.16"')]
+          .concat(secs >= 45 ? [ev(45, 'Successfully pulled image "ghcr.io/tiny-systems/agent:0.19.16" in 41s')] : []),
+        log: secs >= 52 ? ['tiny: cloning https://github.com/acme/support-digest', 'tiny: repo deploy key installed'] : [],
+        logFrom: secs >= 52 ? 'agent' : '',
+        ready: false,
+      };
     },
     Seen: async (t, name) => {
       await ready;

@@ -30,6 +30,10 @@ export function ClaudeSetupToken() {
   return window['go']['main']['App']['ClaudeSetupToken']();
 }
 
+export function ClaudeSignOut(arg1) {
+  return window['go']['main']['App']['ClaudeSignOut'](arg1);
+}
+
 export function CleanUp(arg1) {
   return window['go']['main']['App']['CleanUp'](arg1);
 }
@@ -40,6 +44,26 @@ export function ClearFederation(arg1) {
 
 export function CloseTerminal(arg1) {
   return window['go']['main']['App']['CloseTerminal'](arg1);
+}
+
+export function CodexLogin() {
+  return window['go']['main']['App']['CodexLogin']();
+}
+
+export function CodexOnThisMac() {
+  return window['go']['main']['App']['CodexOnThisMac']();
+}
+
+export function CodexSignInKey(arg1, arg2) {
+  return window['go']['main']['App']['CodexSignInKey'](arg1, arg2);
+}
+
+export function CodexSignOut(arg1) {
+  return window['go']['main']['App']['CodexSignOut'](arg1);
+}
+
+export function CodexUseMacLogin(arg1) {
+  return window['go']['main']['App']['CodexUseMacLogin'](arg1);
 }
 
 export function Contexts() {
@@ -260,6 +284,10 @@ export function SignIn(arg1, arg2) {
 
 export function StartVM(arg1) {
   return window['go']['main']['App']['StartVM'](arg1);
+}
+
+export function Startup(arg1, arg2) {
+  return window['go']['main']['App']['Startup'](arg1, arg2);
 }
 
 export function StopVM(arg1) {

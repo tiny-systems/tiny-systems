@@ -75,6 +75,14 @@
         <label class="field">Garden <select name="garden" id="new-garden"></select></label>
         <label class="field" id="new-preset-row" hidden>Preset <select id="new-preset"></select></label>
       </div>
+      <div class="field">Assistant
+        <div class="agents" id="new-agent" role="radiogroup" aria-label="Which coding agent">
+          <button type="button" role="radio" data-agent="" aria-checked="true"><b>Claude Code</b><span>Anthropic</span></button>
+          <button type="button" role="radio" data-agent="codex" aria-checked="false"><b>Codex</b><span>OpenAI</span></button>
+        </div>
+        <input type="hidden" name="agent" id="new-agent-value">
+        <p class="hint warn" id="new-agent-note" hidden></p>
+      </div>
       <label class="field">What should it do? <span class="opt">optional</span>
         <textarea name="task" rows="4" placeholder="Fix the flaky checkout test and open a pull request. Leave empty to start a blank session and talk to it in the terminal."></textarea>
       </label>
@@ -93,9 +101,6 @@
       <details class="advanced">
         <summary>Advanced</summary>
         <div class="row2">
-          <label class="field">Assistant
-            <select name="agent"><option value="">Claude Code</option><option value="codex">Codex</option></select>
-          </label>
           <label class="field">Model <input name="model" placeholder="default"></label>
         </div>
         <div class="row3">

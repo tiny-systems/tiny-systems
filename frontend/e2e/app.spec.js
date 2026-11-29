@@ -94,7 +94,7 @@ test('each garden in the list has its own +, and a new helper shows its startup 
   await expect(page.locator('#new-dialog')).toBeVisible();
   await page.locator('#new-form textarea[name=task]').fill('Tidy the README');
   await page.getByRole('button', { name: 'Start helper' }).click();
-  await expect(page.locator('#pane .working')).toContainText('Waiting for a machine');
+  await expect(page.locator('#pane .startup .su-step.is-now')).toContainText(/waiting for a machine/i);
 });
 
 test('a file the helper showed appears in the chat and opens large', async ({ page }) => {
@@ -215,7 +215,7 @@ test('garden settings: the allow-list, a refused site and the key', async ({ pag
   await sheet.getByRole('button', { name: 'Web only' }).click();
   await expect(page.locator('#toast')).toContainText('turn the gateway off first');
   await sheet.getByRole('button', { name: 'Give helpers the key again' }).click();
-  await expect(sheet).toContainText('Each helper holds your key');
+  await expect(sheet).toContainText('Each helper signs in with your key');
   await sheet.getByRole('button', { name: 'Done' }).click();
   await expect(page.locator('.gv-note').filter({ hasText: 'turned away' })).toHaveCount(0);
 });
@@ -344,4 +344,48 @@ test('a garden elsewhere is removed from the app; one on this Mac needs its name
   await expect(ok).toBeEnabled();
   await ok.click();
   await expect(page.locator('.toast').last()).toContainText('Not available in the demo');
+});
+
+test('a starting helper shows its stages and what Kubernetes reports', async ({ page }) => {
+  await page.goto('/?select=s-moss');
+  const box = page.locator('.startup');
+  await expect(box.locator('.su-title')).toHaveText('Starting Moss');
+  await expect(box.locator('.su-step')).toHaveCount(4);
+  await expect(box.locator('.su-step.is-done .su-label')).toHaveText('Find a machine');
+  await expect(box.locator('.su-step.is-now .su-detail')).toContainText('downloading agent');
+  await box.locator('.su-more summary').click();
+  await expect(box.locator('.su-events li').last()).toContainText('Pulling image');
+});
+
+test('garden settings: Codex sign-in can be removed and added back with a key', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('.rail-btn[data-view=gardens]').click();
+  await page.getByRole('button', { name: 'Garden settings' }).click();
+  const dlg = page.locator('#wizard');
+  await expect(dlg).toContainText('Codex helpers sign in with your ChatGPT account.');
+  await dlg.locator('.gs-sec', { hasText: 'Codex sign-in' }).getByRole('button', { name: 'Remove' }).click();
+  await page.locator('#confirm-dialog').getByRole('button', { name: 'Remove' }).click();
+  await expect(dlg).toContainText('Codex helpers can’t sign in here yet.');
+  await dlg.getByRole('button', { name: 'Sign in…' }).click();
+  await expect(dlg).toContainText('Use this Mac’s ChatGPT login');
+  await dlg.locator('input[name=key]').fill('sk-ant-api03-nope');
+  await dlg.getByRole('button', { name: 'Use this key' }).click();
+  await expect(page.locator('#toast')).toContainText('OpenAI key');
+  await dlg.locator('input[name=key]').fill('sk-proj-demo');
+  await dlg.getByRole('button', { name: 'Use this key' }).click();
+  await expect(dlg).toContainText('Codex helpers sign in with an OpenAI API key.');
+});
+
+test('new helper: the assistant is picked up front, remembered per garden, and warns when not signed in', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#new-btn').click();
+  const picker = page.locator('#new-agent');
+  await expect(picker.locator('[aria-checked=true]')).toContainText('Claude Code');
+  await picker.getByRole('radio', { name: /Codex/ }).click();
+  await expect(picker.locator('[aria-checked=true]')).toContainText('Codex');
+  await expect(page.locator('#new-agent-note')).toBeHidden();
+  await page.locator('#new-form textarea[name=task]').fill('Tidy the README');
+  await page.getByRole('button', { name: 'Start helper' }).click();
+  await page.locator('#new-btn').click();
+  await expect(picker.locator('[aria-checked=true]')).toContainText('Codex');
 });
