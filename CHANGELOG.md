@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.1.15
 
+- **A new app icon.** A glass sprout on the dark tile, in place of the
+  placeholder.
 - **Waking a helper no longer re-downloads it.** A helper created by an
   early version kept pulling the newest development agent image (about
   820 MB) every time it woke. Waking now moves it to the image of this
