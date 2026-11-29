@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **Waking a helper no longer re-downloads it.** A helper created by an
+  early version kept pulling the newest development agent image (about
+  820 MB) every time it woke. Waking now moves it to the image of this
+  app's release, which stays on the computer after the first download.
+- **Workspace size on every garden.** Where the cluster can't say how big
+  a helper's workspace is (a garden on a single Linux machine), the app
+  measures it in the background every few minutes instead of showing "—".
+- The + beside a garden's name is centred.
+
 ## 0.1.14
 
 - **"Finished its turn" clears when you look.** Opening a helper that's
