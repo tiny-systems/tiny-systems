@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.13
 
 - **Each garden has its own page.** Click a garden's name to see how
   busy its computer is (processor, memory, disk), what needs a look
