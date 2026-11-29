@@ -318,3 +318,30 @@ test('opening a helper that finished its turn clears its badge; a real question 
   await page.waitForTimeout(3000); // a refresh must not bring it back
   await expect(page.locator('#rail-badge')).toHaveText('2');
 });
+
+test('a garden elsewhere is removed from the app; one on this Mac needs its name typed', async ({ page }) => {
+  await page.goto('/?remote=1');
+  await page.locator('.group .gn.golink').first().click();
+  const gp = page.locator('#gp');
+  await gp.getByRole('button', { name: 'Remove' }).click();
+  const d = page.locator('#confirm-dialog');
+  await expect(d).toContainText('from this app?');
+  await expect(d).toContainText('Nothing is deleted');
+  await expect(d.locator('#confirm-type')).toBeHidden();
+  await d.getByRole('button', { name: 'Keep' }).click();
+  await expect(d).toBeHidden();
+
+  await page.goto('/');
+  await page.locator('.group .gn.golink').first().click();
+  await page.locator('#gp').getByRole('button', { name: 'Delete garden' }).click();
+  await expect(d).toContainText('virtual machine');
+  const ok = d.locator('#confirm-ok');
+  await expect(ok).toBeDisabled();
+  await d.locator('#confirm-type-input').fill('nope');
+  await expect(ok).toBeDisabled();
+  const name = (await d.locator('#confirm-type-label').textContent()).replace(/^Type | to confirm$/g, '');
+  await d.locator('#confirm-type-input').fill(name);
+  await expect(ok).toBeEnabled();
+  await ok.click();
+  await expect(page.locator('.toast').last()).toContainText('Not available in the demo');
+});

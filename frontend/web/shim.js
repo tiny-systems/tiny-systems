@@ -12,6 +12,8 @@
     // (for tests: the demo has none by default).
     const idle = d.fleet.rows.find((r) => r.name === params.get('idle'));
     if (idle) { idle.question = { name: `q-idle-${idle.name}`, session: idle.name, text: 'waiting for your input', idle: true }; d.fleet.needsYou += 1; }
+    // ?remote=1 shows the demo garden as one on another computer (tests).
+    if (params.get('remote')) for (const g of d.gardens || []) { g.local = false; g.vmStatus = ''; g.where = 'garden.example'; }
     return d;
   });
   let state = null;
@@ -97,6 +99,7 @@
     Changes: async (t, name) => { await ready; return clone(state.changes?.[name] || { branch: 'main', files: [] }); },
     FilePatch: async (t, name, path) => { await ready; return { text: state.patches?.[path] || '', cut: false }; },
     Pull: notInDemo,
+    DeleteGarden: notInDemo,
     SendMany: async (to, text) => {
       await ready;
       const delivered = [];

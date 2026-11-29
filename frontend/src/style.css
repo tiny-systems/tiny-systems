@@ -282,6 +282,11 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 .btn.ghost { background: none; color: var(--text-2); }
 .btn.ghost:hover { background: var(--hover); color: var(--text); }
 .btn.danger { background: var(--red-bg); color: var(--red); }
+.btn.danger:disabled { opacity: .45; cursor: default; }
+.btn.danger-text { color: var(--red); }
+.btn.danger-text:hover { background: var(--red-bg); }
+.confirm-type { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; color: var(--text-2); font-size: 12px; }
+.confirm-type input { padding: 7px 9px; border-radius: 7px; border: 1px solid var(--line-2); background: var(--raised); color: var(--text); }
 .btn.small { padding: 4px 10px; font-size: 12px; }
 .btn:disabled { opacity: .45; cursor: default; }
 

@@ -33,6 +33,8 @@ export function CopyDiagnostics():Promise<void>;
 
 export function Delete(arg1:main.Target,arg2:string):Promise<void>;
 
+export function DeleteGarden(arg1:main.Target,arg2:boolean):Promise<void>;
+
 export function DeletePreset(arg1:string):Promise<void>;
 
 export function Deliver(arg1:main.Recipient,arg2:main.Recipient,arg3:string,arg4:string):Promise<void>;

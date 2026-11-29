@@ -71,7 +71,11 @@ picked.
   disk), what needs a look (a helper whose software won't download, one
   that keeps crashing, no room to start; old containers left over from
   restarts, with a **Clean up** button), and its helpers with what each
-  uses. **New helper** there starts one in this garden.
+  uses. **New helper** there starts one in this garden. **Delete garden**
+  (for a garden on this Mac) deletes its virtual machine with every helper
+  in it, after you type the garden's name; **Remove** (for a garden on
+  another computer) only takes it out of the app, and its helpers keep
+  running there.
 - **Dialogs** close with a click outside them, Esc or Cancel; if you've
   typed something, the app asks before throwing it away.
 - **Notifications** when a helper starts waiting for you, and the count on

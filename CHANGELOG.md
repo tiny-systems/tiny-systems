@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Delete a garden.** On a garden's page: **Delete garden** for one on
+  this Mac deletes its virtual machine, its helpers and their files, after
+  you type the garden's name. **Remove** for one on another computer only
+  takes it out of the app (and tiny's list); nothing there is touched.
+
 ## 0.1.15
 
 - **A new app icon.** A glass sprout on the dark tile, in place of the

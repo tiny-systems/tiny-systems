@@ -62,6 +62,10 @@ export function Delete(arg1, arg2) {
   return window['go']['main']['App']['Delete'](arg1, arg2);
 }
 
+export function DeleteGarden(arg1, arg2) {
+  return window['go']['main']['App']['DeleteGarden'](arg1, arg2);
+}
+
 export function DeletePreset(arg1) {
   return window['go']['main']['App']['DeletePreset'](arg1);
 }

@@ -1171,6 +1171,34 @@ function confirmRemove(r) {
   });
 }
 
+// Deleting a garden on this Mac deletes its virtual machine: every helper,
+// workspace and conversation in it. A garden elsewhere is only removed
+// from this app (and tiny's profiles); its helpers keep running there.
+async function deleteGarden(g, f, btn) {
+  const t = g.target, name = gardenName(t);
+  const n = (f?.rows || []).length;
+  const helpers = n === 1 ? '1 helper' : `${n} helpers`;
+  const yes = g.local
+    ? await ask({
+      title: `Delete ${name}?`,
+      body: `This deletes the garden’s virtual machine on this Mac, with ${n ? helpers + ', their' : 'all'} files and conversations. Work not pulled or pushed is lost. This can’t be undone.`,
+      ok: 'Delete garden', type: name,
+    })
+    : await ask({
+      title: `Remove ${name} from this app?`,
+      body: `Nothing is deleted on ${g.where || 'that computer'}: ${n ? `its ${helpers} keep running there, and ` : ''}you can add it again later. It also leaves tiny’s list of gardens on this Mac.`,
+      ok: 'Remove',
+    });
+  if (!yes) return;
+  run(g.local ? `${name} deleted` : `${name} removed`, async () => {
+    await App.DeleteGarden(t, g.local);
+    state.garden = null;
+    if (state.sel?.key === keyOf(t)) state.sel = null;
+    delete state.fleets[keyOf(t)];
+    await reloadTargets();
+  }, btn, g.local ? 'Deleting…' : 'Removing…');
+}
+
 /* Permission requests: a helper asked to do something with your access
    (open a port, start another helper). The card says what, in words, and
    Allow carries it out as you. */
@@ -1521,14 +1549,24 @@ function openModal(d) {
 }
 
 // ask is the small confirm dialog; it resolves true on the danger button.
-function ask({ title, body, ok, keep = 'Keep' }) {
+// ask shows the confirm dialog. With type, OK stays disabled until that
+// exact word is typed: for what can't be undone and takes a lot with it.
+function ask({ title, body, ok, keep = 'Keep', type = '' }) {
   const d = $('#confirm-dialog');
   $('#confirm-title').textContent = title;
   $('#confirm-body').textContent = body;
   $('#confirm-ok').textContent = ok;
   $('#confirm-keep').textContent = keep;
+  const box = $('#confirm-type'), input = $('#confirm-type-input'), okb = $('#confirm-ok');
+  box.hidden = !type;
+  input.value = '';
+  okb.disabled = !!type;
+  $('#confirm-type-label').textContent = type ? `Type ${type} to confirm` : '';
+  input.oninput = () => { okb.disabled = input.value.trim() !== type; };
+  input.onkeydown = (e) => { if (e.key === 'Enter' && okb.disabled) e.preventDefault(); };
   d.returnValue = '';
   openModal(d);
+  if (type) input.focus();
   // A close event from an earlier ask can arrive after this one opened;
   // it's stale while the dialog is open again.
   return new Promise((resolve) => { d.onclose = () => { if (!d.open) resolve(d.returnValue === 'ok'); }; });
@@ -1836,6 +1874,9 @@ async function renderGardenPage(g) {
     nw.onclick = () => openNew(t);
     acts.append(set, nw);
   }
+  const del = el('button', 'btn ghost danger-text', g.local ? 'Delete garden' : 'Remove');
+  del.onclick = () => deleteGarden(g, f, del);
+  acts.append(del);
   head.append(glyph(asleep ? 'rest' : f?.needsYou ? 'ask' : 'grow', 26, { tile: true }), who, acts);
   out.push(head);
 
