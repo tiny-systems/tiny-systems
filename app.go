@@ -301,6 +301,20 @@ func (a *App) Answer(t Target, q Asking, answer string) error {
 	})
 }
 
+// Seen clears a helper's "finished its turn" cards. Opening the helper is
+// the acknowledgement, as attaching is in the CLI: the card only says the
+// agent is idle, so it shouldn't need a reply to go away. Real questions
+// (options, permissions, free text) are left for an answer.
+func (a *App) Seen(t Target, session string) error {
+	if isDemo(t) {
+		return nil
+	}
+	return a.withStore(t, func(ctx context.Context, s *fleet.Client) error {
+		s.ClearAttention(ctx, session)
+		return nil
+	})
+}
+
 // Pause scales a session to zero, keeping its workspace.
 func (a *App) Pause(t Target, name string) error {
 	return a.withStore(t, func(ctx context.Context, s *fleet.Client) error { return s.Pause(ctx, name) })

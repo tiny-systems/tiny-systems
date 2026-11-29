@@ -6,7 +6,14 @@
 (function () {
   'use strict';
   const params = new URLSearchParams(location.search);
-  const ready = fetch('./demo.json').then((r) => r.json()).then((d) => { state = d; return d; });
+  const ready = fetch('./demo.json').then((r) => r.json()).then((d) => {
+    state = d;
+    // ?idle=<helper> starts that helper as having just finished its turn
+    // (for tests: the demo has none by default).
+    const idle = d.fleet.rows.find((r) => r.name === params.get('idle'));
+    if (idle) { idle.question = { name: `q-idle-${idle.name}`, session: idle.name, text: 'waiting for your input', idle: true }; d.fleet.needsYou += 1; }
+    return d;
+  });
   let state = null;
   const handlers = new Map(); // event name -> [{cb, left}]
   const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -156,6 +163,11 @@
       if (acted) { recount(); return; }
       reply(q.session, `Got it: ${answer.toLowerCase()}. I'll make the change and run the tests again.`);
       recount();
+    },
+    Seen: async (t, name) => {
+      await ready;
+      const r = row(name);
+      if (r?.question?.idle) { r.question = null; recount(); }
     },
     SendMessage: async (t, name, text) => {
       await ready;

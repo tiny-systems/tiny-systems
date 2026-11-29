@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.14
+
+- **"Finished its turn" clears when you look.** Opening a helper that's
+  only waiting for you now takes it out of Needs you and drops the badge,
+  as attaching does in the tiny CLI. Before, it stayed until you sent a
+  reply. Real questions (options, permissions) still wait for an answer.
+
 ## 0.1.13
 
 - **Each garden has its own page.** Click a garden's name to see how

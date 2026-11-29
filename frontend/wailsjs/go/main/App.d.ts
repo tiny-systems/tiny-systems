@@ -105,6 +105,8 @@ export function SaveSettings(arg1:main.Settings):Promise<void>;
 
 export function SaveShown(arg1:main.Target,arg2:string,arg3:string):Promise<string>;
 
+export function Seen(arg1:main.Target,arg2:string):Promise<void>;
+
 export function SendMany(arg1:Array<main.Recipient>,arg2:string):Promise<main.Sent>;
 
 export function SendMessage(arg1:main.Target,arg2:string,arg3:string):Promise<void>;

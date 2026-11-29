@@ -307,3 +307,14 @@ test('a garden has its own page: its computer, leftovers, helpers', async ({ pag
   await expect(page.locator('#gp')).toBeHidden();
   await expect(page.locator('#pane-body')).toBeVisible();
 });
+
+test('opening a helper that finished its turn clears its badge; a real question stays', async ({ page }) => {
+  await page.goto('/?idle=s-basil');
+  await expect(page.locator('#rail-badge')).toHaveText('3');
+  await page.locator('#rows .row').filter({ hasText: 'Basil' }).click();
+  await expect(page.locator('#rail-badge')).toHaveText('2');
+  await page.locator('#rows .row').filter({ hasText: 'time zone' }).click();
+  await expect(page.locator('#rail-badge')).toHaveText('2');
+  await page.waitForTimeout(3000); // a refresh must not bring it back
+  await expect(page.locator('#rail-badge')).toHaveText('2');
+});

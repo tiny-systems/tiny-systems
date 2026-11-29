@@ -206,6 +206,10 @@ export function SaveShown(arg1, arg2, arg3) {
   return window['go']['main']['App']['SaveShown'](arg1, arg2, arg3);
 }
 
+export function Seen(arg1, arg2) {
+  return window['go']['main']['App']['Seen'](arg1, arg2);
+}
+
 export function SendMany(arg1, arg2) {
   return window['go']['main']['App']['SendMany'](arg1, arg2);
 }

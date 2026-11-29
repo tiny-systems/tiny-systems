@@ -145,6 +145,8 @@ function refresh() {
 }
 
 async function shown(key) {
+  const looking = state.view === 'helpers' && state.sel?.key === key && document.hasFocus();
+  if (looking) markSeen(key, state.sel.name);
   nameHelpers(allRows().map((r) => r.name));
   renderList();
   renderBadge();
@@ -271,8 +273,22 @@ function select(key, name, mode = 'chat') {
   state.sel = { key, name };
   state.mode = mode;
   state.convoFor = '';
+  markSeen(key, name);
   renderList();
   loadConvo().then(renderPane);
+}
+
+// Opening a helper that only finished its turn is the acknowledgement, as
+// attaching is in the CLI: the badge goes now and tiny's card is cleared in
+// the background. The same holds while you're looking at it when a turn
+// ends. A real question stays until it's answered.
+function markSeen(key, name) {
+  const f = state.fleets[key];
+  const r = (f?.rows || []).find((x) => x.name === name);
+  if (!r?.question?.idle) return;
+  r.question = null;
+  f.needsYou = Math.max(0, (f.needsYou || 0) - 1);
+  App.Seen(targetOf(key), name).catch(() => {});
 }
 
 /* Helper pane */
