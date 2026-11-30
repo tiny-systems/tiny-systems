@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Sandboxed** on a garden explains itself on hover: what gVisor adds,
+  and what helpers share with the machine without it.
+
 ## 0.1.21
 
 - **Which assistant runs each helper.** A small mark beside every

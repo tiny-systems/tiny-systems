@@ -1957,6 +1957,16 @@ new ResizeObserver(() => { if (state.term) state.term.fit.fit(); }).observe($('#
 
 /* Gardens view */
 
+// sandboxFact is the garden's Sandboxed / Not sandboxed label, with a
+// tooltip saying what that means for its helpers.
+function sandboxFact(cls, on) {
+  const f = el('span', cls, on ? 'Sandboxed' : 'Not sandboxed');
+  f.title = on
+    ? 'New helpers run under gVisor, a separate kernel between them and this machine. A helper that breaks out of its container still can’t reach the machine itself. Some tools run a little slower.'
+    : 'Helpers run in ordinary containers: confined, but sharing this machine’s kernel. Where the garden has gVisor installed, the sandbox puts a separate kernel between them.';
+  return f;
+}
+
 async function renderGardens() {
   state.gardens = (await App.Gardens()) || [];
   const page = state.garden && state.gardens.find((g) => keyOf(g.target) === state.garden);
@@ -2005,7 +2015,7 @@ function gardenRow(g, f, h, gs) {
   const status = el('div', 'cell');
   const pill = el('span', 'pill' + (asleep ? ' off' : f?.needsYou ? ' warn' : ''), asleep ? (g.local ? 'Asleep' : 'Unreachable') : 'Awake');
   status.append(pill);
-  if (!asleep && h) status.append(el('span', h.sandbox ? 'sbx on' : 'sbx', h.sandbox ? 'Sandboxed' : 'Not sandboxed'));
+  if (!asleep && h) status.append(sandboxFact(h.sandbox ? 'sbx on' : 'sbx', h.sandbox));
   const helpers = el('div', 'cell');
   helpers.append(el('b', '', asleep ? '—' : `${(f?.rows || []).length} helper${(f?.rows || []).length === 1 ? '' : 's'}`),
     el('span', '', f?.needsYou ? `${f.needsYou} need${f.needsYou === 1 ? 's' : ''} you` : ''));
@@ -2117,7 +2127,7 @@ async function renderGardenPage(g) {
   who.append(el('h1', '', gardenName(t)), el('p', '', g.where || t.context));
   const facts = el('div', 'gp-facts');
   facts.append(el('span', 'pill' + (asleep ? ' off' : f?.needsYou ? ' warn' : ''), asleep ? (g.local ? 'Asleep' : 'Unreachable') : 'Awake'));
-  if (!asleep && hh.h) facts.append(el('span', hh.h.sandbox ? 'fact on' : 'fact', hh.h.sandbox ? 'Sandboxed' : 'Not sandboxed'));
+  if (!asleep && hh.h) facts.append(sandboxFact(hh.h.sandbox ? 'fact on' : 'fact', hh.h.sandbox));
   const mode = hh.gs?.egress?.mode;
   if (!asleep && EGRESS[mode]) facts.append(el('span', 'fact', `Internet: ${EGRESS[mode][0].toLowerCase()}`));
   who.append(facts);

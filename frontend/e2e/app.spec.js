@@ -530,3 +530,10 @@ test('after a copy, the new helper shows what arrived until dismissed', async ({
   await page.reload();
   await expect(page.locator('.copied-card')).toHaveCount(0);
 });
+
+test('the sandbox label explains itself on hover', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('.group', { hasText: 'Garden' }).first().click();
+  const fact = page.locator('.fact', { hasText: /sandboxed/i }).first();
+  await expect(fact).toHaveAttribute('title', /kernel/);
+});
