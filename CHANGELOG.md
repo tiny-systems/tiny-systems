@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.22
 
 - **CPU and memory on each helper.** The header shows what a helper uses
   of the size it was given. Click it, or **… → Change size…**, to give it
