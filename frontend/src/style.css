@@ -107,6 +107,7 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 .row .st { font-weight: 500; }
 .row .st-ask { color: var(--amber); }
 .row .st-grow { color: var(--leaf); }
+.row .st-wait { color: var(--text-2); }
 .row .st-fail { color: var(--red); }
 .row .st-done { color: var(--petal); }
 .row .st-rest, .row .st-seed { color: var(--text-3); }
@@ -138,7 +139,7 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 
 /* Glyph tiles */
 .tile { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--raised); flex: none; }
-.tile-grow { background: var(--leaf-bg); }
+.tile-grow, .tile-wait { background: var(--leaf-bg); }
 .tile-ask { background: var(--amber-bg); }
 .tile-done { background: #F07FA31C; }
 .tile-fail { background: var(--red-bg); }
@@ -177,6 +178,7 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 .status { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--text-2); padding: 0 4px; }
 .status .sd { width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); }
 .status.grow .sd { background: var(--leaf); box-shadow: 0 0 0 3px #46D87A26; }
+.status.wait .sd { background: var(--leaf); }
 .status.ask { color: var(--amber); } .status.ask .sd { background: var(--amber); box-shadow: 0 0 0 3px #F4B44C26; }
 .status.fail { color: var(--red); } .status.fail .sd { background: var(--red); }
 .status.done .sd { background: var(--petal); }

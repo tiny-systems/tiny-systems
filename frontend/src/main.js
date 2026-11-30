@@ -1263,7 +1263,7 @@ function composer(r) {
   inner.prepend(attach);
   inner.append(ta);
   // Stop: while it works, end the current step the way Esc does in the CLI.
-  if (r.kind === 'grow' && !r.question && r.attachable) {
+  if ((r.kind === 'grow' || r.kind === 'wait') && !r.question && r.attachable) {
     const stop = el('button', 'stop');
     stop.setAttribute('aria-label', 'Stop');
     stop.title = 'Stop what it’s doing (like Esc). It keeps the conversation and waits for you.';
@@ -2079,7 +2079,7 @@ async function renderGardenPage(g) {
     const counts = {};
     for (const r of rows) counts[r.kind] = (counts[r.kind] || 0) + 1;
     const sum = el('div', 'gp-counts');
-    for (const k of ['grow', 'ask', 'seed', 'rest', 'fail', 'done']) {
+    for (const k of ['grow', 'wait', 'ask', 'seed', 'rest', 'fail', 'done']) {
       if (!counts[k]) continue;
       const c = el('span', `gp-count k-${k}`);
       c.append(glyph(k, 14), `${counts[k]} ${STATE[k].toLowerCase()}`);

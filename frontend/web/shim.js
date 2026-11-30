@@ -11,7 +11,7 @@
     // ?idle=<helper> starts that helper as having just finished its turn
     // (for tests: the demo has none by default).
     const idle = d.fleet.rows.find((r) => r.name === params.get('idle'));
-    if (idle) { idle.question = { name: `q-idle-${idle.name}`, session: idle.name, text: 'waiting for your input', idle: true }; d.fleet.needsYou += 1; }
+    if (idle) { idle.turn = 'idle'; idle.question = { name: `q-idle-${idle.name}`, session: idle.name, text: 'waiting for your input', idle: true }; d.fleet.needsYou += 1; }
     // ?remote=1 shows the demo garden as one on another computer (tests).
     if (params.get('remote')) for (const g of d.gardens || []) { g.local = false; g.vmStatus = ''; g.where = 'garden.example'; }
     return d;

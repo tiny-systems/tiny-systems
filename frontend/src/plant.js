@@ -11,18 +11,23 @@ const GLYPHS = {
   fail: '<path d="M12 20 C12 15 13 12.5 16 11" class="g-stroke g-dry"/><path d="M15.5 11.3 C18.8 11 20.6 13.4 20.4 17 C17.2 16.8 15.6 14.6 15.5 11.3 Z" class="g-dryleaf"/><path d="M13 14.6 C10 13.8 7.6 15.4 6.8 18.6 C9.8 19 12 17.4 13 14.6 Z" class="g-dryleaf"/>',
   rest: '<path d="M12 20 V13" class="g-stroke g-rest"/><path d="M12 13.4 C9.6 12.4 9.4 8.8 12 6.6 C14.6 8.8 14.4 12.4 12 13.4 Z" class="g-restleaf"/>',
 };
+// Waiting is the same sprout, standing still (only grow's tile sways).
+GLYPHS.wait = GLYPHS.grow;
+
 
 export function plantKind(r) {
   if (r.question) return 'ask';
   if (r.paused) return 'rest';
   if (r.phase === 'Done') return 'done';
   if (r.phase === 'Failed' || r.phase === 'stuck') return 'fail';
-  if (r.phase === 'Running') return 'grow';
+  // Running is not the same as working: an agent that finished its turn
+  // waits for a message with its pod still up.
+  if (r.phase === 'Running') return r.turn === 'idle' ? 'wait' : 'grow';
   return 'seed';
 }
 
 export const STATE = {
-  seed: 'Starting', grow: 'Working', ask: 'Needs you', done: 'Finished', fail: 'Stuck', rest: 'Resting',
+  seed: 'Starting', grow: 'Working', wait: 'Waiting', ask: 'Needs you', done: 'Finished', fail: 'Stuck', rest: 'Resting',
 };
 
 // glyph returns a small state icon, optionally inside a tinted tile.

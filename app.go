@@ -40,6 +40,7 @@ type Row struct {
 	Glyph    string   `json:"glyph"`
 	Title    string   `json:"title"`
 	Activity string   `json:"activity"`
+	Turn     string   `json:"turn,omitempty"` // busy | idle | "" (agent without turn hooks)
 	Message  string   `json:"message"`
 	Task     string   `json:"task"`
 	CPU      string   `json:"cpu"`
@@ -264,7 +265,7 @@ func fleetFrom(f Fleet, snap fleet.Snapshot) Fleet {
 	for _, r := range snap.Rows {
 		row := Row{
 			Name: r.Name, Parent: r.Parent, Depth: r.Depth, Phase: r.Phase, Glyph: r.Glyph(),
-			Title: r.Title, Activity: r.Activity, Message: r.Message, Task: r.Task,
+			Title: r.Title, Activity: r.Activity, Turn: r.Turn, Message: r.Message, Task: r.Task,
 			CPU: r.CPU, Mem: r.Mem, Age: shortAge(r.Age), Paused: r.Paused, Command: r.Command, Exit: r.Exit,
 			Attach: r.Pod != "" && r.Phase == "Running" && !r.Command,
 		}

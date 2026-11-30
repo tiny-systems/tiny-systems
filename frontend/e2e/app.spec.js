@@ -324,6 +324,14 @@ test('opening a helper that finished its turn clears its badge; a real question 
   await expect(page.locator('#rail-badge')).toHaveText('2');
 });
 
+test('a helper that finished its turn says Waiting, without a spinner, once its card is seen', async ({ page }) => {
+  await page.goto('/?idle=s-basil');
+  const row = page.locator('#rows .row').filter({ hasText: 'Basil' });
+  await row.click();
+  await expect(row.locator('.st')).toHaveText('Waiting');
+  await expect(page.locator('#pane-body .working')).toHaveCount(0);
+});
+
 test('a garden elsewhere is removed from the app; one on this Mac needs its name typed', async ({ page }) => {
   await page.goto('/?remote=1');
   await page.locator('.group .gn.golink').first().click();
