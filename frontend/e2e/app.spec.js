@@ -38,7 +38,7 @@ test('starting a new helper', async ({ page }) => {
 
 test('the terminal opens and echoes typing', async ({ page }) => {
   await page.goto('/?select=s-basil');
-  await page.getByRole('tab', { name: 'Terminal' }).or(page.getByRole('button', { name: 'Terminal' })).first().click();
+  await page.getByRole('button', { name: 'Assistant', exact: true }).click();
   await expect(page.locator('.xterm')).toContainText('Welcome to Claude Code', { timeout: 5000 });
   await page.locator('.xterm').click();
   await page.keyboard.type('hello');
@@ -59,10 +59,13 @@ test('adding a garden signs in with the Claude account when there is none to cop
   await expect(page.locator('input[name=token]')).toBeHidden();
 });
 
-test('settings open from the help button', async ({ page }) => {
+test('settings open from the gear on the rail, not the help menu', async ({ page }) => {
   await page.goto('/');
   await page.locator('#help').click();
-  await page.locator('#menu').getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(page.locator('#menu')).not.toContainText('Settings');
+  await page.locator('#search').click(); // closes the menu, which covers the rail
+  await expect(page.locator('#menu')).toBeHidden();
+  await page.locator('#settings-btn').click();
   await expect(page.locator('#wizard')).toContainText('Start this Mac’s gardens');
   await expect(page.locator('input[name=startVMs]')).toBeChecked();
 });
@@ -336,7 +339,10 @@ test('a garden elsewhere is removed from the app; one on this Mac needs its name
   await page.goto('/?remote=1');
   await page.locator('.group .gn.golink').first().click();
   const gp = page.locator('#gp');
-  await gp.getByRole('button', { name: 'Remove' }).click();
+  // Not up top beside New helper: last on Advanced.
+  await expect(gp.locator('.gp-acts')).not.toContainText('Remove');
+  await gp.getByRole('tab', { name: 'Advanced' }).click();
+  await gp.getByRole('button', { name: 'Remove…' }).click();
   const d = page.locator('#confirm-dialog');
   await expect(d).toContainText('from this app?');
   await expect(d).toContainText('Nothing is deleted');
@@ -346,7 +352,8 @@ test('a garden elsewhere is removed from the app; one on this Mac needs its name
 
   await page.goto('/');
   await page.locator('.group .gn.golink').first().click();
-  await page.locator('#gp').getByRole('button', { name: 'Delete garden' }).click();
+  await page.locator('#gp').getByRole('tab', { name: 'Advanced' }).click();
+  await page.locator('#gp').getByRole('button', { name: 'Delete garden…' }).click();
   await expect(d).toContainText('virtual machine');
   const ok = d.locator('#confirm-ok');
   await expect(ok).toBeDisabled();
@@ -536,4 +543,82 @@ test('the sandbox label explains itself on hover', async ({ page }) => {
   await page.locator('.group', { hasText: 'Garden' }).first().click();
   const fact = page.locator('.fact', { hasText: /sandboxed/i }).first();
   await expect(fact).toHaveAttribute('title', /kernel/);
+});
+
+test('the Files tab browses the project and what was sent, with what changed tagged', async ({ page }) => {
+  await page.goto('/?select=s-basil');
+  await page.getByRole('button', { name: 'Files', exact: true }).click();
+  const files = page.locator('.files');
+  await expect(files.locator('.fl-row')).toHaveCount(4);
+  await expect(files.locator('.fl-row').first()).toContainText('emails/');
+  await expect(files.locator('.fl-row', { hasText: 'emails/' }).locator('.fl-tag.changed')).toBeVisible();
+  await files.getByRole('button', { name: /emails/ }).click();
+  await expect(files.locator('.fl-crumbs')).toContainText('Project/emails');
+  await files.getByRole('button', { name: /welcome\.md/ }).click();
+  await expect(page.locator('#viewer-text')).toContainText('Welcome aboard');
+  await page.locator('#viewer-close').click();
+  await files.getByRole('button', { name: 'Sent to it' }).click();
+  await expect(files).toContainText('notes-from-sales.txt');
+  await files.getByRole('button', { name: 'Outbox' }).click();
+  await expect(files).toContainText('Nothing waiting in its outbox');
+});
+
+test('a helper shows CPU and memory of its size, and its size can be changed', async ({ page }) => {
+  await page.goto('/?select=s-basil');
+  const size = page.locator('.tabbar .size');
+  await expect(size).toBeVisible();
+  await expect(size).toHaveAttribute('title', /of 2 cores/);
+  await size.click();
+  const d = page.locator('#wizard');
+  await expect(d).toContainText('Change Basil’s size');
+  await expect(d.locator('select[name=cpu]')).toHaveValue('2');
+  await expect(d.locator('select[name=memory]')).toHaveValue('4');
+  // Nothing bigger than the garden's machine (4 cores, 8 GB) is offered.
+  await expect(d.locator('select[name=cpu] option[value="8"]')).toHaveCount(0);
+  await expect(d).toContainText('restarts with the new size');
+  await d.getByRole('button', { name: 'Change size' }).click();
+  await expect(page.locator('.toast').last()).toContainText('Not available in the demo');
+});
+
+test('a helper that stopped on a refused site offers to allow it and start again', async ({ page }) => {
+  await page.goto('/?select=s-ivy');
+  const stuck = page.locator('#pane-body .problem.stuck');
+  await expect(stuck).toContainText("isn't on this garden's list");
+  await expect(stuck.getByRole('button', { name: 'Allow registry.yarnpkg.com' })).toBeVisible();
+  await expect(stuck.getByRole('button', { name: 'Start again' })).toBeVisible();
+  await page.locator('.tabbar .icon-btn[aria-label=More]').click();
+  await expect(page.locator('#menu')).toContainText('Start again');
+});
+
+test('changes keep themselves current: no Refresh, and no Pull beside Copy to this Mac', async ({ page }) => {
+  await page.goto('/?select=s-basil');
+  await page.getByRole('button', { name: 'Changes', exact: true }).click();
+  const ch = page.locator('.changes');
+  await expect(ch).toContainText('emails/welcome.md');
+  await expect(ch.getByRole('button', { name: 'Refresh' })).toHaveCount(0);
+  await expect(ch.getByRole('button', { name: /Pull/ })).toHaveCount(0);
+});
+
+test('a turned-away site can be dismissed; the sandbox has its own switch', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('.group .gn.golink').first().click();
+  const gp = page.locator('#gp');
+  // Needing you isn't a garden problem: Awake stays green.
+  await expect(gp.locator('.gp-facts .pill')).not.toHaveClass(/warn/);
+  await gp.getByRole('tab', { name: 'Internet' }).click();
+  const li = gp.locator('.gs-refused li', { hasText: 'telemetry.example.dev' });
+  await li.getByRole('button', { name: 'Dismiss' }).click();
+  await expect(gp.locator('.gs-refused')).not.toContainText('telemetry.example.dev');
+  await expect(gp.locator('.gs-refused')).toContainText('registry.yarnpkg.com');
+  await gp.getByRole('tab', { name: 'Advanced' }).click();
+  await expect(gp.locator('.gs-sec', { hasText: 'Sandbox' }).first()).toContainText('On.');
+});
+
+test('message several says who is left out and why', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#many-btn').click();
+  const d = page.locator('#wizard');
+  await expect(d.locator('.many-all')).toContainText('that can read it');
+  await expect(d.locator('.many-left')).toContainText('left out');
+  await expect(d.locator('.many-left')).toContainText('finished');
 });

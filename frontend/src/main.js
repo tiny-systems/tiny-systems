@@ -4,7 +4,7 @@ import { FitAddon } from '@xterm/addon-fit';
 import * as App from '../wailsjs/go/main/App.js';
 import { EventsOn, EventsOff, BrowserOpenURL, OnFileDrop } from '../wailsjs/runtime/runtime.js';
 import { glyph, mark, plantKind, STATE, helperName, nameHelpers } from './plant.js';
-import { agentMark } from './agents.js';
+import { agentMark, AGENT_NAME } from './agents.js';
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => {
@@ -25,7 +25,7 @@ const state = {
   filter: 'all',
   query: '',
   sel: null,           // {key, name}
-  mode: 'chat',        // chat | changes | terminal | shell
+  mode: 'chat',        // chat | changes | files | terminal | shell
   convo: [],           // messages of the selected helper
   convoFor: '',
   // The helper's own session log, as the full conversation: what it said
@@ -35,7 +35,8 @@ const state = {
   openSteps: new Set(), // expanded steps, by entry id
   find: { open: false, q: '', i: 0 }, // search in the conversation
   term: null,          // {id, key, name, kind, term, fit, host}
-  changes: { for: '', data: null, sel: '', patch: null, error: '' },
+  changes: { for: '', data: null, sel: '', patch: null, error: '', at: 0 },
+  files: { for: '', dir: 'repo', list: null, error: '', loading: false },
   collapsed: new Set(), // parents whose helpers are folded, by key/name
   health: {},          // garden key -> {h, at}
   gardens: [],
@@ -157,7 +158,11 @@ async function shown(key) {
   if (state.view === 'helpers') {
     if (!state.sel || state.sel.key === key) {
       await loadConvo();
+      if (state.sel?.key === key) await loadMonitor(key);
       renderPane();
+      // Changes keeps itself current while it's open, like chat does.
+      const r = selectedRow();
+      if (r && state.mode === 'changes' && state.changes.for === `${r.key}/${r.name}` && !state.changes.loading && Date.now() - state.changes.at > 8000) loadChanges(r, true, true);
     }
   } else if (!state.garden || state.gardenTab === 'overview') {
     // A settings tab redraws on its own changes: a refresh would wipe
@@ -476,7 +481,7 @@ function renderPane() {
   body.dataset.for = `${r.key}/${r.name}`;
   body.dataset.kind = r.kind;
   const live = isTermMode(state.mode) ? (state.term?.kind === state.mode && body.querySelector('.term-wrap'))
-    : state.mode === 'changes' ? body.querySelector('.changes') : null;
+    : state.mode === 'changes' ? body.querySelector('.changes') : state.mode === 'files' ? body.querySelector('.files') : null;
   if (live && !switched) { body.querySelector('.tabbar').replaceWith(tabbar(r)); return; }
   const parts = [tabbar(r)];
   if (isTermMode(state.mode)) {
@@ -491,6 +496,12 @@ function renderPane() {
     parts.push(changesEl(r));
     body.replaceChildren(...parts);
     if (state.changes.for !== `${r.key}/${r.name}`) loadChanges(r);
+    return;
+  }
+  if (state.mode === 'files') {
+    parts.push(filesEl(r));
+    body.replaceChildren(...parts);
+    if (state.files.for !== `${r.key}/${r.name}`) loadFiles(r, 'repo');
     return;
   }
   if (switched) state.find = { open: false, q: '', i: 0 };
@@ -519,20 +530,23 @@ function tabbar(r) {
   const st = el('div', `status ${r.kind}`);
   st.append(el('span', 'sd'), STATE[r.kind]);
   const seg = el('div', 'seg');
+  const agentName = AGENT_NAME[r.agent] || 'Claude Code';
   for (const [m, label, hint] of [
     ['chat', 'Chat', ''],
     ['changes', 'Changes', 'What it changed in the project'],
-    ['terminal', 'Terminal', 'Its Claude Code, Codex or Gemini session'],
-    ['shell', 'Shell', 'A plain shell on its files, beside the agent'],
+    ['files', 'Files', 'Its project folder and the files you sent it'],
+    ['terminal', 'Assistant', `${agentName} itself, live: its own screen, where you can type to it directly`],
+    ['shell', 'Shell', 'A plain command line in its project folder, beside the assistant. Doesn’t disturb it.'],
   ]) {
     const b = el('button', '', label);
     b.setAttribute('aria-pressed', String(state.mode === m));
-    b.disabled = (m === 'terminal' && !r.attachable) || (m !== 'chat' && r.kind === 'seed');
+    b.disabled = (m === 'terminal' && !r.attachable) || (m !== 'chat' && r.kind === 'seed') || (m === 'files' && (r.paused || r.phase !== 'Running'));
     b.title = b.disabled ? 'Available while the helper is running' : hint;
     b.onclick = () => {
       if (state.mode === m) return;
       if (state.term) closeTerminal();
       state.changes.for = '';
+      state.files.for = '';
       state.mode = m;
       $('#pane-body').dataset.for = '';
       renderPane();
@@ -550,8 +564,95 @@ function tabbar(r) {
   find.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m15 15 4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
   find.onclick = openFind;
   find.hidden = state.mode !== 'chat';
-  bar.append(who, st, el('div', 'fill'), ...(use ? [use] : []), find, seg, more);
+  const size = sizeStrip(r);
+  bar.append(who, st, el('div', 'fill'), ...(size ? [size] : []), ...(use ? [use] : []), find, seg, more);
   return bar;
+}
+
+/* Resources: what the helper uses of the size it was given, read with the
+   garden's monitor (every 5s at most while it's open). A helper given no
+   size takes what its machine has free, so it's measured against that. */
+async function loadMonitor(key) {
+  const mo = state.monitor[key];
+  if (mo && Date.now() - mo.at < 5000) return;
+  try { state.monitor[key] = { m: await App.Monitor(targetOf(key)), at: Date.now() }; } catch (e) { state.monitor[key] = { err: friendly(e), at: Date.now() }; }
+}
+
+function helperSize(r) {
+  const m = state.monitor[r.key]?.m;
+  const u = m?.helpers?.[r.name];
+  const node = m?.nodes?.[0];
+  if (!u) return null;
+  return {
+    cpu: u.cpu, mem: u.memGB,
+    cpuOf: u.cpuSize || node?.cpuTotal || 0, memOf: u.memSizeGB || node?.memTotalGB || 0,
+    sized: !!(u.cpuSize || u.memSizeGB), cpuSize: u.cpuSize || 0, memSize: u.memSizeGB || 0,
+    maxCpu: Math.max(0, ...(m.nodes || []).map((n) => n.cpuTotal || 0)),
+    maxMem: Math.max(0, ...(m.nodes || []).map((n) => n.memTotalGB || 0)),
+  };
+}
+
+function sizeStrip(r) {
+  if (r.kind === 'seed' || r.paused || r.command) return null;
+  const z = helperSize(r);
+  if (!z || z.cpu < 0 || z.mem < 0) return null;
+  const b = el('button', 'size');
+  const bar = (used, of) => {
+    const pct = of > 0 ? Math.min(100, Math.round((used / of) * 100)) : 0;
+    const s = el('span', 'u-bar' + (pct >= 90 ? ' full' : pct >= 75 ? ' warn' : ''));
+    const i = el('i');
+    i.style.width = `${pct}%`;
+    s.append(i);
+    return s;
+  };
+  b.append(el('span', 'size-k', 'CPU'), bar(z.cpu, z.cpuOf), el('span', 'size-k', 'Mem'), bar(z.mem, z.memOf));
+  b.title = `Processor: ${fmtCores(z.cpu)} of ${fmtNum(z.cpuOf)} cores${z.cpuSize ? '' : ' (its machine’s)'}\nMemory: ${fmtGB(z.mem)} of ${fmtGB(z.memOf)}${z.memSize ? '' : ' (its machine’s)'}\nClick to change its size.`;
+  b.setAttribute('aria-label', 'Size: ' + b.title.replace(/\n/g, '. '));
+  b.onclick = () => sizeDialog(r);
+  return b;
+}
+
+// sizeDialog changes how much CPU and memory a helper gets. Its pod
+// restarts with the new size; its files and conversation stay.
+function sizeDialog(r) {
+  const z = helperSize(r) || { cpuSize: 0, memSize: 0, maxCpu: 0, maxMem: 0 };
+  const form = el('form');
+  form.style.cssText = 'padding:0;display:flex;flex-direction:column;gap:13px';
+  const pick = (label, name, cur, choices, unit, max) => {
+    const l = el('label', 'field');
+    const sel = el('select');
+    sel.name = name;
+    sel.append(new Option('Garden default (what the machine has free)', ''));
+    for (const c of choices) if (!max || c <= max) sel.append(new Option(`${c} ${unit}`, String(c)));
+    if (cur && ![...sel.options].some((o) => Number(o.value) === cur)) sel.append(new Option(`${fmtNum(cur)} ${unit}`, String(cur)));
+    sel.value = cur ? String([...sel.options].find((o) => Number(o.value) === cur)?.value ?? '') : '';
+    l.append(label, sel);
+    return l;
+  };
+  const row = el('div', 'row2');
+  row.append(pick('Processor', 'cpu', z.cpuSize, [1, 2, 4, 6, 8, 12, 16], 'cores', Math.floor(z.maxCpu)),
+    pick('Memory', 'memory', z.memSize, [2, 4, 8, 12, 16, 24, 32, 64], 'GB', Math.floor(z.maxMem)));
+  form.append(row);
+  if (z.maxCpu) form.append(el('p', 'hint', `The biggest machine in ${gardenName(targetOf(r.key))} has ${fmtNum(z.maxCpu)} cores and ${fmtGB(z.maxMem)}.`));
+  form.append(el('p', 'hint', `${helperName(r.name)} restarts with the new size, in about half a minute. Its files and conversation stay, and it carries on as it does after a rest.`));
+  if (r.kind === 'grow' && !r.question) form.append(el('p', 'hint warn', `It’s in the middle of a turn: the restart interrupts it. Waiting until it finishes is safer.`));
+  if (r.paused) form.append(el('p', 'hint', 'It’s resting: the new size applies when you resume it.'));
+  const go = el('button', 'btn primary', 'Change size');
+  go.type = 'submit';
+  form.append(actionsRow(wbtn('Cancel', 'ghost', () => dismiss($('#wizard'))), go));
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const d = new FormData(form);
+    go.disabled = true;
+    try {
+      await App.Resize(targetOf(r.key), r.name, d.get('cpu') || '', d.get('memory') || '');
+      $('#wizard').close();
+      delete state.monitor[r.key];
+      toast(r.paused ? `${helperName(r.name)} gets the new size when it resumes` : `${helperName(r.name)} is restarting with its new size`);
+      refresh();
+    } catch (err) { toast(friendly(err), true); go.disabled = false; }
+  };
+  wizard(el('h2', '', `Change ${helperName(r.name)}’s size`), form);
 }
 
 /* Usage: how full the helper's memory (its model's context window) is.
@@ -611,6 +712,8 @@ function helperMenu(r) {
     if (r.paused) items.push(['Resume', '', () => run(`${helperName(r.name)} is waking up`, () => App.Resume(t, r.name))]);
     else if (r.kind !== 'done') items.push(['Pause', '', () => run(`${helperName(r.name)} paused`, () => App.Pause(t, r.name))]);
   }
+  if (!r.command && r.kind === 'fail') items.push(['Start again', '', () => restart(r)]);
+  if (!r.command) items.push(['Change size…', '', () => sizeDialog(r)]);
   items.push(['Send to another helper…', '', () => deliverDialog(r)]);
   if (!r.command && otherGardens(r.key).length) items.push(['Copy to another garden…', '', () => copyDialog(r)]);
   if (!r.command) items.push(['Copy to this Mac…', '', () => copyHome(r)]);
@@ -679,7 +782,7 @@ function renderChat(inner, r) {
     w.append(el('span', 'spin'), r.activity || r.title || 'Working…');
     out.push(w);
   }
-  if (r.kind === 'fail' && r.message) out.push(el('div', 'problem', r.message));
+  if (r.kind === 'fail') out.push(stuckEl(r));
   if (r.paused) {
     // A resting helper reads nothing until it's resumed; say so where
     // the message just went.
@@ -879,7 +982,7 @@ function renderFullChat(inner, r, tx) {
   const lastTodo = [...entries].reverse().find((e) => e.kind === 'todo');
 
   const out = [];
-  if (tx.earlier) out.push(el('div', 'day', 'Earlier messages aren’t shown here. The whole conversation is in Terminal.'));
+  if (tx.earlier) out.push(el('div', 'day', 'Earlier messages aren’t shown here. The whole conversation is in the Assistant tab.'));
   let lastDay = '', helperOpen = false, look = [];
   const flushLook = () => {
     if (!look.length) return;
@@ -948,7 +1051,7 @@ function renderFullChat(inner, r, tx) {
     w.append(el('span', 'spin'), r.activity || 'Working…');
     out.push(w);
   }
-  if (r.kind === 'fail' && r.message) out.push(el('div', 'problem', r.message));
+  if (r.kind === 'fail') out.push(stuckEl(r));
   if (r.paused) {
     const n = el('div', 'resting');
     n.append(el('span', '', `${helperName(r.name)} is resting. Messages wait in its inbox and it reads them when you resume it.`));
@@ -958,6 +1061,58 @@ function renderFullChat(inner, r, tx) {
     out.push(n);
   }
   inner.replaceChildren(...out);
+}
+
+/* A helper that stopped on an error gets a way forward where the error
+   is: allow the sites its garden turned away (the usual cause when the
+   garden only lets helpers reach sites you allow), and start it again. */
+function stuckEl(r) {
+  const box = el('div', 'problem stuck');
+  box.append(el('p', '', r.message || `${helperName(r.name)} stopped on an error.`));
+  const t = targetOf(r.key);
+  const hh = state.health[r.key];
+  if (!hh?.gs) {
+    // Read the garden's settings once, then draw again with them.
+    gardenHealth({ target: t }).then((h) => { if (h.gs && selectedRow()?.name === r.name) { $('#pane-body').dataset.for = ''; renderPane(); } });
+  }
+  const eg = hh?.gs?.egress;
+  // The sites turned away around the same time as the newest one: older
+  // refusals are most likely some other helper's.
+  const fresh = eg?.mode === 'allowlist'
+    ? (hh.gs.refused || []).filter((x) => !x.lookup && !allowedBy(eg.hosts, x.host) && !dismissedRefusal(t, x))
+    : [];
+  const newest = Math.max(0, ...fresh.map((x) => Date.parse(x.last) || 0));
+  const hosts = fresh.filter((x) => newest - (Date.parse(x.last) || 0) < 10 * 60 * 1000).slice(0, 3).map((x) => x.host);
+  const acts = el('div', 'opts');
+  if (hosts.length) {
+    box.append(el('p', 'hint', hosts.length === 1
+      ? `${gardenName(t)} turned away ${hosts[0]} lately. If ${helperName(r.name)} needs it, allow it and start again.`
+      : `${gardenName(t)} turned away these sites lately: ${hosts.join(', ')}. Allow the ones ${helperName(r.name)} needs, then start again.`));
+    for (const h of hosts) {
+      const b = el('button', 'btn small', `Allow ${h}`);
+      b.onclick = () => run(`${h} allowed: helpers reach it within a minute or two`, async () => {
+        await App.AllowHost(t, h);
+        delete state.health[r.key];
+        $('#pane-body').dataset.for = '';
+      }, b, 'Allowing…');
+      acts.append(b);
+    }
+  }
+  const again = el('button', 'btn small primary', 'Start again');
+  again.title = 'A fresh start on the same files and conversation';
+  again.onclick = () => restart(r, again);
+  acts.append(again);
+  if (eg?.mode === 'allowlist') {
+    const net = el('button', 'linkish', 'Internet settings');
+    net.onclick = () => gardenSettings(t, 'internet');
+    acts.append(net);
+  }
+  box.append(acts);
+  return box;
+}
+
+function restart(r, btn) {
+  run(`${helperName(r.name)} is starting again`, () => App.Restart(targetOf(r.key), r.name), btn, 'Starting…');
 }
 
 /* Search in the conversation: highlights every match in what's shown,
@@ -1124,12 +1279,16 @@ function shownEl(r, file) {
   return box;
 }
 
-function openViewer(r, file, c) {
+// openViewer shows an image (c.url) or a text file (c.text) full size.
+function openViewer(r, file, c, save = () => saveShown(r, file)) {
   const d = $('#viewer');
   $('#viewer-name').textContent = fileName(file);
-  $('#viewer-img').src = c.url;
-  $('#viewer-img').alt = fileName(file);
-  $('#viewer-save').onclick = () => saveShown(r, file);
+  const img = $('#viewer-img');
+  const txt = $('#viewer-text');
+  img.hidden = c.text != null;
+  txt.hidden = c.text == null;
+  if (c.text != null) { txt.textContent = c.text; img.removeAttribute('src'); } else { img.src = c.url; img.alt = fileName(file); }
+  $('#viewer-save').onclick = save;
   openModal(d);
 }
 $('#viewer-close').onclick = () => dismiss($('#viewer'));
@@ -1405,32 +1564,35 @@ function actionCard(r, m) {
 
 /* Changes: what the helper changed in its project, read live from its
    workspace (committed work on its branch plus anything not committed
-   yet). Read when the tab opens and on Refresh, not on every tick. */
+   yet). Read when the tab opens, then again every few seconds while it
+   stays open; a quiet reread redraws only when something changed. */
 
-async function loadChanges(r, keepSel = false) {
+async function loadChanges(r, keepSel = false, quiet = false) {
   const c = state.changes;
   const forId = `${r.key}/${r.name}`;
   if (c.for !== forId) Object.assign(c, { data: null, sel: '', patch: null, error: '' });
   c.for = forId;
   c.loading = true;
-  redrawChanges(r);
+  if (!quiet) redrawChanges(r);
+  const before = JSON.stringify(c.data);
   try {
     c.data = await App.Changes(targetOf(r.key), r.name);
     c.error = '';
-  } catch (e) { c.error = friendly(e); }
+  } catch (e) { if (!quiet) c.error = friendly(e); }
   c.loading = false;
+  c.at = Date.now();
   if (state.changes.for !== forId) return;
+  if (quiet && JSON.stringify(c.data) === before) return;
   const files = c.data?.files || [];
   if (!keepSel || !files.some((f) => f.path === c.sel)) c.sel = files[0]?.path || '';
-  if (c.sel) await loadPatch(r, c.sel); else redrawChanges(r);
+  if (c.sel) await loadPatch(r, c.sel, quiet); else redrawChanges(r);
 }
 
-async function loadPatch(r, path) {
+async function loadPatch(r, path, quiet = false) {
   const c = state.changes;
   const forId = c.for;
   c.sel = path;
-  c.patch = { loading: true };
-  redrawChanges(r);
+  if (!quiet) { c.patch = { loading: true }; redrawChanges(r); }
   let p;
   try { p = await App.FilePatch(targetOf(r.key), r.name, path); } catch (e) { p = { error: friendly(e) }; }
   if (state.changes.for !== forId || c.sel !== path) return;
@@ -1456,19 +1618,6 @@ function changesEl(r) {
     head.append(sum);
   }
   if ((d?.bundles || []).length) head.append(el('span', 'ch-out', `${d.bundles.length} finished bundle${d.bundles.length === 1 ? '' : 's'} waiting to be pushed`));
-  head.append(el('div', 'fill'));
-  const again = el('button', 'btn small ghost', c.loading ? 'Reading…' : 'Refresh');
-  again.disabled = !!c.loading;
-  again.onclick = () => loadChanges(r, true);
-  const pull = el('button', 'btn small', 'Pull…');
-  pull.title = 'Copy the project, with its history and uncommitted changes, into a new folder on this computer. The helper’s own git settings and hooks stay behind.';
-  pull.disabled = !(r.phase === 'Running' && !r.paused) || !!d?.note;
-  pull.onclick = () => run('', async () => {
-    toast('Pulling…');
-    const res = await App.Pull(targetOf(r.key), r.name);
-    if (res?.dest) toast(`Pulled into ${res.dest.replace(/^\/Users\/[^/]+/, '~')}${res.note ? `. ${res.note}` : ''}`, !!res.note);
-  });
-  head.append(again, pull);
   box.append(head);
 
   const note = c.error || d?.note || (!d ? '' : !files.length ? 'Nothing changed yet.' : '');
@@ -1534,8 +1683,130 @@ function patchEl(p) {
   }
   if (!table.children.length) table.append(el('div', 'ch-note', 'No differences in text.'));
   view.append(table);
-  if (p.cut) view.append(el('div', 'ch-note', 'This change is long: the rest is cut. Pull the project to see all of it.'));
+  if (p.cut) view.append(el('div', 'ch-note', 'This change is long: the rest is cut. Copy it to this Mac (… menu) to see all of it.'));
   return view;
+}
+
+/* Files: the helper's workspace volume, one folder at a time. Three
+   places: its project, what you sent it, and its outbox. Sign-ins and the
+   assistant's own files sit beside them and aren't shown. */
+
+const FILE_ROOTS = [['repo', 'Project'], ['uploads', 'Sent to it'], ['outbox', 'Outbox']];
+
+async function loadFiles(r, dir) {
+  const f = state.files;
+  const forId = `${r.key}/${r.name}`;
+  if (f.for !== forId) Object.assign(f, { list: null, error: '' });
+  Object.assign(f, { for: forId, dir, loading: true });
+  redrawFiles(r);
+  // Changes says which files are uncommitted; read it once per opening.
+  if (state.changes.for !== forId) loadChanges(r, false, true).then(() => redrawFiles(r));
+  let list = null;
+  let error = '';
+  try { list = await App.Files(targetOf(r.key), r.name, dir); } catch (e) { error = friendly(e); }
+  if (state.files.for !== forId || state.files.dir !== dir) return;
+  Object.assign(f, { list, error, loading: false });
+  redrawFiles(r);
+}
+
+function redrawFiles(r) {
+  const old = document.querySelector('#pane-body .files');
+  if (old && state.mode === 'files') old.replaceWith(filesEl(r));
+}
+
+// fileTags are what's worth knowing about one file: uncommitted, arrived
+// with a copy, or shown to you by the helper.
+function fileTags(r, path, dir) {
+  const tags = [];
+  const id = `${r.key}/${r.name}`;
+  const rel = path.replace(/^repo\//, '');
+  const ch = state.changes.for === id ? state.changes.data?.files || [] : [];
+  if (ch.some((c) => c.path === rel || (dir && c.path.startsWith(`${rel}/`)))) tags.push(['changed', 'Changed', 'Changed since it started, not all of it committed yet']);
+  const c = copied[id];
+  if (c && path.startsWith('repo/') && !path.slice(5).includes('/') && (c.entries || []).includes(path.slice(5) + (dir ? '/' : ''))) {
+    tags.push(['copied', 'Copied', `Arrived with the copy from ${copiedFrom(c)}`]);
+  }
+  const shownPaths = state.convo.filter((m) => m.file).map((m) => m.file.replace(/^\/workspace\//, ''));
+  if (!dir && shownPaths.includes(path)) tags.push(['shown', 'Shown to you', 'It showed you this file in the chat']);
+  return tags;
+}
+
+function filesEl(r) {
+  const f = state.files;
+  const box = el('div', 'files');
+  const head = el('div', 'fl-head');
+  const roots = el('div', 'seg');
+  const top = f.dir.split('/')[0];
+  for (const [id, label] of FILE_ROOTS) {
+    const b = el('button', '', label);
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(top === id));
+    b.onclick = () => loadFiles(r, id);
+    roots.append(b);
+  }
+  head.append(roots);
+  // Where you are below the top, each folder a step back.
+  const crumbs = el('nav', 'fl-crumbs');
+  crumbs.hidden = !f.dir.includes('/');
+  crumbs.setAttribute('aria-label', 'Folder');
+  const parts = f.dir.split('/');
+  parts.forEach((p, i) => {
+    const label = i === 0 ? FILE_ROOTS.find(([id]) => id === p)?.[1] || p : p;
+    if (i) crumbs.append(el('span', 'fl-sep', '/'));
+    if (i === parts.length - 1) { crumbs.append(el('b', '', label)); return; }
+    const b = el('button', 'linkish', label);
+    b.onclick = () => loadFiles(r, parts.slice(0, i + 1).join('/'));
+    crumbs.append(b);
+  });
+  head.append(crumbs);
+  box.append(head);
+  if (f.error) { box.append(el('div', 'ch-note bad', f.error)); return box; }
+  if (!f.list) { const w = el('div', 'ch-note'); w.append(el('span', 'spin'), 'Reading the workspace…'); box.append(w); return box; }
+  if (!f.list.length) {
+    box.append(el('div', 'ch-note', top === 'uploads' ? 'Nothing sent yet. Drop files on the chat to send them.' : top === 'outbox' ? 'Nothing waiting in its outbox.' : 'This folder is empty.'));
+    return box;
+  }
+  const list = el('div', 'fl-list');
+  for (const e of f.list) {
+    const path = `${f.dir}/${e.name}`;
+    const row = el('div', 'fl-row' + (e.dir ? ' dir' : ''));
+    const name = el('button', 'fl-name');
+    name.append(el('span', 'fl-icon', e.dir ? '' : (e.name.split('.').pop() || '').slice(0, 4)), el('span', 'fl-label', e.name + (e.dir ? '/' : '')));
+    for (const [cls, label, tip] of fileTags(r, path, e.dir)) { const t = el('span', `fl-tag ${cls}`, label); t.title = tip; name.append(t); }
+    name.title = e.dir ? `Open ${e.name}` : `Open ${e.name}`;
+    name.onclick = () => (e.dir ? loadFiles(r, path) : openFile(r, path));
+    row.append(name, el('span', 'fl-size', e.dir ? '' : bytesLabel(e.size)), el('span', 'fl-at', e.modified ? ago(e.modified) : ''));
+    if (!e.dir) {
+      const save = el('button', 'btn small ghost fl-save', 'Save…');
+      save.title = `Save ${e.name} on this Mac`;
+      save.onclick = () => saveFile(r, path);
+      row.append(save);
+    } else row.append(el('span'));
+    list.append(row);
+  }
+  box.append(list);
+  return box;
+}
+
+const isText = (type) => /^text\/|json|javascript|xml|yaml|toml/.test(type || '');
+
+async function openFile(r, path) {
+  try {
+    toast(`Opening ${fileName(path)}…`);
+    const f = await App.OpenFile(targetOf(r.key), r.name, path);
+    $('#toast').hidden = true;
+    const kind = f.type.split(';')[0];
+    if (isImage(kind)) return openViewer(r, path, { url: `data:${kind};base64,${f.data}` }, () => saveFile(r, path));
+    if (isText(kind) || /\.(md|txt|go|js|ts|py|rs|sh|css|html|ya?ml|toml|json|lock|env|cfg|ini|sql|rb|java|c|h|cpp|swift|kt)$/i.test(path)) {
+      const bytes = Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0));
+      return openViewer(r, path, { text: new TextDecoder().decode(bytes) }, () => saveFile(r, path));
+    }
+    saveFile(r, path); // nothing to show here: offer to save it instead
+  } catch (e) { toast(friendly(e), true); }
+}
+
+function saveFile(r, path) {
+  App.SaveFile(targetOf(r.key), r.name, path).then((dest) => { if (dest) toast(`Saved to ${dest.replace(/^\/Users\/[^/]+/, '~')}`); }, (e) => toast(friendly(e), true));
 }
 
 /* Sending files: drop them on the conversation, or press the paper clip.
@@ -1577,7 +1848,13 @@ function manyDialog() {
   const allBox = el('input');
   allBox.type = 'checkbox';
   allBox.checked = true;
-  all.append(allBox, `All ${rows.length} helpers`);
+  all.append(allBox, `All ${rows.length} that can read it`);
+  const left = allRows().filter((r) => !unfinished(r));
+  const why = left.length ? el('p', 'hint many-left', `${left.length === 1 ? `${helperName(left[0].name)} is` : `${left.length} helpers are`} left out: ${[
+    left.some((r) => r.kind === 'done') && 'finished',
+    left.some((r) => r.kind === 'fail') && 'stopped on an error',
+    left.some((r) => r.command) && 'running a command, not an assistant',
+  ].filter(Boolean).join(', ')}, so nothing would read it.`) : null;
   const boxes = [];
   for (const t of state.targets) {
     const mine = rows.filter((r) => r.key === keyOf(t));
@@ -1613,7 +1890,7 @@ function manyDialog() {
   for (const c of boxes) c.onchange = sync;
   ta.oninput = sync;
   sync();
-  form.append(all, list, label, actionsRow(wbtn('Cancel', 'ghost', () => dismiss($('#wizard'))), send));
+  form.append(all, list, ...(why ? [why] : []), label, actionsRow(wbtn('Cancel', 'ghost', () => dismiss($('#wizard'))), send));
   form.onsubmit = async (e) => {
     e.preventDefault();
     send.disabled = true;
@@ -2006,14 +2283,14 @@ function gardenRow(g, f, h, gs) {
   const t = g.target;
   const row = el('div', 'gv-row');
   const asleep = !!(f && f.error);
-  const kind = asleep ? 'rest' : (f?.needsYou ? 'ask' : 'grow');
+  const kind = asleep ? 'rest' : 'grow';
   const name = el('div', 'gname');
   const title = el('button', 'glink', gardenName(t));
   title.title = `Open ${gardenName(t)}`;
   title.onclick = () => openGarden(t);
   name.append(title, el('span', '', g.where || t.context));
   const status = el('div', 'cell');
-  const pill = el('span', 'pill' + (asleep ? ' off' : f?.needsYou ? ' warn' : ''), asleep ? (g.local ? 'Asleep' : 'Unreachable') : 'Awake');
+  const pill = el('span', 'pill' + (asleep ? ' off' : ''), asleep ? (g.local ? 'Asleep' : 'Unreachable') : 'Awake');
   status.append(pill);
   if (!asleep && h) status.append(sandboxFact(h.sandbox ? 'sbx on' : 'sbx', h.sandbox));
   const helpers = el('div', 'cell');
@@ -2127,7 +2404,7 @@ async function renderGardenPage(g) {
   const who = el('div', 'gp-who');
   who.append(el('h1', '', gardenName(t)), el('p', '', g.where || t.context));
   const facts = el('div', 'gp-facts');
-  facts.append(el('span', 'pill' + (asleep ? ' off' : f?.needsYou ? ' warn' : ''), asleep ? (g.local ? 'Asleep' : 'Unreachable') : 'Awake'));
+  facts.append(el('span', 'pill' + (asleep ? ' off' : ''), asleep ? (g.local ? 'Asleep' : 'Unreachable') : 'Awake'));
   if (!asleep && hh.h) facts.append(sandboxFact(hh.h.sandbox ? 'fact on' : 'fact', hh.h.sandbox));
   const mode = hh.gs?.egress?.mode;
   if (!asleep && EGRESS[mode]) facts.append(el('span', 'fact', `Internet: ${EGRESS[mode][0].toLowerCase()}`));
@@ -2143,10 +2420,14 @@ async function renderGardenPage(g) {
     nw.onclick = () => openNew(t);
     acts.append(nw);
   }
-  const del = el('button', 'btn ghost danger-text', g.local ? 'Delete garden' : 'Remove');
-  del.onclick = () => deleteGarden(g, f, del);
-  acts.append(del);
-  head.append(glyph(asleep ? 'rest' : f?.needsYou ? 'ask' : 'grow', 26, { tile: true }), who, acts);
+  if (asleep) {
+    // Advanced isn't reachable while asleep: an unreachable garden can
+    // still be removed from here.
+    const del = el('button', 'btn ghost danger-text', g.local ? 'Delete garden…' : 'Remove…');
+    del.onclick = () => deleteGarden(g, f, del);
+    acts.append(del);
+  }
+  head.append(glyph(asleep ? 'rest' : 'grow', 26, { tile: true }), who, acts);
   out.push(head);
 
   const tab = asleep ? 'overview' : state.gardenTab;
@@ -2162,7 +2443,7 @@ async function renderGardenPage(g) {
   if (tab !== 'overview') {
     const mac = tab === 'assistants' ? await readMacLogins() : null;
     if (state.view !== 'gardens' || state.garden !== key || state.gardenTab !== tab) return;
-    out.push(tab === 'assistants' ? assistantsTab(t, gs, mac) : tab === 'internet' ? internetTab(t, gs) : advancedTab(t, gs));
+    out.push(tab === 'assistants' ? assistantsTab(t, gs, mac) : tab === 'internet' ? internetTab(t, gs) : advancedTab(t, gs, hh.h, g, f));
     $('#gp').replaceChildren(...out);
     return;
   }
@@ -2328,7 +2609,20 @@ function markRefusalsSeen(t, gs) {
 function unseenRefusals(t, gs) {
   if (!gs || gs.egress?.mode !== 'allowlist') return [];
   const seen = seenRefusals(t);
-  return (gs.refused || []).filter((r) => !seen.has(r.host));
+  return (gs.refused || []).filter((r) => !seen.has(r.host) && !dismissedRefusal(t, r));
+}
+
+// Refusals dismissed from the list, per garden: host -> when it was last
+// turned away at the time. A host turned away again afterwards comes back.
+const dismissKey = (t) => `refusals-dismissed:${keyOf(t)}`;
+function dismissedRefusals(t) {
+  try { return JSON.parse(localStorage.getItem(dismissKey(t)) || '{}') || {}; } catch { return {}; }
+}
+const dismissedRefusal = (t, r) => { const at = dismissedRefusals(t)[r.host]; return !!at && !(r.last > at); };
+function dismissRefusal(t, r) {
+  const d = dismissedRefusals(t);
+  d[r.host] = r.last || new Date().toISOString();
+  try { localStorage.setItem(dismissKey(t), JSON.stringify(d)); } catch { /* private window */ }
 }
 
 const EGRESS = {
@@ -2607,7 +2901,7 @@ function internetTab(t, gs) {
   left.append(add, list);
   const right = el('div', 'gs-col');
   right.append(el('h3', '', 'Turned away lately'));
-  const refused = gs.refused || [];
+  const refused = (gs.refused || []).filter((r) => !dismissedRefusal(t, r));
   if (!refused.length) right.append(el('p', 'hint', 'Nothing turned away lately.'));
   else {
     const rl = el('ul', 'gs-refused');
@@ -2615,7 +2909,9 @@ function internetTab(t, gs) {
       const li = el('li');
       const what = el('div');
       what.append(el('b', '', r.host), el('span', 'hint', `${r.count}× · last ${clock(r.last)}${r.lookup ? ' · looked up, not connected: allowing it may not help' : ''}`));
-      li.append(what, gsBtn('Allow', gsAct(t, () => App.AllowHost(t, r.host), `${r.host} allowed`)));
+      const no = gsBtn('Dismiss', () => { dismissRefusal(t, r); toast(`${r.host} dismissed: it comes back only if a helper is turned away from it again`); renderGardens(); }, 'btn small ghost');
+      no.title = 'Keep it blocked and take it off this list';
+      li.append(what, gsRow(gsBtn('Allow', gsAct(t, () => App.AllowHost(t, r.host), `${r.host} allowed`)), no));
       rl.append(li);
     }
     right.append(rl, el('p', 'hint', 'A helper asking for a site nobody expected is worth a look before you allow it.'));
@@ -2625,10 +2921,29 @@ function internetTab(t, gs) {
   return net;
 }
 
-function advancedTab(t, gs) {
+function advancedTab(t, gs, h, g, f) {
   const eg = gs.egress || {};
   const m = gs.model || {};
   const box = el('div', 'gp-adv');
+  if (h) {
+    const sb = el('section', 'gp-sec gs-sec');
+    sb.append(el('h2', '', 'Sandbox'));
+    if (h.sandbox) {
+      sb.append(el('p', '', 'On. New helpers run under gVisor, a separate kernel between them and this machine: a helper that breaks out of its container still can’t reach the machine itself.'),
+        gsRow(gsBtn('Turn off', async () => {
+          if (!(await ask({ title: 'Turn the sandbox off?', body: 'New helpers would share this machine’s kernel. They stay confined to their containers, but a container escape would reach the machine. Helpers already running keep their sandbox until they restart.', ok: 'Turn off', keep: 'Keep it on' }))) return;
+          gsAct(t, () => App.SetSandbox(t, false), 'Sandbox off for new helpers')();
+        })));
+    } else if (h.sandboxAvailable) {
+      sb.append(el('p', '', 'Off. Helpers run in ordinary containers: confined, but sharing this machine’s kernel. gVisor is installed here, so new helpers can run sealed off. Some tools run a little slower.'),
+        gsRow(gsBtn('Turn on', gsAct(t, () => App.SetSandbox(t, true), 'Sandbox on: new helpers run sealed off'), 'btn small primary')));
+    } else {
+      sb.append(el('p', '', 'Not available. This garden’s computer doesn’t have gVisor installed, so helpers run in ordinary containers, confined but sharing its kernel.'),
+        el('p', 'hint', 'Gardens created with “Extra isolation” have it. Installing it on an existing computer needs its own setup; see the docs.'));
+    }
+    sb.append(el('p', 'hint', 'A single helper can opt out under New helper → Advanced.'));
+    box.append(sb);
+  }
   const gw = el('section', 'gp-sec gs-sec');
   gw.append(el('h2', '', 'Keep the Claude key out of helpers'));
   if (m.mode === 'gateway') {
@@ -2675,6 +2990,17 @@ function advancedTab(t, gs) {
     fed.append(more);
   }
   box.append(gw, fed);
+  if (g) {
+    const n = (f?.rows || []).length;
+    const del = el('section', 'gp-sec gs-sec gs-danger');
+    del.append(el('h2', '', g.local ? 'Delete this garden' : 'Remove this garden'));
+    del.append(el('p', '', g.local
+      ? `Deletes its virtual machine on this Mac${n ? `, with ${n === 1 ? 'its helper' : `its ${n} helpers`}, their files and conversations` : ''}. This can’t be undone.`
+      : `Takes it off this app. Nothing is deleted on ${g.where || 'that computer'}${n ? `: its helpers keep running there` : ''}, and you can add it again later.`));
+    const b = gsBtn(g.local ? 'Delete garden…' : 'Remove…', () => deleteGarden(g, f, b), 'btn small danger');
+    del.append(gsRow(b));
+    box.append(del);
+  }
   return box;
 }
 
@@ -2688,12 +3014,12 @@ function setView(v) {
   if (v === 'gardens') { closeTerminal(); renderGardens(); } else { renderPane(); }
 }
 for (const b of document.querySelectorAll('.rail-btn[data-view]')) b.onclick = () => { state.garden = null; setView(b.dataset.view); };
+$('#settings-btn').onclick = openSettings;
 $('#help').onclick = (e) => {
   e.stopPropagation();
   openMenu($('#help'), [
     ['Help and docs', '', () => BrowserOpenURL('https://tinysystems.dev/docs/')],
     ['Check for updates…', '', checkNow],
-    ['Settings', '', openSettings],
     ['Copy diagnostics', '', () => App.CopyDiagnostics().then(() => toast('Diagnostics copied: paste them into your message to support')).catch((err) => toast(friendly(err), true))],
   ]);
 };

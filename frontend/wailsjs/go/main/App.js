@@ -114,6 +114,10 @@ export function FilePatch(arg1, arg2, arg3) {
   return window['go']['main']['App']['FilePatch'](arg1, arg2, arg3);
 }
 
+export function Files(arg1, arg2, arg3) {
+  return window['go']['main']['App']['Files'](arg1, arg2, arg3);
+}
+
 export function Fleet(arg1) {
   return window['go']['main']['App']['Fleet'](arg1);
 }
@@ -198,6 +202,10 @@ export function Notify(arg1, arg2) {
   return window['go']['main']['App']['Notify'](arg1, arg2);
 }
 
+export function OpenFile(arg1, arg2, arg3) {
+  return window['go']['main']['App']['OpenFile'](arg1, arg2, arg3);
+}
+
 export function OpenShell(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['OpenShell'](arg1, arg2, arg3, arg4);
 }
@@ -242,8 +250,20 @@ export function RemoveStoredKey(arg1) {
   return window['go']['main']['App']['RemoveStoredKey'](arg1);
 }
 
+export function Resize(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['Resize'](arg1, arg2, arg3, arg4);
+}
+
+export function Restart(arg1, arg2) {
+  return window['go']['main']['App']['Restart'](arg1, arg2);
+}
+
 export function Resume(arg1, arg2) {
   return window['go']['main']['App']['Resume'](arg1, arg2);
+}
+
+export function SaveFile(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SaveFile'](arg1, arg2, arg3);
 }
 
 export function SavePreset(arg1) {

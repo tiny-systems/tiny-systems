@@ -313,7 +313,7 @@ func demoMonitor() fleet.Monitor {
 	return fleet.Monitor{
 		Nodes: []fleet.NodeUse{node},
 		Helpers: map[string]fleet.HelperUse{
-			"s-basil":  {CPU: 0.21, MemGB: 0.37, DiskGB: 0.4},
+			"s-basil":  {CPU: 0.21, MemGB: 0.37, DiskGB: 0.4, CPUSize: 2, MemSizeGB: 4},
 			"s-sorrel": {CPU: 0.05, MemGB: 0.22, DiskGB: 0.4},
 			"s-fern":   {CPU: 0.01, MemGB: 0.31, DiskGB: 1.2},
 			"s-rue":    {CPU: 0.34, MemGB: 0.64, DiskGB: 0.9},

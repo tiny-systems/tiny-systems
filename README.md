@@ -35,20 +35,29 @@ picked.
   list. Paste an image into a message, press **Stop** to end what it's
   doing (like Esc), and type `/` for slash commands such as `/compact`.
   The header shows how full its memory is (click to compact or switch
-  model); ⌘F searches the conversation.
+  model) and how much processor and memory it uses of the size it was
+  given; click that, or **… → Change size…**, to give it more (its pod
+  restarts in about half a minute, files and conversation kept).
+  ⌘F searches the conversation.
   Answer a
-  question right in the conversation, send a message, open its terminal to
-  watch it work (closing the terminal leaves it running), let it rest, or
-  remove it. **Changes** shows what it changed in the project, file by
-  file, and **Pull…** copies the project to this Mac; **Shell** opens a
-  plain shell on its files. Drop files on the conversation (or press the
+  question right in the conversation, send a message, open **Assistant**
+  to watch its own screen live and type to it (closing it leaves it
+  running), let it rest, or remove it. **Changes** shows what it changed
+  in the project, file by file, and keeps itself current; **Files**
+  browses its project, the files you sent it and its outbox, tagging
+  what's uncommitted, what came with a copy and what it showed you, and
+  opens or saves any file; **Shell** opens a plain command line on its
+  files. A helper that stopped on an error says what to do in its chat:
+  **Allow** the sites its garden turned away around then, and **Start
+  again** on a fresh pod with the same files and conversation. Drop files on the conversation (or press the
   paper clip) to send them. When a helper asks permission to open a port
   or start another helper, the card says exactly what Allow does.
-  Helpers a helper started sit under it. Message several helpers at once,
+  Helpers a helper started sit under it. Message several helpers at once
+  (finished and stopped ones are left out, and the window says so),
   pass a note or a file from one helper to another, start a helper from
   a folder on this Mac (and continue its Claude Code or Codex
   conversation; **On this Mac**, under the gardens, lists the recent ones
-  with **Copy to garden**), copy a helper to another garden or back to
+  with **Copy to garden** on hover), copy a helper to another garden or back to
   this Mac (a card lists what arrived), and
   export a conversation as Markdown. Save New helper choices (project,
   assistant, model, size, sandbox) as a **preset** and pick it next time.
@@ -71,7 +80,8 @@ picked.
   **settings** (the sliders button) choose what its helpers may reach on
   the internet (anywhere, web only, or only the sites you allow), edit
   that list, and show the sites helpers were turned away from, each with
-  an Allow button; the Gardens view says when there are new ones. The
+  **Allow** and **Dismiss**; the Gardens view says when there are new
+  ones. **Advanced** has the sandbox switch. The
   same sheet shows where the Claude key is kept and can replace or
   remove it, move it out of every helper (into the site filter) or
   switch to Claude Console federation, where no key is stored at all.
@@ -85,7 +95,7 @@ picked.
   that keeps crashing, no room to start; old containers left over from
   restarts, with a **Clean up** button), and its helpers with what each
   uses. **New helper** there starts one in this garden. **Delete garden**
-  (for a garden on this Mac) deletes its virtual machine with every helper
+  (last on the Advanced tab, for a garden on this Mac) deletes its virtual machine with every helper
   in it, after you type the garden's name; **Remove** (for a garden on
   another computer) only takes it out of the app, and its helpers keep
   running there.
@@ -113,7 +123,7 @@ picked.
   when your tailnet has HTTPS certificates on) or Wi-Fi (unencrypted,
   with a warning). **Unpair phones** makes a new code and locks out the
   old one. The relay's source is `relay/`.
-- **Settings** (the ? button): open at login, start this Mac's gardens
+- **Settings** (the gear on the left): open at login, start this Mac's gardens
   when the app opens, update checks. **Copy diagnostics** puts a report
   for support on the clipboard: versions, VMs, each garden's health and
   the end of the log (`~/Library/Logs/Tiny Systems/app.log`). It holds no

@@ -2,6 +2,34 @@
 
 ## Unreleased
 
+- **CPU and memory on each helper.** The header shows what a helper uses
+  of the size it was given. Click it, or **… → Change size…**, to give it
+  more or less: its pod restarts in about half a minute with the files
+  and conversation kept. Sizes bigger than the garden's machine aren't
+  offered.
+- **Files tab.** Browse a helper's project, the files you sent it and its
+  outbox; open text and images in the app or save any file to the Mac.
+  Tags mark what's uncommitted, what came with a copy and what it showed
+  you. Sign-ins are never listed.
+- **A stopped helper has a way forward.** Its chat offers **Allow** for
+  the sites its garden turned away around then, and **Start again** on a
+  fresh pod with the same files and conversation (also in the **…** menu).
+- **Dismiss a turned-away site** on a garden's Internet tab: it stays
+  blocked and leaves the list until a helper is refused it again.
+- **Sandbox switch** on a garden's Advanced tab, on or off, with what each
+  means.
+- **Changes keeps itself current** while it's open; **Refresh** and
+  **Pull…** are gone (**… → Copy to this Mac** does what Pull did).
+- **Delete garden** moved from beside New helper to the end of the
+  Advanced tab.
+- **Message several helpers** says who is left out and why (finished,
+  stopped, command helpers).
+- **Settings** has its own gear on the left rail.
+- **Awake stays green** when a helper needs you; the needs-you count
+  already says so.
+- **Terminal is now Assistant**, with tooltips saying how it differs from
+  **Shell**.
+- **On this Mac** rows show **Copy to garden** on hover only.
 - **Disk bars** warn below 15% free instead of 20%, closer to where
   Kubernetes actually stops starting helpers, and say so on hover.
 - **Sandboxed** on a garden explains itself on hover: what gVisor adds,

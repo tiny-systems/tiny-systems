@@ -724,7 +724,13 @@ button.gp-hrow:hover { background: var(--hover); }
 .mac-txt b { color: var(--text); font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mac-txt span { color: var(--text-3); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mac-at { color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
-.mac-row .btn { grid-column: 1 / -1; justify-self: start; }
+.mac-row { grid-template-rows: auto; align-items: center; }
+/* The copy button appears on hover or keyboard focus, in the time's place:
+   a full button on every row made the list heavy. */
+.mac-row .mac-at, .mac-row .btn { grid-column: 2; grid-row: 1; justify-self: end; }
+.mac-row .btn { opacity: 0; }
+.mac-row:hover .btn, .mac-row:focus-within .btn { opacity: 1; }
+.mac-row:hover .mac-at, .mac-row:focus-within .mac-at { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { .mac-chev { transition: none; } }
 
 /* Which assistant a helper runs: a small mark beside its name, quiet
@@ -754,3 +760,63 @@ button.gp-hrow:hover { background: var(--hover); }
 .copied-dialog { display: flex; flex-direction: column; gap: 12px; }
 .copied-dialog > p { margin: 0; color: var(--text-2); }
 .copied-cmd { margin: 0; font: 12px/1.5 var(--mono); background: var(--panel); border-radius: 8px; padding: 8px 10px; overflow-x: auto; white-space: pre; color: var(--text); }
+
+/* Stuck helper: the error, and what to do about it */
+.problem.stuck { display: flex; flex-direction: column; gap: 8px; }
+.problem.stuck p { margin: 0; }
+.problem.stuck .hint { color: var(--text-2); }
+.problem.stuck .opts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.problem.stuck .linkish { font-size: 12px; }
+
+/* Size: what the helper uses of what it was given, in the header */
+.size { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 13px; border: 1px solid var(--line-2); background: none; color: var(--text-3); font-size: 11px; cursor: pointer; margin-right: 8px; white-space: nowrap; }
+.size:hover { background: var(--hover); color: var(--text-2); }
+.size .u-bar { width: 30px; }
+.size .size-k + .u-bar { margin-right: 4px; }
+.size .u-bar.warn i { background: var(--amber); }
+.size .u-bar.full i { background: var(--red); }
+
+/* Files */
+.files { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.fl-head { display: flex; align-items: center; gap: 14px; padding: 8px 12px 8px 16px; border-bottom: 1px solid var(--line); flex: none; flex-wrap: wrap; }
+.fl-crumbs { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-2); min-width: 0; overflow-wrap: anywhere; }
+.fl-crumbs b { color: var(--text); font-weight: 600; }
+.fl-sep { color: var(--text-3); }
+.fl-list { overflow-y: auto; padding: 6px 8px; display: flex; flex-direction: column; gap: 1px; }
+.fl-row { display: grid; grid-template-columns: 1fr 72px 44px 64px; align-items: center; gap: 10px; padding: 2px 6px 2px 2px; border-radius: 7px; font-size: 12.5px; }
+.fl-row:hover { background: var(--hover); }
+.fl-name { display: flex; align-items: center; gap: 8px; min-width: 0; border: 0; background: none; color: var(--text); text-align: left; padding: 5px 6px; cursor: pointer; border-radius: 6px; font: inherit; }
+.fl-name:focus-visible { outline: 2px solid var(--leaf); outline-offset: -2px; }
+.fl-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fl-row.dir .fl-label { font-weight: 600; }
+.fl-icon { flex: none; width: 26px; height: 18px; border-radius: 4px; background: var(--raised); color: var(--text-3); font: 600 9px var(--mono); display: grid; place-items: center; text-transform: lowercase; }
+.fl-row.dir .fl-icon { background: var(--leaf-bg, #46D87A22); }
+.fl-row.dir .fl-icon::before { content: ""; width: 11px; height: 8px; border: 1.5px solid var(--leaf); border-radius: 2px; }
+.fl-size, .fl-at { color: var(--text-3); font-size: 11.5px; text-align: right; font-variant-numeric: tabular-nums; }
+.fl-save { opacity: 0; }
+.fl-row:hover .fl-save, .fl-save:focus-visible { opacity: 1; }
+.fl-tag { flex: none; font-size: 10.5px; font-weight: 600; border-radius: 5px; padding: 0 5px; line-height: 16px; }
+.fl-tag.changed { color: var(--amber); background: var(--amber-bg); }
+.fl-tag.copied { color: #7FB2E0; background: #7FB2E01F; }
+.fl-tag.shown { color: var(--leaf); background: #46D87A1F; }
+.viewer-text { margin: 0; padding: 14px 16px; max-height: calc(92vh - 60px); min-width: min(720px, 90vw); overflow: auto; font: 12.5px/1.5 var(--mono); color: var(--text); background: var(--bg); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+
+/* Garden page: the destructive action sits last on Advanced */
+.gs-danger { border-top: 1px solid var(--line); padding-top: 18px; }
+.gs-danger h2 { color: var(--red); }
+.gs-refused .gs-acts { flex: none; }
+.many-left { margin: 0; }
+
+/* The header fits the pane: the helper's name gives way first, then the
+   labels around the meters, then the size strip itself. */
+.pane-body { container: pane / inline-size; }
+.tabbar > * { flex: none; }
+.tabbar .who { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; }
+.tabbar .fill { flex: 1 1 0; min-width: 8px; }
+@container pane (max-width: 1040px) {
+  .tabbar .who .where, .tabbar .parent-link, .usage .u-model { display: none; }
+}
+@container pane (max-width: 880px) {
+  .tabbar .size { display: none; }
+}
+.gs-refused li .gs-acts { flex-direction: row; flex-wrap: nowrap; align-items: center; flex: none; }

@@ -17,6 +17,9 @@
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 20V10.5M12 13.5C8.5 13.6 6 11.4 5.6 7.6c3.7.1 6.2 2.2 6.4 5.9ZM12 11c.2-3.8 2.8-6.4 6.6-6.6-.2 4-2.8 6.4-6.6 6.6Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>
       </button>
       <div class="rail-fill"></div>
+      <button class="rail-btn" id="settings-btn" aria-label="Settings" title="Settings">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 3.5v2.2M12 18.3v2.2M20.5 12h-2.2M5.7 12H3.5M18 6l-1.6 1.6M7.6 16.4 6 18M18 18l-1.6-1.6M7.6 7.6 6 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+      </button>
       <button class="rail-btn" id="help" aria-label="Help" title="Help">
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M9.6 9.6a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="12" cy="16.8" r="1" fill="currentColor"/></svg>
       </button>
@@ -140,6 +143,7 @@
   <dialog id="viewer" class="dialog viewer">
     <div class="viewer-bar"><span id="viewer-name"></span><button class="btn ghost" id="viewer-save">Save…</button><button class="btn ghost" id="viewer-close">Close</button></div>
     <img id="viewer-img" alt="">
+    <pre id="viewer-text" class="viewer-text" hidden></pre>
   </dialog>
 
   <dialog id="wizard" class="dialog wizard"><div class="wz" id="wz"></div></dialog>

@@ -1,6 +1,9 @@
 package main
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 // The demo garden's changes: Fern's Monday fix, so the Changes tab has
 // something real-looking to show without a cluster.
@@ -61,6 +64,11 @@ index 7f8e9d0..0a1b2c3 100644
 }
 
 func demoChanges(session string) Changes {
+	if session == "s-basil" {
+		// Its chat says it wrote the email: Changes and Files agree.
+		n := strings.Count(demoFileText(demoBasilFile), "\n")
+		return Changes{Branch: "welcome-email", Added: n, Files: []FileChange{{Path: demoBasilFile, Added: n}}}
+	}
 	if session != "s-fern" {
 		for _, r := range demoFleet().Rows {
 			if r.Name == session && r.Phase != "Running" {
@@ -88,7 +96,15 @@ func demoChanges(session string) Changes {
 	return c
 }
 
+// demoBasilFile is the email Basil is writing in the demo.
+const demoBasilFile = "emails/welcome.md"
+
 func demoPatch(session, path string) Patch {
+	if session == "s-basil" && path == demoBasilFile {
+		text := demoFileText(path)
+		n := strings.Count(text, "\n")
+		return Patch{Text: fmt.Sprintf("@@ -0,0 +1,%d @@\n+", n) + strings.ReplaceAll(strings.TrimSuffix(text, "\n"), "\n", "\n+") + "\n"}
+	}
 	if session != "s-fern" {
 		return Patch{}
 	}

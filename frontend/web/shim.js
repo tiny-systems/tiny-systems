@@ -99,6 +99,17 @@
     Changes: async (t, name) => { await ready; return clone(state.changes?.[name] || { branch: 'main', files: [] }); },
     FilePatch: async (t, name, path) => { await ready; return { text: state.patches?.[path] || '', cut: false }; },
     Pull: notInDemo,
+    Files: async (t, name, dir) => { await ready; return clone(state.files?.[dir] || []); },
+    OpenFile: async (t, name, file) => {
+      await ready;
+      const text = state.fileTexts?.[file];
+      if (text == null) throw new Error(`no such file: ${file}`);
+      const type = /\.md$/.test(file) ? 'text/markdown; charset=utf-8' : 'text/plain; charset=utf-8';
+      return { name: file.split('/').pop(), type, data: btoa(unescape(encodeURIComponent(text))), size: text.length };
+    },
+    SaveFile: async () => '',
+    Resize: notInDemo,
+    Restart: notInDemo,
     MoveHelper: notInDemo,
     MoveToMac: notInDemo,
     DeleteGarden: notInDemo,

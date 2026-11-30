@@ -23,6 +23,9 @@ type webDemo struct {
 	GardenSet     GardenSettings            `json:"gardenSettings"`
 	Transcripts   map[string]TranscriptView `json:"transcripts"`
 	Monitor       fleet.Monitor             `json:"monitor"`
+	// Files is the demo workspace by folder, FileTexts its files' text.
+	Files     map[string][]fleet.FileEntry `json:"files"`
+	FileTexts map[string]string            `json:"fileTexts"`
 }
 
 func buildWebDemo() webDemo {
@@ -35,10 +38,24 @@ func buildWebDemo() webDemo {
 		Conversations: map[string][]Message{},
 		Shown:         map[string]ShownFile{},
 		Changes:       map[string]Changes{},
-		Patches:       demoPatches,
+		Patches:       map[string]string{},
 		Transcripts:   map[string]TranscriptView{},
 		Monitor:       demoMonitor(),
+		Files:         map[string][]fleet.FileEntry{},
+		FileTexts:     map[string]string{},
 	}
+	for _, dir := range []string{"repo", "repo/emails", "repo/src", "uploads", "outbox"} {
+		d.Files[dir] = demoFiles(dir)
+		for _, e := range d.Files[dir] {
+			if !e.Dir {
+				d.FileTexts[dir+"/"+e.Name] = demoFileText(dir + "/" + e.Name)
+			}
+		}
+	}
+	for k, v := range demoPatches {
+		d.Patches[k] = v
+	}
+	d.Patches[demoBasilFile] = demoPatch("s-basil", demoBasilFile).Text
 	d.Shown[demoChart], _ = demoShown(demoChart)
 	d.Health, _ = a.Health(demoTarget())
 	d.GardenSet, _ = a.GardenSettings(demoTarget())
