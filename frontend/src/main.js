@@ -3217,6 +3217,7 @@ async function agentNote() {
   note.replaceChildren(`${AGENT_NAMES[agent]} isn’t signed in on ${gardenName(t)} yet, so it can’t work there. `, link);
   note.hidden = false;
 }
+for (const b of $('#new-agent').querySelectorAll('button[data-agent]')) b.prepend(agentMark(b.dataset.agent || 'claude', 22));
 $('#new-agent').onclick = (e) => {
   const b = e.target.closest('button[data-agent]');
   if (b) setAgent(b.dataset.agent);

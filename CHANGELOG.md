@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **New helper** is a little wider, and each assistant shows its mark
+  beside its name.
+
 ## 0.1.22
 
 - **CPU and memory on each helper.** The header shows what a helper uses
