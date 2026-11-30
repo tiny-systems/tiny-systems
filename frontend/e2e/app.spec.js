@@ -463,3 +463,17 @@ test('a garden row opens its page from anywhere but its buttons', async ({ page 
   await row.getByRole('button', { name: 'New helper' }).click();
   await expect(page.locator('#new-dialog')).toBeVisible();
 });
+
+test('the new-helper dialog never scrolls sideways, Advanced open', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await page.goto('/');
+  await page.locator('#new-btn').click();
+  const d = page.locator('#new-dialog');
+  await d.locator('details.advanced summary').click();
+  await expect(d.locator('select[name="sandbox"]')).toBeVisible();
+  const overflow = await d.evaluate((el) => {
+    const form = el.querySelector('form') || el;
+    return Math.max(el.scrollWidth - el.clientWidth, form.scrollWidth - form.clientWidth);
+  });
+  expect(overflow).toBeLessThanOrEqual(0);
+});

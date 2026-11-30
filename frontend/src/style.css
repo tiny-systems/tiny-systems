@@ -363,14 +363,16 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 .field .opt { color: var(--text-3); font-weight: 400; }
 .field input, .field select, .field textarea {
   font-size: 13px; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--raised); user-select: text;
+  min-width: 0; box-sizing: border-box;
 }
 .field input:focus, .field select:focus, .field textarea:focus { border-color: #46D87A66; outline: none; }
 .field textarea { resize: vertical; }
 select { -webkit-appearance: none; appearance: none; cursor: pointer; padding-right: 30px !important;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23A2AEA5' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: right 10px center; }
-.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+.row2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.row2 > .field, .row3 > .field { min-width: 0; }
 .hint { margin: 0; color: var(--text-3); font-size: 12px; }
 .advanced { border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; }
 .advanced summary { cursor: pointer; padding: 8px 0; font-weight: 500; color: var(--text-2); }

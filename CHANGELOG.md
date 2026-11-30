@@ -11,6 +11,7 @@
   after you've opened its chat, and a turn that ends on an error ends
   too.
 - Smaller status text in the session list and the chat header.
+- The new-helper dialog no longer scrolls sideways when Advanced is open.
 
 ## 0.1.18
 
