@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **Turning on a garden's internet allow-list no longer cuts off its
+  helpers.** Helpers already in the garden move onto the new route (each
+  restarts once and carries on); before, they kept failing with "Can't
+  reach the API server".
+- **A helper whose turn ends on an error stops showing Working.**
+- Smaller status text in the session list and the chat header.
+
 ## 0.1.18
 
 - **The taller seedling icon is back.**
