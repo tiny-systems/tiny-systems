@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **The taller seedling icon is back.**
 - **Garden settings are a page now.** A garden's page has tabs:
   **Overview** (its computer and helpers), **Assistants** (a card each
   for Claude Code, Codex and Gemini, where you sign in, switch to an API
