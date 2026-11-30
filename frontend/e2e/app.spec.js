@@ -416,14 +416,14 @@ test('new helper: the assistant is picked up front, remembered per garden, and w
   await expect(picker.locator('[aria-checked=true]')).toContainText('Codex');
 });
 
-test('Claude Code and Codex sessions on this Mac are listed and move into a garden', async ({ page }) => {
+test('Claude Code and Codex sessions on this Mac are listed and copy into a garden', async ({ page }) => {
   await page.goto('/');
   const group = page.locator('.mac-group');
   await expect(group).toContainText('3 sessions');
   await group.click();
   const row = page.locator('.mac-row', { hasText: 'storefront' });
   await expect(row).toContainText('Add Apple Pay');
-  await row.getByRole('button', { name: 'Move to garden' }).click();
+  await row.getByRole('button', { name: 'Copy to garden' }).click();
   await expect(page.locator('#new-dialog')).toBeVisible();
   await expect(page.locator('#new-folder-name')).toContainText('storefront');
   await expect(page.locator('#new-continue')).toBeChecked();
@@ -432,10 +432,11 @@ test('Claude Code and Codex sessions on this Mac are listed and move into a gard
   await page.locator('#new-cancel').click();
   await page.getByRole('button', { name: 'Discard' }).click();
 
-  // A Codex conversation moves with Codex picked and continues.
+  // A Codex conversation copies with Codex picked and continues.
   const codex = page.locator('.mac-row', { hasText: 'api' });
-  await expect(codex).toContainText('Codex');
-  await codex.getByRole('button', { name: 'Move to garden' }).click();
+  await expect(codex.locator('.agent-codex')).toBeVisible();
+  await expect(page.locator('.mac-row', { hasText: 'storefront' }).locator('.agent-claude')).toBeVisible();
+  await codex.getByRole('button', { name: 'Copy to garden' }).click();
   await expect(page.locator('#new-agent').getByRole('radio', { name: /Codex/ })).toHaveAttribute('aria-checked', 'true');
   await expect(page.locator('#new-continue-label')).toHaveText('Continue its Codex conversation');
   await expect(page.locator('#new-continue')).toBeChecked();
@@ -488,12 +489,44 @@ test('the new-helper dialog never scrolls sideways, Advanced open', async ({ pag
   expect(overflow).toBeLessThanOrEqual(0);
 });
 
-test('a helper can move to this Mac from its menu; another garden only when there is one', async ({ page }) => {
+test('a helper can be copied to this Mac from its menu; another garden only when there is one', async ({ page }) => {
   await page.goto('/?select=s-basil');
   await page.getByRole('button', { name: 'More' }).click();
   const menu = page.locator('#menu');
-  await expect(menu.getByRole('button', { name: 'Move to this Mac…' })).toBeVisible();
-  await expect(menu.getByRole('button', { name: 'Move to another garden…' })).toHaveCount(0);
-  await menu.getByRole('button', { name: 'Move to this Mac…' }).click();
+  await expect(menu.getByRole('button', { name: 'Copy to this Mac…' })).toBeVisible();
+  await expect(menu.getByRole('button', { name: 'Copy to another garden…' })).toHaveCount(0);
+  await menu.getByRole('button', { name: 'Copy to this Mac…' }).click();
   await expect(page.locator('#toast')).toContainText('Not available in the demo');
+});
+
+test('each helper wears its assistant\'s mark, in the list and the header', async ({ page }) => {
+  await page.goto('/?select=s-sorrel');
+  await expect(page.locator('.row[data-id$="/s-basil"] .agent-claude')).toBeVisible();
+  await expect(page.locator('.row[data-id$="/s-sorrel"] .agent-codex')).toBeVisible();
+  await expect(page.locator('.row[data-id$="/s-rue"] .agent-gemini')).toBeVisible();
+  await expect(page.locator('.row[data-id$="/s-rue"] .agent-gemini')).toHaveAttribute('aria-label', 'Gemini CLI');
+  await expect(page.locator('.tabbar .who .agent-codex')).toBeVisible();
+});
+
+test('after a copy, the new helper shows what arrived until dismissed', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('seeded')) return;
+    sessionStorage.setItem('seeded', '1');
+    localStorage.setItem('copied', JSON.stringify({ '__demo__/demo/s-basil': {
+      files: 1204, bytes: 38 << 20, entries: ['src/', 'package.json', 'README.md'], more: 4, git: true, branch: 'main', changed: 3,
+      from: 's-fern', fromKey: '__demo__/demo', conversation: 'Claude Code', leftBehind: true } }));
+  });
+  await page.goto('/?select=s-basil');
+  const card = page.locator('.copied-card');
+  await expect(card).toContainText('Copied from');
+  await expect(card).toContainText('1,204 files, 38 MB');
+  await expect(card).toContainText('on main, 3 uncommitted changes');
+  await expect(card.locator('.copied-tree .dir')).toHaveText('src/');
+  await expect(card).toContainText('+4 more');
+  await expect(card).toContainText('Claude Code conversation: came along');
+  await expect(card).toContainText('Stayed behind on purpose');
+  await card.getByRole('button', { name: 'Dismiss what was copied' }).click();
+  await expect(card).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('.copied-card')).toHaveCount(0);
 });

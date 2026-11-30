@@ -412,6 +412,40 @@ export namespace main {
 	        this.kind = source["kind"];
 	    }
 	}
+	export class Copied {
+	    files: number;
+	    bytes: number;
+	    entries: string[];
+	    more: number;
+	    branch?: string;
+	    changed: number;
+	    git: boolean;
+	    from: string;
+	    fromKey?: string;
+	    conversation: string;
+	    leftBehind: boolean;
+	    unknown?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Copied(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.files = source["files"];
+	        this.bytes = source["bytes"];
+	        this.entries = source["entries"];
+	        this.more = source["more"];
+	        this.branch = source["branch"];
+	        this.changed = source["changed"];
+	        this.git = source["git"];
+	        this.from = source["from"];
+	        this.fromKey = source["fromKey"];
+	        this.conversation = source["conversation"];
+	        this.leftBehind = source["leftBehind"];
+	        this.unknown = source["unknown"];
+	    }
+	}
 	export class FederationInfo {
 	    rule: string;
 	    organization: string;
@@ -442,6 +476,7 @@ export namespace main {
 	    turn?: string;
 	    message: string;
 	    task: string;
+	    agent: string;
 	    cpu: string;
 	    mem: string;
 	    age: string;
@@ -469,6 +504,7 @@ export namespace main {
 	        this.turn = source["turn"];
 	        this.message = source["message"];
 	        this.task = source["task"];
+	        this.agent = source["agent"];
 	        this.cpu = source["cpu"];
 	        this.mem = source["mem"];
 	        this.age = source["age"];
@@ -954,6 +990,7 @@ export namespace main {
 	    dest: string;
 	    resume: string;
 	    note?: string;
+	    copied: Copied;
 	
 	    static createFrom(source: any = {}) {
 	        return new MovedHome(source);
@@ -964,7 +1001,26 @@ export namespace main {
 	        this.dest = source["dest"];
 	        this.resume = source["resume"];
 	        this.note = source["note"];
+	        this.copied = this.convertValues(source["copied"], Copied);
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class NewSessionRequest {
 	    task: string;

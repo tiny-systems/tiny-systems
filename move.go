@@ -68,11 +68,11 @@ func (a *App) MoveHelper(from Target, session string, to Target) (string, error)
 	}
 	name := created.Name
 	a.setShipping(to, name, "waiting for a machine")
-	go a.move(from, src, session, to, dst, name)
+	go a.move(from, src, session, to, dst, name, se.Spec.Agent)
 	return name, nil
 }
 
-func (a *App) move(from Target, src *fleet.Client, session string, to Target, dst *fleet.Client, name string) {
+func (a *App) move(from Target, src *fleet.Client, session string, to Target, dst *fleet.Client, name, agent string) {
 	defer guard("move", nil)
 	set := func(stage string) { a.setShipping(to, name, stage) }
 	defer a.setShipping(to, name, "")
@@ -102,16 +102,22 @@ func (a *App) move(from Target, src *fleet.Client, session string, to Target, ds
 		fail(err)
 		return
 	}
+	copied := Copied{From: session, FromKey: keyOfTarget(from), LeftBehind: true}
+	w, ok := summarizeRemote(ctx, dst, dstPod)
+	copied.WorkspaceSummary, copied.Unknown = w, !ok
+	if conv, err := dst.LatestConversation(ctx, dstPod, agent); err == nil && conv != "" {
+		copied.Conversation = conversationName(agent)
+	}
 	if err := dst.MarkHandoffComplete(ctx, dstPod); err != nil {
 		fail(err)
 		return
 	}
 	// The original rests as the copy to go back to.
 	if err := src.Pause(ctx, session); err != nil {
-		a.emit("move:done", name, session, "the original couldn't be paused: "+plainError(err))
+		a.emit("move:done", name, session, "the original couldn't be paused: "+plainError(err), copied)
 		return
 	}
-	a.emit("move:done", name, session, "")
+	a.emit("move:done", name, session, "", copied)
 }
 
 // waitBorn waits until a session's pod runs and returns it.
@@ -155,6 +161,7 @@ type MovedHome struct {
 	// ("" when only the project came: a Gemini helper, or none to bring).
 	Resume string `json:"resume"`
 	Note   string `json:"note,omitempty"`
+	Copied Copied `json:"copied"`
 }
 
 // MoveToMac brings a helper home: its project into a new folder the
@@ -168,7 +175,8 @@ func (a *App) MoveToMac(t Target, session string) (MovedHome, error) {
 	if err != nil || pulled.Dest == "" {
 		return MovedHome{}, err
 	}
-	out := MovedHome{Dest: pulled.Dest, Note: pulled.Note}
+	out := MovedHome{Dest: pulled.Dest, Note: pulled.Note,
+		Copied: Copied{WorkspaceSummary: summarizeLocal(pulled.Dest), From: session, FromKey: keyOfTarget(t), LeftBehind: true}}
 	store, row, err := a.findRow(t, session)
 	if err != nil {
 		return out, err
@@ -196,6 +204,7 @@ func (a *App) MoveToMac(t Target, session string) (MovedHome, error) {
 			if err := placeConversation(agent, remote, pulled.Dest, raw); err != nil {
 				return out, err
 			}
+			out.Copied.Conversation = conversationName(agent)
 			out.Resume = "claude --continue"
 			if agent == agentCodex {
 				out.Resume = "codex resume --last"
@@ -292,4 +301,12 @@ func movedImage(image string) string {
 		return ""
 	}
 	return image
+}
+
+// conversationName is how the app names an assistant's conversation.
+func conversationName(agent string) string {
+	if agent == agentCodex {
+		return "Codex"
+	}
+	return "Claude Code"
 }

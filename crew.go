@@ -405,11 +405,13 @@ func (a *App) ship(t Target, store *fleet.Client, name, dir, agent string, withS
 		fail(err)
 		return
 	}
+	copied := Copied{From: dir}
 	if withSession {
 		stageFn, into, what := stageConversation, "/workspace/.claude/projects/"+workspaceSlug, "Claude Code"
 		if agent == agentCodex {
 			stageFn, into, what = stageCodexConversation, "/workspace/.codex/sessions", "Codex"
 		}
+		copied.Conversation = what
 		set("sending the " + what + " conversation")
 		stage, err := stageFn(dir)
 		if err != nil {
@@ -423,11 +425,13 @@ func (a *App) ship(t Target, store *fleet.Client, name, dir, agent string, withS
 			return
 		}
 	}
+	w, ok := summarizeRemote(ctx, store, pod)
+	copied.WorkspaceSummary, copied.Unknown = w, !ok
 	if err := store.MarkHandoffComplete(ctx, pod); err != nil {
 		fail(err)
 		return
 	}
-	a.emit("ship:done", name, files)
+	a.emit("ship:done", name, copied)
 }
 
 func (a *App) setShipping(t Target, name, stage string) {

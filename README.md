@@ -46,15 +46,17 @@ picked.
   or start another helper, the card says exactly what Allow does.
   Helpers a helper started sit under it. Message several helpers at once,
   pass a note or a file from one helper to another, start a helper from
-  a folder on this Mac (and continue its Claude Code conversation; **On
-  this Mac**, under the gardens, lists the recent ones with **Move to
-  garden**), and
+  a folder on this Mac (and continue its Claude Code or Codex
+  conversation; **On this Mac**, under the gardens, lists the recent ones
+  with **Copy to garden**), copy a helper to another garden or back to
+  this Mac (a card lists what arrived), and
   export a conversation as Markdown. Save New helper choices (project,
   assistant, model, size, sandbox) as a **preset** and pick it next time.
   When a helper wants to show you something (a screenshot,
   a chart, a report) it appears in the conversation, images inline; the
   file stays on the garden until you open or save it. The + beside a
-  garden's name starts one there. **New helper** asks which assistant
+  garden's name starts one there. A small mark beside each helper's
+  name says which assistant runs it. **New helper** asks which assistant
   to run, Claude Code, Codex or Gemini, remembers the last one picked on each
   garden, and says when that garden can't sign it in yet. A helper
   that's starting shows each stage (finding a machine, downloading its

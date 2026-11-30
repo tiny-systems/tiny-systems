@@ -20,17 +20,17 @@ func isDemo(t Target) bool { return t.Context == demoContext }
 func demoFleet() Fleet {
 	exit0 := 0
 	rows := []Row{
-		{Name: "s-basil", Phase: "Running", Glyph: "●", Title: "Writing the welcome email for new customers", Activity: "Drafting the second paragraph, keeping it under 120 words", Age: "12m", Attach: true, CPU: "210m", Mem: "380Mi"},
-		{Name: "s-sorrel", Parent: "s-basil", Depth: 1, Phase: "Running", Glyph: "●", Title: "Checking every link in the welcome email", Activity: "Opening the getting-started guide link", Age: "6m", Attach: true},
-		{Name: "s-fern", Phase: "Running", Glyph: "✳", Title: "Fixing the checkout test that fails on Mondays", Age: "40m", Attach: true,
+		{Name: "s-basil", Agent: "claude", Phase: "Running", Glyph: "●", Title: "Writing the welcome email for new customers", Activity: "Drafting the second paragraph, keeping it under 120 words", Age: "12m", Attach: true, CPU: "210m", Mem: "380Mi"},
+		{Name: "s-sorrel", Agent: "codex", Parent: "s-basil", Depth: 1, Phase: "Running", Glyph: "●", Title: "Checking every link in the welcome email", Activity: "Opening the getting-started guide link", Age: "6m", Attach: true},
+		{Name: "s-fern", Agent: "claude", Phase: "Running", Glyph: "✳", Title: "Fixing the checkout test that fails on Mondays", Age: "40m", Attach: true,
 			Question: &Asking{Name: "q-fern", Session: "s-fern", Text: "The test depends on the local time zone. Should I pin it to UTC, or make the test run in every time zone?", Options: []string{"Pin to UTC", "Every time zone"}}},
-		{Name: "s-rue", Phase: "Running", Glyph: "✳", Title: "Building the new pricing page", Age: "25m", Attach: true,
+		{Name: "s-rue", Agent: "gemini", Phase: "Running", Glyph: "✳", Title: "Building the new pricing page", Age: "25m", Attach: true,
 			Question: &Asking{Name: "q-rue", Session: "s-rue", Text: demoRueAsk, Options: []string{"allow", "deny"},
 				Action: &Action{Type: "exposePort", Params: map[string]string{"port": "5173", "name": "pricing-preview"}}}},
-		{Name: "s-mint", Phase: "Done", Glyph: "✓", Title: "Added a dark mode to the settings page", Age: "2h", Exit: &exit0},
-		{Name: "s-sage", Phase: "Running", Glyph: "⏸", Title: "Translating the help pages into Spanish", Age: "1d", Paused: true},
-		{Name: "s-ivy", Phase: "Failed", Glyph: "✗", Title: "Updating the payment library", Message: "It couldn't download the new version: the website it needs isn't on this garden's list of allowed sites.", Age: "3h"},
-		{Name: "s-moss", Phase: "starting", Glyph: "◌", Title: "Summarising last week's support tickets", Age: "20s",
+		{Name: "s-mint", Agent: "claude", Phase: "Done", Glyph: "✓", Title: "Added a dark mode to the settings page", Age: "2h", Exit: &exit0},
+		{Name: "s-sage", Agent: "codex", Phase: "Running", Glyph: "⏸", Title: "Translating the help pages into Spanish", Age: "1d", Paused: true},
+		{Name: "s-ivy", Agent: "claude", Phase: "Failed", Glyph: "✗", Title: "Updating the payment library", Message: "It couldn't download the new version: the website it needs isn't on this garden's list of allowed sites.", Age: "3h"},
+		{Name: "s-moss", Agent: "gemini", Phase: "starting", Glyph: "◌", Title: "Summarising last week's support tickets", Age: "20s",
 			Stage: "downloading agent:main (this takes a minute when it's new)"},
 	}
 	return Fleet{Target: demoTarget(), Rows: rows, ReadAt: time.Now().Format("15:04:05"), NeedsYou: 2, Running: 4}

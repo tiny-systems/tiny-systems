@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.21
+
+- **Which assistant runs each helper.** A small mark beside every
+  helper's name, in the list, the header and On this Mac: Claude Code,
+  Codex, Gemini CLI or a command. Hover it for the name.
+- **See what a copy brought.** After a folder, or a helper, is copied
+  into a garden, a card above the new helper's conversation lists it:
+  files and size, the top of the project, the branch and uncommitted
+  changes, whether the conversation came, and what stayed behind on
+  purpose. Dismiss it once read. Copying a helper to this Mac shows the
+  same in a window, with the command that carries on.
+- **Copy, not move.** The originals were always kept (the Mac folder,
+  the paused helper), so the buttons now say so: **Copy to garden**,
+  **Copy to another garden**, **Copy to this Mac**.
+- **About Tiny Systems** shows the version.
+
 ## 0.1.20
 
 - **Move a helper to another garden.** A helper's **…** menu has **Move

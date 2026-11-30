@@ -43,6 +43,7 @@ type Row struct {
 	Turn     string   `json:"turn,omitempty"` // busy | idle | "" (agent without turn hooks)
 	Message  string   `json:"message"`
 	Task     string   `json:"task"`
+	Agent    string   `json:"agent"` // claude | codex | gemini | command
 	CPU      string   `json:"cpu"`
 	Mem      string   `json:"mem"`
 	Age      string   `json:"age"`
@@ -265,7 +266,7 @@ func fleetFrom(f Fleet, snap fleet.Snapshot) Fleet {
 	for _, r := range snap.Rows {
 		row := Row{
 			Name: r.Name, Parent: r.Parent, Depth: r.Depth, Phase: r.Phase, Glyph: r.Glyph(),
-			Title: r.Title, Activity: r.Activity, Turn: r.Turn, Message: r.Message, Task: r.Task,
+			Title: r.Title, Activity: r.Activity, Turn: r.Turn, Message: r.Message, Task: r.Task, Agent: agentOr(r.Agent),
 			CPU: r.CPU, Mem: r.Mem, Age: shortAge(r.Age), Paused: r.Paused, Command: r.Command, Exit: r.Exit,
 			Attach: r.Pod != "" && r.Phase == "Running" && !r.Command,
 		}
@@ -651,4 +652,12 @@ func engineVersion() string {
 		}
 	}
 	return ""
+}
+
+// agentOr names a session's assistant; an empty spec means Claude Code.
+func agentOr(a string) string {
+	if a == "" {
+		return agentClaude
+	}
+	return a
 }

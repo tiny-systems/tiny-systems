@@ -726,3 +726,31 @@ button.gp-hrow:hover { background: var(--hover); }
 .mac-at { color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
 .mac-row .btn { grid-column: 1 / -1; justify-self: start; }
 @media (prefers-reduced-motion: reduce) { .mac-chev { transition: none; } }
+
+/* Which assistant a helper runs: a small mark beside its name, quiet
+   enough that the state colours stay the loudest thing on the row. */
+.agent-mark { flex: none; vertical-align: -1px; margin-left: 5px; opacity: .8; }
+.rname .agent-mark, .who .agent-mark { margin-left: 0; }
+.agent-claude { color: #D9896A; }
+.agent-codex { color: var(--text-2); }
+.agent-gemini { color: #7FA6F5; }
+.agent-command { color: var(--text-3); }
+
+/* What a copy brought, above the new helper's conversation. */
+.copied-card { margin: 14px auto 4px; max-width: 760px; width: calc(100% - 32px); box-sizing: border-box; background: var(--raised); border: 1px solid var(--line-2); border-radius: 10px; padding: 10px 12px 12px; }
+.copied-head { display: flex; align-items: center; gap: 8px; }
+.copied-head b { flex: 1; min-width: 0; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.copied-x { flex: none; width: 22px; height: 22px; border: 0; border-radius: 6px; background: transparent; color: var(--text-3); font-size: 16px; line-height: 1; cursor: pointer; }
+.copied-x:hover { background: var(--hover); color: var(--text); }
+.copied-x:focus-visible { outline: 2px solid var(--leaf); outline-offset: 1px; }
+.copied-body { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; color: var(--text-2); font-size: 12.5px; }
+.copied-body p { margin: 0; }
+.copied-counts { color: var(--text); font-variant-numeric: tabular-nums; }
+.copied-tree { display: flex; flex-wrap: wrap; gap: 4px; }
+.copied-tree span { font: 11.5px/1.5 var(--mono); padding: 0 6px; border-radius: 5px; background: var(--panel); color: var(--text-2); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.copied-tree .dir { color: var(--text); }
+.copied-tree .more { background: transparent; color: var(--text-3); }
+.copied-note { color: var(--text-3); }
+.copied-dialog { display: flex; flex-direction: column; gap: 12px; }
+.copied-dialog > p { margin: 0; color: var(--text-2); }
+.copied-cmd { margin: 0; font: 12px/1.5 var(--mono); background: var(--panel); border-radius: 8px; padding: 8px 10px; overflow-x: auto; white-space: pre; color: var(--text); }

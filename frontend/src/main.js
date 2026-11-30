@@ -4,6 +4,7 @@ import { FitAddon } from '@xterm/addon-fit';
 import * as App from '../wailsjs/go/main/App.js';
 import { EventsOn, EventsOff, BrowserOpenURL, OnFileDrop } from '../wailsjs/runtime/runtime.js';
 import { glyph, mark, plantKind, STATE, helperName, nameHelpers } from './plant.js';
+import { agentMark } from './agents.js';
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => {
@@ -239,7 +240,7 @@ function rowEl(r, kids = 0) {
   b.dataset.kind = r.kind;
   b.setAttribute('aria-current', String(state.sel?.key === r.key && state.sel?.name === r.name));
   const name = el('div', 'rname');
-  name.append(helperName(r.name));
+  name.append(helperName(r.name), agentMark(r.agent));
   const chipText = repoLabel(r.task) || (r.command ? 'command' : '');
   if (chipText) name.append(el('span', 'chip', chipText));
   // The state is always spelled out, in its colour, before what it's doing:
@@ -322,19 +323,19 @@ function macGroup(q) {
     const r = el('div', 'mac-row');
     const txt = el('div', 'mac-txt');
     const head = el('b', '', m.name);
-    if (m.agent === 'codex') head.append(el('span', 'chip', 'Codex'));
+    head.append(agentMark(m.agent || 'claude'));
     txt.append(head, el('span', '', m.first || m.dir));
     r.title = m.dir;
     const when = el('span', 'mac-at', m.recent ? 'open now' : ago(m.at));
-    const mv = el('button', 'btn small', 'Move to garden');
+    const mv = el('button', 'btn small', 'Copy to garden');
     mv.type = 'button';
-    mv.onclick = () => moveToGarden(m);
+    mv.onclick = () => copyToGarden(m);
     r.append(txt, when, mv);
     out.push(r);
   }
   return out;
 }
-async function moveToGarden(m) {
+async function copyToGarden(m) {
   let info;
   try { info = await App.Folder(m.dir); } catch (e) { toast(friendly(e), true); return; }
   openNew();
@@ -495,6 +496,8 @@ function renderPane() {
   if (switched) state.find = { open: false, q: '', i: 0 };
   const chat = el('div', 'chat' + (switched ? ' enter' : ''));
   const inner = el('div', 'chat-inner');
+  const card = copiedCard(r);
+  if (card) chat.append(card);
   chat.append(inner);
   renderChat(inner, r);
   parts.push(findBar(), chat, composer(r));
@@ -507,7 +510,7 @@ function tabbar(r) {
   const t = targetOf(r.key);
   const bar = el('div', 'tabbar');
   const who = el('div', 'who');
-  who.append(glyph(r.kind, 16), helperName(r.name), el('span', 'where', `· ${gardenName(t)}`));
+  who.append(glyph(r.kind, 16), helperName(r.name), agentMark(r.agent, 13), el('span', 'where', `· ${gardenName(t)}`));
   if (r.parent) {
     const p = el('button', 'parent-link', `started by ${helperName(r.parent)}`);
     p.onclick = () => select(r.key, r.parent);
@@ -609,8 +612,8 @@ function helperMenu(r) {
     else if (r.kind !== 'done') items.push(['Pause', '', () => run(`${helperName(r.name)} paused`, () => App.Pause(t, r.name))]);
   }
   items.push(['Send to another helper…', '', () => deliverDialog(r)]);
-  if (!r.command && otherGardens(r.key).length) items.push(['Move to another garden…', '', () => moveDialog(r)]);
-  if (!r.command) items.push(['Move to this Mac…', '', () => moveHome(r)]);
+  if (!r.command && otherGardens(r.key).length) items.push(['Copy to another garden…', '', () => copyDialog(r)]);
+  if (!r.command) items.push(['Copy to this Mac…', '', () => copyHome(r)]);
   items.push(['Export conversation…', '', () => App.ExportConversation(t, r.name).then((p) => { if (p) toast(`Saved to ${p.replace(/^\/Users\/[^/]+/, '~')}`); }, (e) => toast(friendly(e), true))]);
   items.push(['Copy session ID', '', () => navigator.clipboard?.writeText(r.name).then(() => toast('Copied'))]);
   items.push(['Remove helper…', 'danger', () => confirmRemove(r)]);
@@ -1664,30 +1667,100 @@ function deliverDialog(r) {
   wizard(el('h2', '', `Send from ${helperName(r.name)} to another helper`), form);
 }
 
-// moveHome brings a helper's project and conversation into a new folder
+// What a copy brought, per helper ("key/name"), shown above its
+// conversation until dismissed.
+let copied = {};
+try { copied = JSON.parse(localStorage.getItem('copied') || '{}') || {}; } catch { copied = {}; }
+function rememberCopied(id, c) {
+  if (c) copied[id] = { ...c, at: Date.now() }; else delete copied[id];
+  try { localStorage.setItem('copied', JSON.stringify(copied)); } catch {}
+}
+
+const plural = (n, one, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+function bytesLabel(n) {
+  if (n >= 1 << 30) return `${(n / (1 << 30)).toFixed(1)} GB`;
+  if (n >= 1 << 20) return `${Math.round(n / (1 << 20))} MB`;
+  return `${Math.max(1, Math.round(n / 1024))} KB`;
+}
+
+// copiedFrom says where a copy came from, in words.
+function copiedFrom(c) {
+  if (!c.fromKey) return `this Mac, ${c.from.replace(/^\/Users\/[^/]+/, '~')}`;
+  return `${helperName(c.from)} in ${gardenName(targetOf(c.fromKey)) || 'another garden'}`;
+}
+
+// copiedList is the body of a summary: counts, the top of the project,
+// git, the conversation, and what stayed behind.
+function copiedList(c) {
+  const box = el('div', 'copied-body');
+  if (c.unknown) {
+    box.append(el('p', '', 'The copy finished, but its contents couldn’t be read back. Open Files to look.'));
+  } else if (!c.files && !(c.entries || []).length) {
+    box.append(el('p', '', 'The project folder was empty.'));
+  } else {
+    let line = `${plural(c.files, 'file')}, ${bytesLabel(c.bytes)}`;
+    if (c.git) line += c.branch ? ` · git, on ${c.branch}` : ' · git history';
+    if (c.git) line += c.changed ? `, ${plural(c.changed, 'uncommitted change')}` : ', nothing uncommitted';
+    box.append(el('p', 'copied-counts', line));
+    const tree = el('div', 'copied-tree');
+    for (const e of c.entries || []) tree.append(el('span', e.endsWith('/') ? 'dir' : 'file', e));
+    if (c.more) tree.append(el('span', 'more', `+${c.more} more`));
+    box.append(tree);
+  }
+  box.append(el('p', '', c.conversation ? `${c.conversation} conversation: came along, so it carries on.` : 'No conversation came: it starts fresh.'));
+  if (c.leftBehind) box.append(el('p', 'copied-note', 'Stayed behind on purpose: sign-ins, the repo key (~/.ssh) and tool logins.'));
+  return box;
+}
+
+// copiedCard sits above a helper's conversation after a copy into it.
+function copiedCard(r) {
+  const id = `${r.key}/${r.name}`;
+  const c = copied[id];
+  if (!c) return null;
+  const card = el('section', 'copied-card');
+  const head = el('div', 'copied-head');
+  head.append(el('b', '', `Copied from ${copiedFrom(c)}`));
+  const x = el('button', 'copied-x', '×');
+  x.type = 'button';
+  x.title = 'Dismiss';
+  x.setAttribute('aria-label', 'Dismiss what was copied');
+  x.onclick = () => { rememberCopied(id, null); card.remove(); };
+  head.append(x);
+  card.append(head, copiedList(c));
+  return card;
+}
+
+// copyHome copies a helper's project and conversation into a new folder
 // on this Mac and pauses the helper.
-async function moveHome(r) {
+async function copyHome(r) {
   if (r.paused || !r.attachable) { toast(`Resume ${helperName(r.name)} first: its files are read from its running machine`, true); return; }
   try {
     const m = await App.MoveToMac(targetOf(r.key), r.name);
     if (!m?.dest) return;
     const where = m.dest.replace(/^\/Users\/[^/]+/, '~');
+    const body = el('div', 'copied-dialog');
+    body.append(el('p', '', `In ${where}. ${helperName(r.name)} is resting in its garden.`), copiedList({ ...m.copied, leftBehind: true }));
+    const done = wbtn('Done', 'primary', () => $('#wizard').close());
     if (m.resume) {
       const cmd = `cd ${JSON.stringify(m.dest)} && ${m.resume}`;
-      navigator.clipboard?.writeText(cmd).catch(() => {});
-      toast(`${helperName(r.name)} is in ${where} and resting. To carry on, paste the copied command into Terminal: ${m.resume}. On this Mac it asks before acting again.`);
+      const pre = el('pre', 'copied-cmd', cmd);
+      body.append(el('p', '', 'To carry on, paste this into Terminal. On this Mac it asks before acting again.'), pre);
+      const cp = wbtn('Copy command', 'ghost', () => { navigator.clipboard?.writeText(cmd).then(() => toast('Command copied')).catch(() => {}); });
+      body.append(actionsRow(cp, done));
     } else {
-      toast(`${helperName(r.name)}’s project is in ${where}; its conversation stays in the garden. ${helperName(r.name)} is resting.`);
+      body.append(actionsRow(done));
     }
+    if (m.note) body.prepend(el('p', 'hint', m.note));
+    wizard(el('h2', '', `${helperName(r.name)} copied to this Mac`), body);
     refresh();
   } catch (e) { toast(friendly(e), true); }
 }
 
 const otherGardens = (key) => state.targets.filter((t) => keyOf(t) !== key && !state.fleets[keyOf(t)]?.error);
 
-// moveDialog moves a helper, workspace and conversation, into another
-// garden; the original rests behind as the copy to go back to.
-function moveDialog(r) {
+// copyDialog copies a helper, workspace and conversation, into another
+// garden; the original rests behind, paused.
+function copyDialog(r) {
   const gardens = otherGardens(r.key);
   const form = el('form');
   form.style.cssText = 'padding:0;display:flex;flex-direction:column;gap:13px';
@@ -1695,10 +1768,10 @@ function moveDialog(r) {
   const sel = el('select');
   for (const t of gardens) sel.append(new Option(gardenName(t), keyOf(t)));
   to.append('To', sel);
-  const go = el('button', 'btn primary', 'Move');
+  const go = el('button', 'btn primary', 'Copy');
   go.type = 'submit';
   form.append(to,
-    el('p', 'hint', `${helperName(r.name)}’s project (uncommitted changes included) and conversation go to a new helper there, which carries on where it left off. It uses that garden’s sign-ins. The original is paused, not removed: remove it once you’re happy.`),
+    el('p', 'hint', `A new helper there gets ${helperName(r.name)}’s project (uncommitted changes included) and conversation, and carries on where it left off, with that garden’s sign-ins. ${helperName(r.name)} is paused, not removed: remove it once you’re happy. You’ll see what arrived above the new helper’s conversation.`),
     actionsRow(wbtn('Cancel', 'ghost', () => dismiss($('#wizard'))), go));
   form.onsubmit = async (e) => {
     e.preventDefault();
@@ -1707,12 +1780,12 @@ function moveDialog(r) {
     try {
       const name = await App.MoveHelper(targetOf(r.key), r.name, t);
       $('#wizard').close();
-      toast(`Moving ${helperName(r.name)} to ${gardenName(t)}`);
+      toast(`Copying ${helperName(r.name)} to ${gardenName(t)}`);
       await refresh();
       select(keyOf(t), name);
     } catch (err) { toast(friendly(err), true); go.disabled = false; }
   };
-  wizard(el('h2', '', `Move ${helperName(r.name)} to another garden`), form);
+  wizard(el('h2', '', `Copy ${helperName(r.name)} to another garden`), form);
 }
 
 /* Modals: one rule for every dialog. A click on the dimmed area, Esc or
@@ -3162,9 +3235,16 @@ EventsOn('install:event', (e) => {
 });
 
 EventsOn('vms:started', () => { state.health = {}; refresh(); });
-EventsOn('ship:done', (name, files) => { toast(`${helperName(name)} has the folder (${files} files)`); refresh(); });
-EventsOn('move:done', (name, from, note) => { toast(note ? `${helperName(name)} moved; ${note}` : `${helperName(name)} moved and carries on. ${helperName(from)} rests where it was.`, !!note); refresh(); });
-EventsOn('move:failed', (name, from, why) => { toast(`The move stopped: ${why}. ${helperName(from)} is untouched.`, true); refresh(); });
+// A copy landed: remember what came, and redraw the pane if it's open.
+function landed(key, name, c) {
+  if (!c) return;
+  rememberCopied(`${key}/${name}`, c);
+  if ($('#pane-body').dataset.for === `${key}/${name}`) $('#pane-body').dataset.for = '';
+}
+const keyOfHelper = (name) => state.targets.map(keyOf).find((k) => (state.fleets[k]?.rows || []).some((r) => r.name === name));
+EventsOn('ship:done', (name, c) => { landed(keyOfHelper(name), name, c); toast(`${helperName(name)} has the folder (${plural(c?.files || 0, 'file')})`); refresh(); });
+EventsOn('move:done', (name, from, note, c) => { landed(keyOfHelper(name), name, c); toast(note ? `${helperName(name)} copied; ${note}` : `${helperName(name)} has the copy and carries on. ${helperName(from)} rests where it was.`, !!note); refresh(); });
+EventsOn('move:failed', (name, from, why) => { toast(`The copy stopped: ${why}. ${helperName(from)} is untouched.`, true); refresh(); });
 EventsOn('ship:failed', (name, why) => { toast(`${helperName(name)} didn’t get the folder: ${why}`, true); refresh(); });
 
 async function reloadTargets() {

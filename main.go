@@ -43,7 +43,7 @@ func main() {
 			WebviewIsTransparent: false,
 			About: &mac.AboutInfo{
 				Title:   "Tiny Systems",
-				Message: "Coding agents on your own machines.\ntinysystems.io",
+				Message: "Version " + version + "\n\nCoding agents on your own machines.\ntinysystems.io",
 			},
 		},
 	})
