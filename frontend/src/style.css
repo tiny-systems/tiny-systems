@@ -104,7 +104,7 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 .group.asleep .gn b { color: var(--text-3); }
 .ghint { padding: 0 8px 8px 21px; color: var(--text-3); font-size: 12px; }
 .ghint .linkish { font-size: 12px; }
-.row .st { font-weight: 550; }
+.row .st { font-weight: 500; }
 .row .st-ask { color: var(--amber); }
 .row .st-grow { color: var(--leaf); }
 .row .st-fail { color: var(--red); }
@@ -126,7 +126,7 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 .row .rname { display: flex; align-items: center; gap: 6px; min-width: 0; font-weight: 600; color: var(--text); }
 .row .chip { font-weight: 500; font-size: 11px; color: var(--text-3); background: var(--raised); border-radius: 5px; padding: 0 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 110px; }
 .row .time { font-size: 11px; color: var(--text-3); }
-.row .preview { grid-column: 2; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .preview { grid-column: 2; font-size: 12px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row .badge { grid-column: 3; justify-self: end; background: var(--amber); color: #2A1C00; border-radius: 9px; min-width: 18px; height: 18px; font-size: 11px; font-weight: 700; display: grid; place-items: center; padding: 0 5px; }
 .row.child { padding-left: 26px; grid-template-columns: 28px 1fr auto; }
 .row.child .tile { width: 28px; height: 28px; border-radius: 8px; }
@@ -174,7 +174,7 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 .seg { display: flex; background: var(--raised); border-radius: 8px; padding: 2px; }
 .seg button { border: 0; background: none; color: var(--text-3); padding: 4px 10px; border-radius: 6px; cursor: pointer; font-weight: 500; }
 .seg button[aria-pressed="true"] { background: var(--active); color: var(--text); }
-.status { display: flex; align-items: center; gap: 6px; font-weight: 500; color: var(--text-2); padding: 0 4px; }
+.status { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--text-2); padding: 0 4px; }
 .status .sd { width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); }
 .status.grow .sd { background: var(--leaf); box-shadow: 0 0 0 3px #46D87A26; }
 .status.ask { color: var(--amber); } .status.ask .sd { background: var(--amber); box-shadow: 0 0 0 3px #F4B44C26; }
