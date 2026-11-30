@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.23
 
 - **New helper** is a little wider, and each assistant shows its mark
   beside its name.
