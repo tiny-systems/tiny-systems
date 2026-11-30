@@ -1675,7 +1675,7 @@ async function moveHome(r) {
     if (m.resume) {
       const cmd = `cd ${JSON.stringify(m.dest)} && ${m.resume}`;
       navigator.clipboard?.writeText(cmd).catch(() => {});
-      toast(`${helperName(r.name)} is in ${where} and resting. To carry on, paste the copied command into Terminal: ${m.resume}`);
+      toast(`${helperName(r.name)} is in ${where} and resting. To carry on, paste the copied command into Terminal: ${m.resume}. On this Mac it asks before acting again.`);
     } else {
       toast(`${helperName(r.name)}’s project is in ${where}; its conversation stays in the garden. ${helperName(r.name)} is resting.`);
     }

@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -206,7 +208,47 @@ func (a *App) MoveToMac(t Target, session string) (MovedHome, error) {
 	return out, nil
 }
 
-var safeConversationName = regexp.MustCompile(`^[A-Za-z0-9._-]+\.jsonl$`)
+var (
+	safeConversationName = regexp.MustCompile(`^[A-Za-z0-9._-]+\.jsonl$`)
+	codexDay             = regexp.MustCompile(`^/[0-9]{4}/[0-9]{2}/[0-9]{2}$`)
+)
+
+// homeSafe takes back what a helper's conversation granted inside its
+// sandbox before it lands on this Mac: a helper runs with every
+// permission (Claude Code's bypassPermissions, Codex's "never ask" and
+// full access), and those are recorded in the conversation. On this Mac
+// they become the assistants' asking defaults; everything else is kept.
+func homeSafe(raw []byte) []byte {
+	lines := bytes.Split(raw, []byte("\n"))
+	for i, l := range lines {
+		if !bytes.Contains(l, []byte(`"permissionMode"`)) && !bytes.Contains(l, []byte(`"approval_policy"`)) && !bytes.Contains(l, []byte(`"sandbox_policy"`)) {
+			continue
+		}
+		var m map[string]any
+		if json.Unmarshal(l, &m) != nil {
+			continue
+		}
+		fix := func(o map[string]any) {
+			if _, ok := o["permissionMode"]; ok {
+				o["permissionMode"] = "default"
+			}
+			if _, ok := o["approval_policy"]; ok {
+				o["approval_policy"] = "on-request"
+			}
+			if _, ok := o["sandbox_policy"]; ok {
+				o["sandbox_policy"] = map[string]any{"type": "read-only"}
+			}
+		}
+		fix(m)
+		if p, ok := m["payload"].(map[string]any); ok {
+			fix(p)
+		}
+		if b, err := json.Marshal(m); err == nil {
+			lines[i] = b
+		}
+	}
+	return bytes.Join(lines, []byte("\n"))
+}
 
 // placeConversation writes a helper's conversation where this Mac's
 // assistant looks for dest's conversations, its folder rewritten from
@@ -216,12 +258,12 @@ func placeConversation(agent, remote, dest string, raw []byte) error {
 	if !safeConversationName.MatchString(name) {
 		return fmt.Errorf("unexpected conversation file %q", name)
 	}
-	raw = rewriteCwd(raw, "/workspace/repo", dest)
+	raw = homeSafe(rewriteCwd(raw, "/workspace/repo", dest))
 	var local string
 	switch agent {
 	case agentCodex:
 		rel, ok := strings.CutPrefix(path.Dir(remote), "/workspace/.codex/sessions")
-		if !ok || strings.Contains(rel, "..") {
+		if !ok || !codexDay.MatchString(rel) {
 			return fmt.Errorf("unexpected conversation path %q", remote)
 		}
 		local = filepath.Join(codexSessionsRoot(), filepath.FromSlash(strings.TrimPrefix(rel, "/")), name)

@@ -43,6 +43,9 @@ func TestPlaceConversation(t *testing.T) {
 			t.Errorf("%s was placed", bad)
 		}
 	}
+	if err := placeConversation(agentCodex, "/workspace/.codex/sessions/../../x/rollout-y.jsonl", dest, raw); err == nil {
+		t.Error("a Codex rollout outside the date folders was placed")
+	}
 	if err := placeConversation(agentCodex, "/etc/rollout-x.jsonl", dest, raw); err == nil {
 		t.Error("a Codex rollout outside its sessions folder was placed")
 	}
@@ -55,6 +58,23 @@ func TestMovedImage(t *testing.T) {
 	} {
 		if got := movedImage(in); got != want {
 			t.Errorf("movedImage(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestHomeSafe(t *testing.T) {
+	raw := []byte(`{"type":"user","permissionMode":"bypassPermissions","message":"hi"}` + "\n" +
+		`{"type":"turn_context","payload":{"cwd":"/x","approval_policy":"never","sandbox_policy":{"type":"danger-full-access"},"model":"gpt"}}` + "\n" +
+		`{"type":"assistant","message":"the word approval_policy in text"}`)
+	got := string(homeSafe(raw))
+	for _, bad := range []string{"bypassPermissions", `"never"`, "danger-full-access"} {
+		if strings.Contains(got, bad) {
+			t.Errorf("%s survived:\n%s", bad, got)
+		}
+	}
+	for _, want := range []string{`"permissionMode":"default"`, `"approval_policy":"on-request"`, `"sandbox_policy":{"type":"read-only"}`, `"model":"gpt"`, `"message":"the word approval_policy in text"`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %s:\n%s", want, got)
 		}
 	}
 }
