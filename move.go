@@ -49,7 +49,7 @@ func (a *App) MoveHelper(from Target, session string, to Target) (string, error)
 		return "", err
 	}
 	opts := fleet.CreateOpts{
-		Task: se.Spec.Task, Agent: se.Spec.Agent, Model: se.Spec.Model, Image: se.Spec.Image, Handoff: true,
+		Task: se.Spec.Task, Agent: se.Spec.Agent, Model: se.Spec.Model, Image: movedImage(se.Spec.Image), Handoff: true,
 	}
 	if r := se.Spec.Resources; r != nil {
 		opts.CPU, opts.Memory = r.CPU, r.Memory
@@ -240,4 +240,14 @@ func placeConversation(agent, remote, dest string, raw []byte) error {
 		err = cerr
 	}
 	return err
+}
+
+// movedImage is the image a moved helper asks for: a custom one the
+// person picked travels; tiny's own agent image does not, so the target
+// garden uses the release it runs instead of the old garden's pin.
+func movedImage(image string) string {
+	if strings.HasPrefix(image, "ghcr.io/tiny-systems/agent:") || strings.HasPrefix(image, "ghcr.io/tiny-systems/agent@") {
+		return ""
+	}
+	return image
 }

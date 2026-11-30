@@ -47,3 +47,14 @@ func TestPlaceConversation(t *testing.T) {
 		t.Error("a Codex rollout outside its sessions folder was placed")
 	}
 }
+
+func TestMovedImage(t *testing.T) {
+	for in, want := range map[string]string{
+		"": "", "ghcr.io/tiny-systems/agent:0.19.15": "", "ghcr.io/tiny-systems/agent@sha256:ab": "",
+		"registry.example:5000/me/agent:main": "registry.example:5000/me/agent:main",
+	} {
+		if got := movedImage(in); got != want {
+			t.Errorf("movedImage(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
