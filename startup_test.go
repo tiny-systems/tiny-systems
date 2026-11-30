@@ -41,3 +41,16 @@ func TestStartStageNamesEachStep(t *testing.T) {
 		}
 	}
 }
+
+func TestPlainStageNamesTinysImages(t *testing.T) {
+	for in, want := range map[string]string{
+		"downloading agent:0.19.27 (this takes a minute when it's new)": "downloading the assistant (about 1 GB the first time)",
+		"downloading agent:0.19.27, controller:0.19.27":                 "downloading the assistant (about 1 GB the first time), its controller",
+		"downloading node:22":   "downloading node:22",
+		"waiting for a machine": "waiting for a machine",
+	} {
+		if got := plainStage(in); got != want {
+			t.Errorf("plainStage(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

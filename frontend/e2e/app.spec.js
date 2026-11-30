@@ -1,11 +1,16 @@
 import { test, expect } from '@playwright/test';
 
-test('the list shows the demo garden, and Needs you filters it', async ({ page }) => {
+test('the list shows the demo garden, helpers that need you first', async ({ page }) => {
   await page.goto('/');
-  await expect(page.locator('#rows .row')).toHaveCount(8);
-  await page.locator('#filters [data-filter=ask]').click();
-  await expect(page.locator('#rows .row')).toHaveCount(2);
-  await expect(page.locator('#rows .row').filter({ hasText: 'time zone' })).toHaveCount(1);
+  const rows = page.locator('#rows .row');
+  await expect(rows).toHaveCount(8);
+  await expect(page.locator('#filters')).toHaveCount(0);
+  await expect(rows.nth(0).locator('.st')).toHaveText('Needs you');
+  await expect(rows.nth(1).locator('.st')).toHaveText('Needs you');
+  await expect(rows.nth(0)).toContainText('time zone');
+  // A helper someone started stays under it.
+  const names = await rows.locator('.rname').allTextContents();
+  expect(names.findIndex((n) => n.startsWith('Mint'))).toBe(names.findIndex((n) => n.startsWith('Basil')) + 1);
 });
 
 test('answering a question with an option', async ({ page }) => {
@@ -306,7 +311,7 @@ test('a garden has its own page: its computer, leftovers, helpers', async ({ pag
   await expect(gp.locator('.meter')).toHaveCount(3);
   await expect(gp).toContainText('1.3 of 4 cores busy');
   await expect(gp).toContainText('3 old containers');
-  await expect(gp).toContainText('Downloading agent:main');
+  await expect(gp).toContainText('Downloading the assistant');
   await gp.getByRole('button', { name: 'Clean up' }).click();
   await expect(page.locator('.toast').last()).toContainText('Removed 3 old containers');
   await expect(gp).not.toContainText('old containers');

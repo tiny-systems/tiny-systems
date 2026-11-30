@@ -28,7 +28,8 @@ helpers with what each is doing, and the conversation with the one you
 picked.
 
 - **Helpers.** Start one with a task, or with none and talk to it. Each row
-  shows its state: working, needs you, finished, stuck, resting. **Chat**
+  shows its state: working, needs you, finished, stuck, resting; the ones
+  that need you are listed first in each garden. **Chat**
   shows the whole conversation, read from the helper's own Claude Code or
   Codex session log: its replies, each step it took (commands, edits with
   a diff, reads, searches) with the result a click away, and its to-do
@@ -123,7 +124,7 @@ picked.
   when your tailnet has HTTPS certificates on) or Wi-Fi (unencrypted,
   with a warning). **Unpair phones** makes a new code and locks out the
   old one. The relay's source is `relay/`.
-- **Settings** (the gear on the left): open at login, start this Mac's gardens
+- **Settings** (the cog on the left): open at login, start this Mac's gardens
   when the app opens, update checks. **Copy diagnostics** puts a report
   for support on the clipboard: versions, VMs, each garden's health and
   the end of the log (`~/Library/Logs/Tiny Systems/app.log`). It holds no

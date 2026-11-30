@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -394,12 +395,12 @@ func (a *App) ship(t Target, store *fleet.Client, name, dir, agent string, withS
 		case <-time.After(2 * time.Second):
 		}
 	}
-	files := 0
+	files, total := 0, countFiles(dir)
 	set("sending " + filepath.Base(dir) + " from this Mac")
 	if err := store.PushTree(ctx, pod, "/workspace/repo", dir, func(string) {
 		files++
-		if files%200 == 0 {
-			set(fmt.Sprintf("sending %s from this Mac (%d files)", filepath.Base(dir), files))
+		if files%25 == 0 {
+			set(sendingStage(filepath.Base(dir), files, total))
 		}
 	}); err != nil {
 		fail(err)
@@ -461,4 +462,25 @@ func (a *App) emit(name string, data ...any) {
 		return
 	}
 	runtime.EventsEmit(a.ctx, name, data...)
+}
+
+// countFiles is how many files a folder holds, for a progress count; 0
+// when it can't be read.
+func countFiles(dir string) int {
+	n := 0
+	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+		if err == nil && d.Type().IsRegular() {
+			n++
+		}
+		return nil
+	})
+	return n
+}
+
+// sendingStage is the stage while a folder goes to a helper.
+func sendingStage(name string, done, total int) string {
+	if total > 0 {
+		return fmt.Sprintf("sending %s from this Mac: %d of %d files", name, min(done, total), total)
+	}
+	return fmt.Sprintf("sending %s from this Mac (%d files)", name, done)
 }

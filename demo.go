@@ -31,7 +31,7 @@ func demoFleet() Fleet {
 		{Name: "s-sage", Agent: "codex", Phase: "Running", Glyph: "⏸", Title: "Translating the help pages into Spanish", Age: "1d", Paused: true},
 		{Name: "s-ivy", Agent: "claude", Phase: "Failed", Glyph: "✗", Title: "Updating the payment library", Message: "It couldn't download the new version: the website it needs isn't on this garden's list of allowed sites.", Age: "3h"},
 		{Name: "s-moss", Agent: "gemini", Phase: "starting", Glyph: "◌", Title: "Summarising last week's support tickets", Age: "20s",
-			Stage: "downloading agent:main (this takes a minute when it's new)"},
+			Stage: plainStage("downloading agent:main (this takes a minute when it's new)")},
 	}
 	return Fleet{Target: demoTarget(), Rows: rows, ReadAt: time.Now().Format("15:04:05"), NeedsYou: 2, Running: 4}
 }

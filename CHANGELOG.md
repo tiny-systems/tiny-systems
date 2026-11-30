@@ -4,6 +4,14 @@
 
 - **New helper** is a little wider, and each assistant shows its mark
   beside its name.
+- **No more All / Needs you / Working tabs.** Helpers waiting on you sit at
+  the top of each garden, with the helpers they started still under them.
+- **A folder on its way says so.** While a folder from this Mac copies
+  into a new helper, its chat and row say "sending … 820 of 1,818 files"
+  instead of a bare "Working…".
+- **Starting steps say "assistant"**, not "agent": "Start the assistant",
+  "downloading the assistant (about 1 GB the first time)".
+- **Message several helpers** has a broadcast icon; **Settings** a cog.
 
 ## 0.1.22
 

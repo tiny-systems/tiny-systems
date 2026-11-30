@@ -22,7 +22,6 @@ const state = {
   monitor: {},         // garden key -> { m: fleet.Monitor, at } or { err, at }
   targets: [],
   fleets: {},          // garden key -> Fleet
-  filter: 'all',
   query: '',
   sel: null,           // {key, name}
   mode: 'chat',        // chat | changes | files | terminal | shell
@@ -176,18 +175,15 @@ async function shown(key) {
 function renderList() {
   syncPhase();
   const rows = allRows();
-  const asks = rows.filter((r) => r.kind === 'ask').length;
-  $('#count-ask').textContent = asks ? String(asks) : '';
   const q = state.query.toLowerCase();
-  const show = rows.filter((r) => (state.filter === 'all' || r.kind === state.filter) &&
-    (!q || `${helperName(r.name)} ${r.title} ${r.task} ${r.activity}`.toLowerCase().includes(q)));
+  const show = rows.filter((r) => (!q || `${helperName(r.name)} ${r.title} ${r.task} ${r.activity}`.toLowerCase().includes(q)));
   const box = $('#rows');
   const out = [];
   for (const t of state.targets) {
     const key = keyOf(t);
     const f = state.fleets[key];
     const mine = show.filter((r) => r.key === key);
-    if (!mine.length && (state.filter !== 'all' || q)) continue;
+    if (!mine.length && q) continue;
     // Every garden header says the same three things in the same places:
     // reachable or not, its name with what's in it, and + on the right.
     const n = (f?.rows || []).length;
@@ -218,13 +214,13 @@ function renderList() {
     out.push(g);
     const kids = {};
     for (const r of f?.rows || []) if (r.parent) kids[r.parent] = (kids[r.parent] || 0) + 1;
-    for (const r of mine) {
+    for (const r of needsYouFirst(mine)) {
       if (r.parent && !q && state.collapsed.has(`${key}/${r.parent}`) && mine.some((p) => p.name === r.parent)) continue;
       out.push(rowEl(r, kids[r.name] || 0));
     }
   }
   if (!out.length) out.push(el('div', 'list-empty', q ? 'No helpers match.' : 'No helpers yet. Press + to start one.'));
-  if (state.filter === 'all') out.push(...macGroup(q));
+  out.push(...macGroup(q));
   const first = seen.rows === null;
   const now = new Set();
   for (const b of out) {
@@ -239,6 +235,19 @@ function renderList() {
   box.replaceChildren(...out);
 }
 
+// needsYouFirst puts the helpers waiting on you at the top of a garden,
+// each with the helpers it started still under it; otherwise the order
+// stays as it was (oldest first), so nothing jumps around needlessly.
+function needsYouFirst(rows) {
+  const families = [];
+  for (const r of rows) {
+    if (!r.depth || !families.length) families.push([r]);
+    else families[families.length - 1].push(r);
+  }
+  const asks = (f) => f.some((r) => r.kind === 'ask');
+  return [...families.filter(asks), ...families.filter((f) => !asks(f))].flat();
+}
+
 function rowEl(r, kids = 0) {
   const b = el('button', 'row' + (r.depth > 0 ? ' child' : ''));
   b.dataset.id = `${r.key}/${r.name}`;
@@ -251,7 +260,7 @@ function rowEl(r, kids = 0) {
   // The state is always spelled out, in its colour, before what it's doing:
   // a grey tile alone didn't say "resting".
   const detail = r.question ? (r.question.idle ? 'finished its turn' : r.question.text)
-    : r.kind === 'fail' ? (r.message || '') : r.activity || r.title || r.task || '';
+    : r.kind === 'fail' ? (r.message || '') : (r.kind === 'grow' && r.stage ? cap(r.stage) : '') || r.activity || r.title || r.task || '';
   const preview = el('div', 'preview');
   preview.append(el('span', `st st-${r.kind}`, STATE[r.kind] || r.phase));
   if (detail) preview.append(el('span', 'sep', ' · '), detail);
@@ -779,7 +788,7 @@ function renderChat(inner, r) {
   }
   if (r.kind === 'grow' && !r.question) {
     const w = el('div', 'working');
-    w.append(el('span', 'spin'), r.activity || r.title || 'Working…');
+    w.append(el('span', 'spin'), r.stage ? cap(r.stage) : r.activity || r.title || 'Working…');
     out.push(w);
   }
   if (r.kind === 'fail') out.push(stuckEl(r));
@@ -1048,7 +1057,7 @@ function renderFullChat(inner, r, tx) {
   if (r.kind === 'seed') out.push(startupEl(r));
   if (r.kind === 'grow' && !r.question) {
     const w = el('div', 'working');
-    w.append(el('span', 'spin'), r.activity || 'Working…');
+    w.append(el('span', 'spin'), r.stage ? cap(r.stage) : r.activity || 'Working…');
     out.push(w);
   }
   if (r.kind === 'fail') out.push(stuckEl(r));
@@ -3141,13 +3150,6 @@ function renderBadge() {
 
 /* Filters and search */
 
-for (const b of document.querySelectorAll('#filters button')) {
-  b.onclick = () => {
-    state.filter = b.dataset.filter;
-    for (const x of document.querySelectorAll('#filters button')) x.setAttribute('aria-selected', String(x === b));
-    renderList();
-  };
-}
 $('#search').oninput = (e) => { state.query = e.target.value; renderList(); };
 
 /* Notifications */

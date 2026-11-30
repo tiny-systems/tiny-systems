@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/tiny-systems/tiny/pkg/fleet"
@@ -17,15 +19,41 @@ func (a *App) Startup(t Target, session string) (fleet.Startup, error) {
 	var out fleet.Startup
 	err := a.withStore(t, func(ctx context.Context, c *fleet.Client) error {
 		s, err := c.Startup(ctx, session)
-		out = s
+		out = plainStartup(s)
 		return err
 	})
 	return out, err
 }
 
+// plainStartup words a helper's start the way the window does: tiny's
+// images are the assistant and its controller, not "agent:0.19.27".
+func plainStartup(s fleet.Startup) fleet.Startup {
+	for i := range s.Steps {
+		if s.Steps[i].Label == "Start the agent" {
+			s.Steps[i].Label = "Start the assistant"
+		}
+		s.Steps[i].Detail = plainStage(s.Steps[i].Detail)
+	}
+	return s
+}
+
+// plainStage names tiny's images in a startup stage ("downloading
+// agent:0.19.27") by what they are.
+func plainStage(s string) string {
+	for _, w := range []struct{ image, say string }{
+		{"agent", "the assistant (about 1 GB the first time)"},
+		{"controller", "its controller"},
+	} {
+		s = imageRef(w.image).ReplaceAllString(s, w.say)
+	}
+	return strings.Replace(s, "(about 1 GB the first time) (this takes a minute when it's new)", "(about 1 GB the first time)", 1)
+}
+
+func imageRef(name string) *regexp.Regexp { return regexp.MustCompile(`\b` + name + `:[\w.\-]+`) }
+
 func demoStartup() fleet.Startup {
 	now := time.Now()
-	return fleet.Startup{
+	return plainStartup(fleet.Startup{
 		Pod: "s-moss-agent-7d9f-x2k4q", Node: "garden", Since: now.Add(-20 * time.Second),
 		Steps: []fleet.StartStep{
 			{Key: "machine", Label: "Find a machine", State: fleet.StepDone, Detail: "garden"},
@@ -38,5 +66,5 @@ func demoStartup() fleet.Startup {
 			{At: now.Add(-18 * time.Second), Text: `Container image "busybox:1.36" already present on machine`},
 			{At: now.Add(-16 * time.Second), Text: `Pulling image "ghcr.io/tiny-systems/agent:0.19.16"`},
 		},
-	}
+	})
 }

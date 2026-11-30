@@ -117,6 +117,7 @@ func podStage(ctx context.Context, c *fleet.Client, pod string) (string, bool) {
 	if !ready {
 		if img := pulling(ctx, c, pod); img != "" {
 			stage = "downloading " + shortImage(img) + " (this takes a minute when it's new)"
+			stage = plainStage(stage)
 		}
 	}
 	return stage, ready
