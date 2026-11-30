@@ -30,7 +30,7 @@ func demoTranscript(session string, have int) TranscriptView {
 	if have == l.Version {
 		return TranscriptView{Version: l.Version, Same: true}
 	}
-	return TranscriptView{Version: l.Version, Entries: l.Entries, Agent: "claude", Usage: l.Usage}
+	return TranscriptView{Version: l.Version, Entries: l.Entries, Agent: agentClaude, Usage: l.Usage}
 }
 
 var demoAgo = regexp.MustCompile(`"timestamp":"T-(\d+)m"`)

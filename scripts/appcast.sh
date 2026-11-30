@@ -26,7 +26,10 @@ for line in sys.stdin.read().splitlines():
         cur = line[2:].strip(); items.append(cur)
     elif line.strip() and items:
         items[-1] += " " + line.strip()
-print("<ul>" + "".join("<li>%s</li>" % html.escape(i) for i in items) + "</ul>" if items else "")
+import re
+# CHANGELOG markdown, the bits it uses: **bold** and `code`.
+md = lambda t: re.sub(r"`([^`]+)`", r"<code>\1</code>", re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", html.escape(t, quote=False)))
+print("<ul>" + "".join("<li>%s</li>" % md(i) for i in items) + "</ul>" if items else "")
 ')
 
 tmp=$(mktemp -d)

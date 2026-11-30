@@ -390,7 +390,6 @@ export namespace main {
 	}
 	export class CodexOnMac {
 	    login: boolean;
-	    cli: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new CodexOnMac(source);
@@ -399,7 +398,6 @@ export namespace main {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.login = source["login"];
-	        this.cli = source["cli"];
 	    }
 	}
 	export class CodexSignIn {
@@ -701,7 +699,6 @@ export namespace main {
 	}
 	export class GeminiOnMac {
 	    login: boolean;
-	    cli: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new GeminiOnMac(source);
@@ -710,7 +707,6 @@ export namespace main {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.login = source["login"];
-	        this.cli = source["cli"];
 	    }
 	}
 	

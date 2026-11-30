@@ -29,6 +29,8 @@
         <true/>
         <key>SUVerifyUpdateBeforeExtraction</key>
         <true/>
+        <key>SUScheduledCheckInterval</key>
+        <integer>14400</integer>
         <key>SUEnableAutomaticChecks</key>
         <true/>
         <key>NSHumanReadableCopyright</key>

@@ -5,10 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
-	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -39,10 +37,9 @@ type CodexSignIn struct {
 }
 
 // CodexOnMac is what this Mac can offer a garden: an existing ChatGPT
-// login for Codex, and whether the codex command is there to make one.
+// login for Codex, a shortcut past signing in again.
 type CodexOnMac struct {
 	Login bool `json:"login"`
-	CLI   bool `json:"cli"`
 }
 
 // codexKind reads the kind from tiny-agent-env's data.
@@ -122,15 +119,24 @@ func macCodexLogin() ([]byte, error) {
 	if err != nil {
 		return nil, errors.New("there's no Codex login on this Mac yet: sign in with ChatGPT first")
 	}
+	if err := checkCodexLogin(raw); err != nil {
+		return nil, errors.New("this Mac's Codex login isn't a ChatGPT sign-in: use an OpenAI key instead")
+	}
+	return raw, nil
+}
+
+// checkCodexLogin accepts a Codex auth.json only when it is a ChatGPT
+// login a helper can keep fresh: it carries a refresh token.
+func checkCodexLogin(raw []byte) error {
 	var auth struct {
 		Tokens *struct {
 			RefreshToken string `json:"refresh_token"`
 		} `json:"tokens"`
 	}
 	if json.Unmarshal(raw, &auth) != nil || auth.Tokens == nil || auth.Tokens.RefreshToken == "" {
-		return nil, errors.New("this Mac's Codex login isn't a ChatGPT sign-in: use an OpenAI key instead")
+		return errors.New("the ChatGPT sign-in came back without a refresh token")
 	}
-	return raw, nil
+	return nil
 }
 
 // openAIKey checks a pasted OpenAI API key.
@@ -151,8 +157,7 @@ func openAIKey(key string) error {
 // CodexOnThisMac says what this Mac can hand a garden for Codex.
 func (a *App) CodexOnThisMac() CodexOnMac {
 	_, err := macCodexLogin()
-	_, cerr := codexCLI()
-	return CodexOnMac{Login: err == nil, CLI: cerr == nil}
+	return CodexOnMac{Login: err == nil}
 }
 
 // CodexUseMacLogin copies this Mac's ChatGPT login for Codex into a
@@ -205,41 +210,4 @@ func (a *App) ClaudeSignOut(t Target) error {
 	return a.withStore(t, func(ctx context.Context, c *fleet.Client) error {
 		return c.RemoveClaudeCredential(ctx)
 	})
-}
-
-// CodexLogin opens Terminal running `codex login`: Codex signs in with
-// ChatGPT in the browser and saves the login on this Mac, which the
-// window then offers to copy. The app never sees the password.
-func (a *App) CodexLogin() error {
-	bin, err := codexCLI()
-	if err != nil {
-		return err
-	}
-	script := `on run argv
-tell application "Terminal"
-	activate
-	do script (quoted form of (item 1 of argv)) & " login"
-end tell
-end run`
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	return exec.CommandContext(ctx, "osascript", "-e", script, bin).Run()
-}
-
-// codexCLI finds the codex command the way claudeCLI finds claude.
-func codexCLI() (string, error) {
-	if p, err := exec.LookPath("codex"); err == nil {
-		return p, nil
-	}
-	home, _ := os.UserHomeDir()
-	for _, p := range []string{
-		"/opt/homebrew/bin/codex", "/usr/local/bin/codex",
-		filepath.Join(home, ".local", "bin", "codex"),
-		filepath.Join(home, ".npm-global", "bin", "codex"),
-	} {
-		if st, err := os.Stat(p); err == nil && !st.IsDir() {
-			return p, nil
-		}
-	}
-	return "", errors.New("Codex isn't installed on this Mac: brew install codex, or paste an OpenAI key")
 }

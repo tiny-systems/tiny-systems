@@ -3,6 +3,10 @@
 import {main} from '../models';
 import {fleet} from '../models';
 
+export function AgentSignIn(arg1:main.Target,arg2:string):Promise<void>;
+
+export function AgentSignInCancel():Promise<void>;
+
 export function AllowHost(arg1:main.Target,arg2:string):Promise<void>;
 
 export function Answer(arg1:main.Target,arg2:main.Asking,arg3:string):Promise<void>;
@@ -15,8 +19,6 @@ export function CheckForUpdates():Promise<boolean>;
 
 export function CheckUpdate():Promise<main.Update>;
 
-export function ClaudeSetupToken():Promise<void>;
-
 export function ClaudeSignOut(arg1:main.Target):Promise<void>;
 
 export function CleanUp(arg1:main.Target):Promise<number>;
@@ -24,8 +26,6 @@ export function CleanUp(arg1:main.Target):Promise<number>;
 export function ClearFederation(arg1:main.Target):Promise<void>;
 
 export function CloseTerminal(arg1:string):Promise<void>;
-
-export function CodexLogin():Promise<void>;
 
 export function CodexOnThisMac():Promise<main.CodexOnMac>;
 
@@ -69,8 +69,6 @@ export function GardenSettings(arg1:main.Target):Promise<main.GardenSettings>;
 
 export function Gardens():Promise<Array<main.Garden>>;
 
-export function GeminiLogin():Promise<void>;
-
 export function GeminiOnThisMac():Promise<main.GeminiOnMac>;
 
 export function GeminiSignInKey(arg1:main.Target,arg2:string):Promise<void>;
@@ -80,8 +78,6 @@ export function GeminiSignOut(arg1:main.Target):Promise<void>;
 export function GeminiUseMacLogin(arg1:main.Target):Promise<void>;
 
 export function GetSettings():Promise<main.Settings>;
-
-export function HasClaudeCLI():Promise<boolean>;
 
 export function Health(arg1:main.Target):Promise<fleet.Health>;
 

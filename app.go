@@ -365,7 +365,7 @@ func (a *App) NewSession(t Target, req NewSessionRequest) (string, error) {
 		if req.Continue && !info.Session {
 			return "", fmt.Errorf("Claude Code has no conversation for %s", info.Path)
 		}
-		if req.Continue && req.Agent != "" && req.Agent != "claude" {
+		if req.Continue && req.Agent != "" && req.Agent != agentClaude {
 			return "", errors.New("only Claude Code conversations can be continued")
 		}
 		req.Dir = info.Path

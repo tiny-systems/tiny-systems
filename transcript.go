@@ -159,10 +159,10 @@ func (st *transcriptState) view(have int) TranscriptView {
 
 func agentOf(path string) string {
 	if strings.Contains(path, "/.codex/") {
-		return "codex"
+		return agentCodex
 	}
 	if strings.Contains(path, "/.gemini/") {
-		return "gemini"
+		return agentGemini
 	}
-	return "claude"
+	return agentClaude
 }

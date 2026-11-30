@@ -2,9 +2,28 @@
 
 ## Unreleased
 
+- **Garden settings are a page now.** A garden's page has tabs:
+  **Overview** (its computer and helpers), **Assistants** (a card each
+  for Claude Code, Codex and Gemini, where you sign in, switch to an API
+  key or sign out, without dialogs), **Internet** (what helpers may reach,
+  allowed sites beside the ones turned away) and **Advanced** (keeping
+  the Claude key out of helpers, federation). The settings button on a
+  garden opens Assistants; Review opens Internet.
+- **Click anywhere on a garden** in Gardens to open it; its buttons keep
+  their own jobs.
+- **Updates arrive sooner.** The app checks every 4 hours instead of once
+  a day, and the update window shows release notes formatted instead of
+  with raw asterisks.
+- **Sign in with your account, nothing to install.** Sign in with
+  Claude, ChatGPT or Google from a garden's settings (and Claude while
+  adding a garden): the agent's own login runs in a short-lived pod in the
+  garden, your browser opens the provider's page, and the sign-in lands
+  in the garden. No Terminal, no CLI on this Mac. If the garden's allowed
+  sites block the login, the app names the hosts and offers to add them.
+  A login this Mac already has stays as a shortcut; API keys still work.
 - **Gemini, a third assistant.** New helper offers Google's Gemini CLI
   beside Claude Code and Codex. Sign it in from a garden's settings with
-  the Google login Gemini CLI saved on this Mac, or a Gemini API key. Its
+  your Google account or a Gemini API key. Its
   chat, steps, to-do list and memory gauge read from Gemini's own
   conversation log; **Compact** sends `/compress`. A garden whose runtime
   predates Gemini shows as needing an upgrade.

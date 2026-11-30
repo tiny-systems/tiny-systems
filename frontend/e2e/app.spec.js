@@ -46,12 +46,14 @@ test('the terminal opens and echoes typing', async ({ page }) => {
   await expect(page.locator('.xterm')).toContainText('hello', { timeout: 5000 });
 });
 
-test('adding a garden asks for a Claude key when there is none to copy', async ({ page }) => {
+test('adding a garden signs in with the Claude account when there is none to copy', async ({ page }) => {
   await page.goto('/');
   await page.locator('.rail-btn[data-view=gardens]').click();
   await page.locator('#add-garden').click();
   await page.locator('.place').first().click();
-  await expect(page.locator('select[name=copyFrom]')).toHaveValue('paste');
+  await expect(page.locator('select[name=copyFrom]')).toHaveValue('account');
+  await expect(page.locator('input[name=token]')).toBeHidden();
+  await page.locator('select[name=copyFrom]').selectOption('paste');
   await expect(page.locator('input[name=token]')).toBeVisible();
   await page.locator('select[name=copyFrom]').selectOption('');
   await expect(page.locator('input[name=token]')).toBeHidden();
@@ -199,27 +201,30 @@ test('garden settings: the allow-list, a refused site and the key', async ({ pag
   await page.goto('/');
   await page.locator('.rail-btn[data-view=gardens]').click();
   await expect(page.locator('.gv-note').filter({ hasText: 'turned away from 2 sites' })).toBeVisible();
-  await page.getByRole('button', { name: 'Garden settings' }).click();
-  const sheet = page.locator('#wizard');
-  await expect(sheet.getByRole('button', { name: 'Sites you allow' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(sheet.locator('.gs-hosts')).toContainText('github.com');
-  await sheet.locator('.gs-refused li').filter({ hasText: 'registry.yarnpkg.com' }).getByRole('button', { name: 'Allow' }).click();
-  await expect(sheet.locator('.gs-hosts')).toContainText('registry.yarnpkg.com');
-  await expect(sheet.locator('.gs-refused')).not.toContainText('registry.yarnpkg.com');
-  await sheet.getByRole('button', { name: 'Remove github.com' }).click();
-  await expect(sheet.locator('.gs-hosts')).not.toContainText('github.com');
-  await sheet.getByLabel('Site to allow').fill('https://bad.example/x');
-  await sheet.getByRole('button', { name: 'Allow', exact: true }).first().click();
+  await page.locator('.gv-note').filter({ hasText: 'turned away' }).getByRole('button', { name: 'Review' }).click();
+  const gp = page.locator('#gp');
+  await expect(gp.getByRole('tab', { name: 'Internet' })).toHaveAttribute('aria-selected', 'true');
+  await expect(gp.getByRole('button', { name: 'Sites you allow' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(gp.locator('.gs-hosts')).toContainText('github.com');
+  await gp.locator('.gs-refused li').filter({ hasText: 'registry.yarnpkg.com' }).getByRole('button', { name: 'Allow' }).click();
+  await expect(gp.locator('.gs-hosts')).toContainText('registry.yarnpkg.com');
+  await expect(gp.locator('.gs-refused')).not.toContainText('registry.yarnpkg.com');
+  await gp.getByRole('button', { name: 'Remove github.com' }).click();
+  await expect(gp.locator('.gs-hosts')).not.toContainText('github.com');
+  await gp.getByLabel('Site to allow').fill('https://bad.example/x');
+  await gp.getByRole('button', { name: 'Allow', exact: true }).first().click();
   await expect(page.locator('#toast')).toContainText('not a hostname');
   // The key lives in the filter, so leaving the allow-list is refused.
-  await sheet.getByRole('button', { name: 'Web only' }).click();
+  await gp.getByRole('button', { name: 'Web only' }).click();
   await expect(page.locator('#toast')).toContainText('turn the gateway off first');
-  await sheet.getByRole('button', { name: 'Give helpers the key again' }).click();
-  await expect(sheet).toContainText('Each helper signs in with your key');
-  await sheet.getByRole('button', { name: 'Done' }).click();
+  await gp.getByRole('tab', { name: 'Advanced' }).click();
+  await gp.getByRole('button', { name: 'Give helpers the key again' }).click();
+  await expect(gp).toContainText('Off. Each Claude helper holds the key');
+  await gp.getByRole('tab', { name: 'Assistants' }).click();
+  await expect(gp.locator('.as-card[data-agent=claude]')).toContainText('With your Claude subscription');
+  await gp.getByRole('button', { name: 'Gardens' }).click();
   await expect(page.locator('.gv-note').filter({ hasText: 'turned away' })).toHaveCount(0);
 });
-
 test('a preset saves New helper choices and fills them back', async ({ page }) => {
   await page.goto('/');
   await page.locator('#new-btn').click();
@@ -361,21 +366,34 @@ test('garden settings: Codex sign-in can be removed and added back with a key', 
   await page.goto('/');
   await page.locator('.rail-btn[data-view=gardens]').click();
   await page.getByRole('button', { name: 'Garden settings' }).click();
-  const dlg = page.locator('#wizard');
-  await expect(dlg).toContainText('Codex helpers sign in with your ChatGPT account.');
-  await dlg.locator('.gs-sec', { hasText: 'Codex sign-in' }).getByRole('button', { name: 'Remove' }).click();
-  await page.locator('#confirm-dialog').getByRole('button', { name: 'Remove' }).click();
-  await expect(dlg).toContainText('Codex helpers can’t sign in here yet.');
-  await dlg.locator('.gs-sec', { hasText: 'Codex sign-in' }).getByRole('button', { name: 'Sign in…' }).click();
-  await expect(dlg).toContainText('Use this Mac’s ChatGPT login');
-  await dlg.locator('input[name=key]').fill('sk-ant-api03-nope');
-  await dlg.getByRole('button', { name: 'Use this key' }).click();
+  const card = page.locator('.as-card[data-agent=codex]');
+  await expect(card).toContainText('With your ChatGPT account');
+  await card.getByRole('button', { name: 'Sign out' }).click();
+  await page.locator('#confirm-dialog').getByRole('button', { name: 'Sign out' }).click();
+  await expect(card).toContainText('Not signed in');
+  await expect(card.getByRole('button', { name: 'Use this Mac’s ChatGPT login' })).toBeVisible();
+  await card.getByRole('button', { name: 'Use an API key' }).click();
+  await card.getByLabel('OpenAI API key').fill('sk-ant-api03-nope');
+  await card.getByRole('button', { name: 'Use this key' }).click();
   await expect(page.locator('#toast')).toContainText('OpenAI key');
-  await dlg.locator('input[name=key]').fill('sk-proj-demo');
-  await dlg.getByRole('button', { name: 'Use this key' }).click();
-  await expect(dlg).toContainText('Codex helpers sign in with an OpenAI API key.');
+  await card.getByLabel('OpenAI API key').fill('sk-proj-demo');
+  await card.getByRole('button', { name: 'Use this key' }).click();
+  await expect(card).toContainText('With an OpenAI API key');
 });
-
+test('garden settings: Gemini signs in with a Google account, nothing installed on the Mac', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('.rail-btn[data-view=gardens]').click();
+  await page.getByRole('button', { name: 'Garden settings' }).click();
+  const card = page.locator('.as-card[data-agent=gemini]');
+  await expect(card).toContainText('Not signed in');
+  await expect(card).not.toContainText('Use this Mac’s Google login');
+  await expect(page.locator('#gp')).not.toContainText('Terminal');
+  await card.getByRole('button', { name: 'Sign in with Google' }).click();
+  await expect(card).toContainText('Finish signing in in your browser');
+  await expect(card.getByRole('button', { name: 'Cancel' })).toBeVisible();
+  await expect(card).toContainText('With your Google account');
+  await expect(page.locator('#toast')).toContainText('sign in with Google');
+});
 test('new helper: the assistant is picked up front, remembered per garden, and warns when not signed in', async ({ page }) => {
   await page.goto('/');
   await page.locator('#new-btn').click();
@@ -412,15 +430,28 @@ test('Gemini is the third assistant: not signed in on the demo garden until a ke
   const note = page.locator('#new-agent-note');
   await expect(note).toContainText('Gemini isn’t signed in on');
   await note.getByRole('button', { name: 'Sign it in…' }).click();
-  const dlg = page.locator('#wizard');
-  await expect(dlg).toContainText('Sign Gemini in to');
-  await dlg.locator('input[name=key]').fill('sk-nope');
-  await dlg.getByRole('button', { name: 'Use this key' }).click();
+  // The garden's page, on its assistants.
+  await expect(page.locator('#gp').getByRole('tab', { name: 'Assistants' })).toHaveAttribute('aria-selected', 'true');
+  const card = page.locator('.as-card[data-agent=gemini]');
+  await card.getByRole('button', { name: 'Use an API key' }).click();
+  await card.getByLabel('Gemini API key').fill('sk-nope');
+  await card.getByRole('button', { name: 'Use this key' }).click();
   await expect(page.locator('#toast')).toContainText('AIza');
-  await dlg.locator('input[name=key]').fill('AIzaSyDemo');
-  await dlg.getByRole('button', { name: 'Use this key' }).click();
-  // Back in New helper, Gemini still picked and signed in now.
-  await expect(page.locator('#new-dialog')).toBeVisible();
-  await expect(page.locator('#new-agent [aria-checked=true]')).toContainText('Gemini');
+  await card.getByLabel('Gemini API key').fill('AIzaSyDemo');
+  await card.getByRole('button', { name: 'Use this key' }).click();
+  await expect(card).toContainText('With a Gemini API key');
+  await page.locator('#gp').getByRole('button', { name: 'New helper' }).click();
+  await page.locator('#new-agent').getByRole('radio', { name: /Gemini/ }).click();
   await expect(note).toBeHidden();
+});
+
+test('a garden row opens its page from anywhere but its buttons', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('.rail-btn[data-view=gardens]').click();
+  const row = page.locator('.gv-row').first();
+  await row.locator('.cell').last().click();
+  await expect(page.locator('#gp').getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
+  await page.locator('#gp').getByRole('button', { name: 'Gardens' }).click();
+  await row.getByRole('button', { name: 'New helper' }).click();
+  await expect(page.locator('#new-dialog')).toBeVisible();
 });

@@ -3,11 +3,7 @@ package main
 import (
 	"context"
 	"errors"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
-	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -92,46 +88,4 @@ func storeClaudeToken(ctx context.Context, c *fleet.Client, key, token string) e
 	s.Data = withClaudeToken(s.Data, key, token)
 	s.StringData = nil
 	return k.Client.Update(ctx, s)
-}
-
-// HasClaudeCLI says whether Claude Code is installed on this Mac, so the
-// window can offer `claude setup-token` for a subscription key.
-func (a *App) HasClaudeCLI() bool { _, err := claudeCLI(); return err == nil }
-
-// ClaudeSetupToken opens Terminal running `claude setup-token`: it signs in
-// with the person's Claude account in the browser and prints a key to
-// paste back into the window. The app never sees their password.
-func (a *App) ClaudeSetupToken() error {
-	bin, err := claudeCLI()
-	if err != nil {
-		return err
-	}
-	script := `on run argv
-tell application "Terminal"
-	activate
-	do script (quoted form of (item 1 of argv)) & " setup-token"
-end tell
-end run`
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	return exec.CommandContext(ctx, "osascript", "-e", script, bin).Run()
-}
-
-// claudeCLI finds Claude Code's command. Apps opened from Finder don't get
-// the shell's PATH, so the usual install places are tried by name.
-func claudeCLI() (string, error) {
-	if p, err := exec.LookPath("claude"); err == nil {
-		return p, nil
-	}
-	home, _ := os.UserHomeDir()
-	for _, p := range []string{
-		filepath.Join(home, ".local", "bin", "claude"),
-		filepath.Join(home, ".claude", "local", "claude"),
-		"/opt/homebrew/bin/claude", "/usr/local/bin/claude",
-	} {
-		if st, err := os.Stat(p); err == nil && !st.IsDir() {
-			return p, nil
-		}
-	}
-	return "", errors.New("Claude Code isn't installed on this Mac")
 }

@@ -17,6 +17,7 @@ const REFRESH_MS = 2500;
 const state = {
   view: 'helpers',
   garden: null,        // key of the garden whose page is open, on the Gardens view
+  gardenTab: 'overview', // that page's tab: overview | assistants | internet | advanced
   monitor: {},         // garden key -> { m: fleet.Monitor, at } or { err, at }
   targets: [],
   fleets: {},          // garden key -> Fleet
@@ -157,7 +158,9 @@ async function shown(key) {
       await loadConvo();
       renderPane();
     }
-  } else {
+  } else if (!state.garden || state.gardenTab === 'overview') {
+    // A settings tab redraws on its own changes: a refresh would wipe
+    // whatever is half-typed there.
     renderGardens();
   }
 }
@@ -1853,8 +1856,9 @@ async function gardenHealth(g) {
   return h;
 }
 
-function openGarden(t) {
+function openGarden(t, tab = 'overview') {
   state.garden = keyOf(t);
+  state.gardenTab = tab;
   setView('gardens');
 }
 
@@ -1907,6 +1911,10 @@ function gardenRow(g, f, h, gs) {
   row.append(glyph(kind, 20, { tile: true }), name, status, helpers, disk, actions);
 
   row.append(...gardenNotes(g, f, h, gs));
+  // The whole row opens the garden; its buttons keep their own jobs. The
+  // name stays a real button for the keyboard.
+  row.classList.add('clickable');
+  row.onclick = (e) => { if (!e.target.closest('button, select, input, a')) openGarden(t); };
   return row;
 }
 
@@ -1924,14 +1932,14 @@ function gardenNotes(g, f, h, gs) {
   if (h && !h.sandbox && h.sandboxAvailable) notes.push(['', 'Helpers here run without the sandbox, though it’s installed.', 'Turn on', async () => { await App.SetSandbox(t, true); toast('Sandbox on: new helpers run sealed off'); state.health = {}; renderGardens(); }]);
   if (h && h.signIn === 'none') notes.push(['', 'Helpers can’t sign in here yet.', 'copy']);
   const fresh = unseenRefusals(t, gs);
-  if (!asleep && fresh.length) notes.push(['', `Helpers here were turned away from ${fresh.length === 1 ? fresh[0].host : `${fresh.length} sites`} not on your list.`, 'Review', async () => gardenSettings(t)]);
+  if (!asleep && fresh.length) notes.push(['', `Helpers here were turned away from ${fresh.length === 1 ? fresh[0].host : `${fresh.length} sites`} not on your list.`, 'Review', async () => gardenSettings(t, 'internet')]);
   for (const [cls, text, act, fn] of notes) {
     const note = el('div', 'gv-note' + (cls ? ` ${cls}` : ''));
     note.append(text);
     if (act === 'copy') {
       const others = state.targets.filter((x) => keyOf(x) !== keyOf(t) && !state.fleets[keyOf(x)]?.error && x.context !== '__demo__');
-      const add = el('button', 'btn small', 'Add key');
-      add.onclick = () => signInDialog(t);
+      const add = el('button', 'btn small', 'Sign in');
+      add.onclick = () => gardenSettings(t, 'assistants');
       note.append(add);
       if (others.length) {
         const sel = el('select');
@@ -1990,11 +1998,9 @@ async function renderGardenPage(g) {
     acts.append(b);
   }
   if (!asleep) {
-    const set = el('button', 'btn', 'Settings');
-    set.onclick = () => gardenSettings(t);
     const nw = el('button', 'btn primary', 'New helper');
     nw.onclick = () => openNew(t);
-    acts.append(set, nw);
+    acts.append(nw);
   }
   const del = el('button', 'btn ghost danger-text', g.local ? 'Delete garden' : 'Remove');
   del.onclick = () => deleteGarden(g, f, del);
@@ -2002,9 +2008,23 @@ async function renderGardenPage(g) {
   head.append(glyph(asleep ? 'rest' : f?.needsYou ? 'ask' : 'grow', 26, { tile: true }), who, acts);
   out.push(head);
 
-  const notes = gardenNotes(g, f, hh.h, hh.gs);
+  const tab = asleep ? 'overview' : state.gardenTab;
+  let gs = hh.gs;
+  if (tab !== 'overview' && !gs) {
+    try { gs = hh.gs = await App.GardenSettings(t); } catch (e) { out.push(el('div', 'gv-note', `Couldn’t read this garden’s settings: ${friendly(e)}`)); $('#gp').replaceChildren(...out); return; }
+  }
+  if (tab === 'internet') markRefusalsSeen(t, gs);
+  const notes = gardenNotes(g, f, hh.h, gs);
   if (asleep) notes.push(el('div', 'gv-note', g.local ? 'This garden’s computer is asleep. Wake it to see and start helpers.' : `Can’t reach this garden: ${f.error}`));
   if (notes.length) { const n = el('div', 'gp-notes'); n.append(...notes); out.push(n); }
+  if (!asleep) out.push(gardenTabs(t, gs));
+  if (tab !== 'overview') {
+    const mac = tab === 'assistants' ? await readMacLogins() : null;
+    if (state.view !== 'gardens' || state.garden !== key || state.gardenTab !== tab) return;
+    out.push(tab === 'assistants' ? assistantsTab(t, gs, mac) : tab === 'internet' ? internetTab(t, gs) : advancedTab(t, gs));
+    $('#gp').replaceChildren(...out);
+    return;
+  }
 
   // The machine(s).
   if (m?.nodes?.length) {
@@ -2163,163 +2183,323 @@ const EGRESS = {
   allowlist: ['Sites you allow', 'Helpers reach only the sites below. Everything else is refused and listed here for you to decide.'],
 };
 
-async function gardenSettings(t) {
-  let gs;
-  try { gs = await App.GardenSettings(t); } catch (e) { toast(friendly(e), true); return; }
-  state.health[keyOf(t)] = { ...(state.health[keyOf(t)] || {}), gs };
-  markRefusalsSeen(t, gs);
-  const body = el('div', 'gs');
-  const again = async (done) => {
-    if (done) toast(done);
-    try { gs = await App.GardenSettings(t); } catch (e) { toast(friendly(e), true); return; }
-    markRefusalsSeen(t, gs);
-    draw();
-  };
-  const act = (fn, done) => async () => {
-    try { await fn(); await again(done); } catch (e) { toast(friendly(e), true); }
-  };
-  function draw() {
-    const eg = gs.egress || {};
-    const net = el('section', 'gs-sec');
-    net.append(el('h3', '', 'Internet access'));
-    const seg = el('div', 'seg');
-    seg.setAttribute('role', 'group');
-    seg.setAttribute('aria-label', 'What helpers may reach');
-    for (const [mode, [label]] of Object.entries(EGRESS)) {
-      const b = el('button', '', label);
-      b.type = 'button';
-      b.setAttribute('aria-pressed', String(eg.mode === mode));
-      b.onclick = async () => {
-        if (eg.mode === mode) return;
-        if (mode === 'open' && !(await ask({ title: 'Let helpers reach anything?', body: 'Helpers could connect to any address on any port, including services on your own network.', ok: 'Allow everything', keep: 'Cancel' }))) return;
-        b.disabled = true;
-        await act(() => App.SetEgressMode(t, mode), `${gardenName(t)}: ${label.toLowerCase()}`)();
-      };
-      seg.append(b);
-    }
-    net.append(seg, el('p', 'hint', EGRESS[eg.mode]?.[1] || ''));
-    if (/NOT ENFORCED/.test(eg.enforced || '')) net.append(el('p', 'hint bad', 'This computer’s network doesn’t enforce the limit, so helpers aren’t actually held to it.'));
-    if (eg.mode === 'allowlist') {
-      if (eg.proxy && eg.proxy !== 'running') net.append(el('p', 'hint warn', eg.proxy === 'starting' ? 'The filter is starting: helpers can reach nothing until it’s up.' : `The filter isn’t running: ${eg.proxy}`));
-      const add = el('form', 'gs-add');
-      const inp = el('input');
-      Object.assign(inp, { placeholder: 'example.com, or .example.com for its subdomains too', spellcheck: false, autocomplete: 'off' });
-      inp.setAttribute('autocapitalize', 'off');
-      inp.setAttribute('aria-label', 'Site to allow');
-      const go = el('button', 'btn small', 'Allow');
-      add.append(inp, go);
-      add.onsubmit = (e) => { e.preventDefault(); const h = inp.value.trim(); if (h) act(() => App.AllowHost(t, h), `${h} allowed: helpers can reach it within a minute or two`)(); };
-      const list = el('ul', 'gs-hosts');
-      for (const h of eg.hosts || []) {
-        const li = el('li');
-        const x = el('button', 'icon-btn', '');
-        x.title = `Remove ${h}`;
-        x.setAttribute('aria-label', `Remove ${h}`);
-        x.innerHTML = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-        x.onclick = act(() => App.RemoveHost(t, h), `${h} removed`);
-        li.append(el('span', '', h), x);
-        list.append(li);
-      }
-      if (!(eg.hosts || []).length) list.append(el('li', 'hint', 'Nothing allowed yet.'));
-      net.append(add, list);
-      const refused = gs.refused || [];
-      if (refused.length) {
-        net.append(el('h4', '', 'Turned away lately'));
-        const rl = el('ul', 'gs-refused');
-        for (const r of refused.slice(0, 20)) {
-          const li = el('li');
-          const what = el('div');
-          what.append(el('b', '', r.host), el('span', 'hint', `${r.count}× · last ${clock(r.last)}${r.lookup ? ' · looked up, not connected: allowing it may not help' : ''}`));
-          const ok = el('button', 'btn small', 'Allow');
-          ok.onclick = act(() => App.AllowHost(t, r.host), `${r.host} allowed`);
-          li.append(what, ok);
-          rl.append(li);
-        }
-        net.append(rl, el('p', 'hint', 'A helper asking for a site nobody expected is worth a look before you allow it.'));
-      }
-    }
+/* Garden settings: tabs on the garden's own page */
 
-    const key = el('section', 'gs-sec');
-    key.append(el('h3', '', 'Claude sign-in'));
+const GARDEN_TABS = [['overview', 'Overview'], ['assistants', 'Assistants'], ['internet', 'Internet'], ['advanced', 'Advanced']];
+
+// gardenSettings opens a garden's page on one of its settings tabs.
+function gardenSettings(t, tab = 'assistants') {
+  openGarden(t, tab);
+}
+
+function gardenTabs(t, gs) {
+  const bar = el('div', 'gp-tabs');
+  bar.setAttribute('role', 'tablist');
+  bar.setAttribute('aria-label', `${gardenName(t)} sections`);
+  for (const [id, label] of GARDEN_TABS) {
+    const b = el('button', 'gp-tab', label);
+    b.type = 'button';
+    b.setAttribute('role', 'tab');
+    b.setAttribute('aria-selected', String(state.gardenTab === id));
+    const n = id === 'internet' && state.gardenTab !== 'internet' ? unseenRefusals(t, gs).length : 0;
+    if (n) b.append(el('span', 'gp-badge', String(n)));
+    if (id === 'assistants' && gs?.model?.mode === 'none') b.append(el('span', 'gp-dot', ''));
+    b.onclick = () => { state.gardenTab = id; renderGardens(); };
+    bar.append(b);
+  }
+  return bar;
+}
+
+// rereadSettings fetches a garden's settings and health again after a
+// change, then redraws its page if it's still open.
+async function rereadSettings(t) {
+  const key = keyOf(t);
+  const cur = state.health[key] || { at: Date.now() };
+  try { cur.gs = await App.GardenSettings(t); } catch { /* shown on the next read */ }
+  try { cur.h = await App.Health(t); } catch { /* unreachable */ }
+  state.health[key] = cur;
+  if (state.view === 'gardens' && state.garden === key) renderGardens();
+}
+
+// gsAct runs a settings change, says done, and redraws.
+const gsAct = (t, fn, done) => async () => {
+  try { await fn(); if (done) toast(done); } catch (e) { toast(friendly(e), true); return; }
+  await rereadSettings(t);
+};
+
+const gsBtn = (label, fn, cls = 'btn small') => { const b = el('button', cls, label); b.type = 'button'; b.onclick = fn; return b; };
+const gsRow = (...b) => { const a = el('div', 'gs-acts'); a.append(...b.filter(Boolean)); return a; };
+
+// allowedBy says whether an allow-list admits a host (a leading dot
+// admits its subdomains).
+const allowedBy = (hosts, h) => (hosts || []).some((x) => x === h || (x.startsWith('.') && (h.endsWith(x) || h === x.slice(1))));
+
+// What each assistant needs to reach while it works, and how it signs in.
+const ASSIST = {
+  claude: {
+    hosts: ['api.anthropic.com'],
+    key: { label: 'Claude API key', ph: 'sk-ant-…', save: (t, v) => App.SignIn(t, v), link: ['Create one in the Claude Console', 'https://console.anthropic.com/settings/keys'], note: 'Billed per use. A token from claude setup-token works here too.' },
+  },
+  codex: {
+    hosts: ['api.openai.com', 'chatgpt.com'],
+    key: { label: 'OpenAI API key', ph: 'sk-…', save: (t, v) => App.CodexSignInKey(t, v), link: ['Create one at platform.openai.com', 'https://platform.openai.com/api-keys'], note: 'Billed to your OpenAI account per use.' },
+    mac: (t) => App.CodexUseMacLogin(t),
+    signOut: (t) => App.CodexSignOut(t),
+  },
+  gemini: {
+    hosts: ['generativelanguage.googleapis.com', 'cloudcode-pa.googleapis.com', 'oauth2.googleapis.com'],
+    key: { label: 'Gemini API key', ph: 'AIza…', save: (t, v) => App.GeminiSignInKey(t, v), link: ['Create one in Google AI Studio', 'https://aistudio.google.com/apikey'], note: 'Free tier limits apply, then billed per use.' },
+    mac: (t) => App.GeminiUseMacLogin(t),
+    signOut: (t) => App.GeminiSignOut(t),
+  },
+};
+
+// Logins this Mac already has, read at most once a minute: offered as a
+// shortcut past signing in again.
+let macLogins = { at: 0, codex: false, gemini: false };
+async function readMacLogins() {
+  if (Date.now() - macLogins.at < 60000) return macLogins;
+  const [c, g] = await Promise.all([App.CodexOnThisMac().catch(() => ({})), App.GeminiOnThisMac().catch(() => ({}))]);
+  macLogins = { at: Date.now(), codex: !!c.login, gemini: !!g.login };
+  return macLogins;
+}
+
+// assistUI is each card's passing state ("signing", "allow", "key"), by
+// garden and agent, so a redraw doesn't lose it.
+const assistUI = {};
+const uiKey = (t, agent) => `${keyOf(t)}/${agent}`;
+function setAssistUI(t, agent, v) {
+  if (v) assistUI[uiKey(t, agent)] = v; else delete assistUI[uiKey(t, agent)];
+  if (state.view === 'gardens' && state.garden === keyOf(t)) renderGardens();
+}
+
+// signInHere runs an account sign-in from a card: the agent's own login
+// in a pod in the garden, the provider's page in the browser.
+async function signInHere(t, agent) {
+  setAssistUI(t, agent, { mode: 'signing', step: 'starting' });
+  const off = EventsOn('signin:step', (who, step) => {
+    const ui = assistUI[uiKey(t, agent)];
+    if (who === agent && ui?.mode === 'signing' && ui.step !== step) setAssistUI(t, agent, { ...ui, step });
+  });
+  try {
+    await App.AgentSignIn(t, agent);
+    off();
+    delete assistUI[uiKey(t, agent)];
+    toast(`${SIGN_IN[agent].name} helpers in ${gardenName(t)} sign in with ${SIGN_IN[agent].account}`);
+    await rereadSettings(t);
+  } catch (e) {
+    off();
+    const msg = String(e?.message || e);
+    if (msg.startsWith('allow-list: ')) return setAssistUI(t, agent, { mode: 'allow', hosts: msg.slice(12).split(' ').filter(Boolean) });
+    if (!/cancelled/.test(msg)) toast(friendly(e), true);
+    setAssistUI(t, agent, null);
+  }
+}
+
+// assistStatus is a card's state: signed in or not, and how.
+function assistStatus(agent, gs) {
+  if (agent === 'claude') {
     const m = gs.model || {};
-    const row = (...b) => { const a = el('div', 'gs-acts'); a.append(...b); return a; };
-    const btn = (label, fn, cls = 'btn small') => { const b = el('button', cls, label); b.type = 'button'; b.onclick = fn; return b; };
-    if (m.mode === 'gateway') {
-      key.append(el('p', '', 'Your key stays in this garden’s site filter, which adds it to Claude requests on the way out. Helpers never hold it.'));
-      key.append(row(btn('Give helpers the key again', act(() => App.SetGateway(t, false), 'Helpers hold the key again: new ones pick it up'))));
-    } else if (m.mode === 'federation') {
-      key.append(el('p', '', 'Helpers sign in through a Claude Console federation rule. No key is stored here.'));
-      key.append(el('p', 'hint', `Rule ${m.federation?.rule || ''} · organization ${m.federation?.organization || ''}`));
-      if (m.leftover) key.append(el('p', 'hint warn', 'An old key is still stored here, unused, where helpers could read it.'));
-      key.append(row(
-        ...(m.leftover ? [btn('Remove the old key', async () => { if (await ask({ title: 'Remove the stored key?', body: 'Helpers keep signing in through federation. To go back to a key later, add it again.', ok: 'Remove', keep: 'Keep' })) act(() => App.RemoveStoredKey(t), 'Key removed')(); })] : []),
-        btn('Turn off federation', act(() => App.ClearFederation(t), 'Federation off: helpers use a stored key')),
-      ));
-    } else {
-      const held = m.stored === 'subscription' ? 'your Claude subscription' : m.stored === 'apikey' ? 'a Claude Console API key' : 'your key';
-      key.append(el('p', '', m.mode === 'none' ? 'Helpers can’t sign in here yet.' : `Each helper signs in with ${held} while it works.`));
-      const acts = [];
-      if (m.mode === 'none') acts.push(btn('Add key', () => signInDialog(t), 'btn small primary'));
-      else {
-        acts.push(btn('Replace key…', () => signInDialog(t)));
-        acts.push(btn('Remove', async () => {
-          if (await ask({ title: 'Remove the Claude key?', body: 'New Claude Code helpers can’t sign in until you add one. Helpers already running keep working.', ok: 'Remove', keep: 'Keep' })) act(() => App.ClaudeSignOut(t), 'Claude key removed')();
-        }, 'btn small danger-text'));
-        const gw = btn('Keep the key out of helpers', act(() => App.SetGateway(t, true), 'Key moved: new helpers never hold it'));
-        if (eg.mode !== 'allowlist') { gw.disabled = true; gw.title = 'Needs “Sites you allow” above: the key lives in that filter'; }
-        acts.push(gw);
-      }
-      acts.push(btn('Use federation…', () => fedForm()));
-      key.append(row(...acts));
-      if (m.mode !== 'none' && eg.mode !== 'allowlist') key.append(el('p', 'hint', 'Keeping the key out of helpers needs “Sites you allow”: the filter is where the key lives.'));
-    }
-    body.replaceChildren(net, key, codexSection(), geminiSection());
+    if (m.mode === 'gateway') return { on: true, how: 'With your key, kept out of helpers' };
+    if (m.mode === 'federation') return { on: true, how: 'Through Claude Console federation', locked: true };
+    if (m.mode === 'none') return { on: false };
+    return { on: true, how: m.stored === 'apikey' ? 'With a Claude API key' : 'With your Claude subscription', removable: true };
   }
-  function geminiSection() {
-    const sec = el('section', 'gs-sec');
-    sec.append(el('h3', '', 'Gemini sign-in'));
-    const kind = gs.gemini?.kind || '';
-    const row = (...b) => { const a = el('div', 'gs-acts'); a.append(...b); return a; };
-    const btn = (label, fn, cls = 'btn small') => { const b = el('button', cls, label); b.type = 'button'; b.onclick = fn; return b; };
-    sec.append(el('p', '', kind === 'google' ? 'Gemini helpers sign in with your Google account.'
-      : kind === 'apikey' ? 'Gemini helpers sign in with a Gemini API key.'
-      : 'Gemini helpers can’t sign in here yet.'));
-    const acts = [btn(kind ? 'Replace…' : 'Sign in…', () => geminiDialog(t), kind ? 'btn small' : 'btn small primary')];
-    if (kind) acts.push(btn('Remove', async () => {
-      if (await ask({ title: 'Remove the Gemini sign-in?', body: 'New Gemini helpers can’t sign in until you add one. Helpers already running keep working.', ok: 'Remove', keep: 'Keep' })) act(() => App.GeminiSignOut(t), 'Gemini sign-in removed')();
-    }, 'btn small danger-text'));
-    sec.append(row(...acts));
-    const eg = gs.egress || {};
-    const google = ['generativelanguage.googleapis.com', 'cloudcode-pa.googleapis.com', 'oauth2.googleapis.com'];
-    const allowed = (h) => (eg.hosts || []).some((x) => x === h || x === '.googleapis.com');
-    if (kind && eg.mode === 'allowlist' && !google.every(allowed)) {
-      sec.append(el('p', 'hint warn', `Gemini talks to ${google.filter((h) => !allowed(h)).join(', ')}, which aren’t on the allowed sites above.`));
-    }
-    return sec;
+  const kind = gs[agent]?.kind || '';
+  if (!kind) return { on: false };
+  const account = agent === 'codex' ? 'With your ChatGPT account' : 'With your Google account';
+  return { on: true, how: kind === 'apikey' ? `With ${agent === 'codex' ? 'an OpenAI' : 'a Gemini'} API key` : account, removable: true };
+}
+
+function assistCard(t, agent, gs, mac) {
+  const a = SIGN_IN[agent];
+  const spec = ASSIST[agent];
+  const st = assistStatus(agent, gs);
+  const ui = assistUI[uiKey(t, agent)];
+  const card = el('section', 'as-card' + (st.on ? ' on' : ''));
+  card.dataset.agent = agent;
+  card.setAttribute('aria-label', a.name);
+  const head = el('div', 'as-head');
+  head.append(el('h3', '', a.name), el('span', 'as-state', st.on ? 'Signed in' : 'Not signed in'));
+  card.append(head, el('p', 'as-how', st.on ? st.how : `Sign in with your ${a.account} account to use ${a.name} here.`));
+
+  const eg = gs.egress || {};
+  const missing = eg.mode === 'allowlist' ? spec.hosts.filter((h) => !allowedBy(eg.hosts, h)) : [];
+  if (st.on && missing.length && !ui) {
+    const w = el('div', 'as-warn');
+    const say = el('span', '', missing.length === 1 ? `Needs ${missing[0]}, which this garden doesn’t allow yet.` : `Needs ${missing.length} sites this garden doesn’t allow yet.`);
+    say.title = missing.join('\n');
+    w.append(say, gsBtn(missing.length === 1 ? 'Allow it' : 'Allow them', gsAct(t, async () => { for (const h of missing) await App.AllowHost(t, h); }, 'Allowed: live in a minute or two')));
+    card.append(w);
   }
-  function codexSection() {
-    const sec = el('section', 'gs-sec');
-    sec.append(el('h3', '', 'Codex sign-in'));
-    const kind = gs.codex?.kind || '';
-    const row = (...b) => { const a = el('div', 'gs-acts'); a.append(...b); return a; };
-    const btn = (label, fn, cls = 'btn small') => { const b = el('button', cls, label); b.type = 'button'; b.onclick = fn; return b; };
-    sec.append(el('p', '', kind === 'chatgpt' ? 'Codex helpers sign in with your ChatGPT account.'
-      : kind === 'apikey' ? 'Codex helpers sign in with an OpenAI API key.'
-      : 'Codex helpers can’t sign in here yet.'));
-    const acts = [btn(kind ? 'Replace…' : 'Sign in…', () => codexDialog(t), kind ? 'btn small' : 'btn small primary')];
-    if (kind) acts.push(btn('Remove', async () => {
-      if (await ask({ title: 'Remove the Codex sign-in?', body: 'New Codex helpers can’t sign in until you add one. Helpers already running keep working.', ok: 'Remove', keep: 'Keep' })) act(() => App.CodexSignOut(t), 'Codex sign-in removed')();
-    }, 'btn small danger-text'));
-    sec.append(row(...acts));
-    const eg = gs.egress || {};
-    if (kind && eg.mode === 'allowlist' && !(eg.hosts || []).some((h) => /openai\.com$|chatgpt\.com$/.test(h))) {
-      sec.append(el('p', 'hint warn', 'Codex talks to api.openai.com and chatgpt.com, which aren’t on the allowed sites above.'));
-    }
-    return sec;
+
+  if (ui?.mode === 'signing') {
+    const w = el('div', 'signin-wait');
+    const say = { waiting: 'Finish signing in in your browser. This carries on by itself.', downloading: `${gardenName(t)} is downloading the assistant first (about 1 GB, once). The sign-in page opens right after.` }[ui.step] || `Getting a sign-in page from ${gardenName(t)}…`;
+    w.append(el('span', 'spinner', ''), el('p', '', say));
+    card.append(w, el('p', 'hint', `Your password goes only to ${a.vendor}. The sign-in stays in this garden, not on this Mac.`),
+      gsRow(gsBtn('Cancel', () => App.AgentSignInCancel())));
+    return card;
   }
-  function fedForm() {
-    const form = el('form');
-    form.style.cssText = 'padding:0;display:flex;flex-direction:column;gap:12px';
+  if (ui?.mode === 'allow') {
+    const list = el('ul', 'hostlist');
+    for (const h of ui.hosts) list.append(el('li', '', el('code', '', h)));
+    card.append(el('p', '', 'Signing in needs these sites, which this garden doesn’t allow yet:'), list,
+      el('p', 'hint', `${a.name} helpers need them too. The change takes about a minute to reach the garden.`),
+      gsRow(gsBtn('Allow and sign in', async () => {
+        try { for (const h of ui.hosts) await App.AllowHost(t, h); } catch (e) { toast(friendly(e), true); return; }
+        signInHere(t, agent);
+      }, 'btn small primary'), gsBtn('Cancel', () => setAssistUI(t, agent, null))));
+    return card;
+  }
+  if (ui?.mode === 'key') {
+    const form = el('form', 'as-key');
+    const inp = el('input');
+    Object.assign(inp, { type: 'password', placeholder: spec.key.ph, autocomplete: 'off', spellcheck: false });
+    inp.setAttribute('aria-label', spec.key.label);
+    const save = el('button', 'btn small primary', 'Use this key');
+    save.type = 'submit';
+    const line = el('div', 'gs-add');
+    line.append(inp, save);
+    const link = el('button', 'linkish', spec.key.link[0]);
+    link.type = 'button';
+    link.onclick = () => BrowserOpenURL(spec.key.link[1]);
+    const hint = el('p', 'hint');
+    hint.append(link, '. ', spec.key.note);
+    form.append(el('b', '', spec.key.label), line, hint, gsRow(gsBtn('Cancel', () => setAssistUI(t, agent, null))));
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      save.disabled = true;
+      try { await spec.key.save(t, inp.value); } catch (err) { toast(friendly(err), true); save.disabled = false; return; }
+      delete assistUI[uiKey(t, agent)];
+      toast(`${a.name} helpers in ${gardenName(t)} sign in with the key`);
+      await rereadSettings(t);
+    };
+    card.append(form);
+    setTimeout(() => inp.focus(), 0);
+    return card;
+  }
+
+  if (st.locked) {
+    card.append(el('p', 'hint', 'Change this under Advanced.'));
+    return card;
+  }
+  const main = gsBtn(st.on ? 'Sign in again' : `Sign in with ${a.account}`, () => signInHere(t, agent), st.on ? 'btn small' : 'btn small primary');
+  const useKey = gsBtn('Use an API key', () => setAssistUI(t, agent, { mode: 'key' }), 'linkish');
+  const useMac = spec.mac && mac?.[agent] && !st.on ? gsBtn(`Use this Mac’s ${a.account} login`, gsAct(t, () => spec.mac(t), `${a.name} helpers in ${gardenName(t)} sign in with ${a.account}`), 'linkish') : null;
+  const out = st.removable ? gsBtn('Sign out', async () => {
+    if (!(await ask({ title: `Sign ${a.name} out of ${gardenName(t)}?`, body: `New ${a.name} helpers can’t sign in until you sign in again. Helpers already running keep working.`, ok: 'Sign out', keep: 'Keep' }))) return;
+    gsAct(t, () => (spec.signOut ? spec.signOut(t) : App.ClaudeSignOut(t)), `${a.name} signed out`)();
+  }, 'linkish danger-text') : null;
+  card.append(gsRow(main), gsRow(useKey, useMac, out));
+  return card;
+}
+
+function assistantsTab(t, gs, mac) {
+  const sec = el('section', 'gp-sec');
+  sec.append(el('p', 'gp-lead', 'Each assistant signs in with your own account. The sign-in stays in this garden; helpers use it while they work.'));
+  const grid = el('div', 'as-grid');
+  grid.append(...['claude', 'codex', 'gemini'].map((a) => assistCard(t, a, gs, mac)));
+  sec.append(grid);
+  return sec;
+}
+
+function internetTab(t, gs) {
+  const eg = gs.egress || {};
+  const net = el('section', 'gp-sec gs-sec');
+  net.append(el('h2', '', 'What helpers may reach'));
+  const seg = el('div', 'seg');
+  seg.setAttribute('role', 'group');
+  seg.setAttribute('aria-label', 'What helpers may reach');
+  for (const [mode, [label]] of Object.entries(EGRESS)) {
+    const b = el('button', '', label);
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(eg.mode === mode));
+    b.onclick = async () => {
+      if (eg.mode === mode) return;
+      if (mode === 'open' && !(await ask({ title: 'Let helpers reach anything?', body: 'Helpers could connect to any address on any port, including services on your own network.', ok: 'Allow everything', keep: 'Cancel' }))) return;
+      b.disabled = true;
+      await gsAct(t, () => App.SetEgressMode(t, mode), `${gardenName(t)}: ${label.toLowerCase()}`)();
+    };
+    seg.append(b);
+  }
+  net.append(seg, el('p', 'hint', EGRESS[eg.mode]?.[1] || ''));
+  if (/NOT ENFORCED/.test(eg.enforced || '')) net.append(el('p', 'hint bad', 'This computer’s network doesn’t enforce the limit, so helpers aren’t actually held to it.'));
+  if (eg.mode !== 'allowlist') return net;
+  if (eg.proxy && eg.proxy !== 'running') net.append(el('p', 'hint warn', eg.proxy === 'starting' ? 'The filter is starting: helpers can reach nothing until it’s up.' : `The filter isn’t running: ${eg.proxy}`));
+  const cols = el('div', 'gs-cols');
+  const left = el('div', 'gs-col');
+  left.append(el('h3', '', 'Allowed sites'));
+  const add = el('form', 'gs-add');
+  const inp = el('input');
+  Object.assign(inp, { placeholder: 'example.com, or .example.com for its subdomains', spellcheck: false, autocomplete: 'off' });
+  inp.setAttribute('autocapitalize', 'off');
+  inp.setAttribute('aria-label', 'Site to allow');
+  add.append(inp, gsBtn('Allow', null));
+  add.lastChild.type = 'submit';
+  add.onsubmit = (e) => { e.preventDefault(); const h = inp.value.trim(); if (h) gsAct(t, () => App.AllowHost(t, h), `${h} allowed: helpers can reach it within a minute or two`)(); };
+  const list = el('ul', 'gs-hosts');
+  for (const h of eg.hosts || []) {
+    const li = el('li');
+    const x = el('button', 'icon-btn', '');
+    x.title = `Remove ${h}`;
+    x.setAttribute('aria-label', `Remove ${h}`);
+    x.innerHTML = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+    x.onclick = gsAct(t, () => App.RemoveHost(t, h), `${h} removed`);
+    li.append(el('span', '', h), x);
+    list.append(li);
+  }
+  if (!(eg.hosts || []).length) list.append(el('li', 'hint', 'Nothing allowed yet.'));
+  left.append(add, list);
+  const right = el('div', 'gs-col');
+  right.append(el('h3', '', 'Turned away lately'));
+  const refused = gs.refused || [];
+  if (!refused.length) right.append(el('p', 'hint', 'Nothing turned away lately.'));
+  else {
+    const rl = el('ul', 'gs-refused');
+    for (const r of refused.slice(0, 20)) {
+      const li = el('li');
+      const what = el('div');
+      what.append(el('b', '', r.host), el('span', 'hint', `${r.count}× · last ${clock(r.last)}${r.lookup ? ' · looked up, not connected: allowing it may not help' : ''}`));
+      li.append(what, gsBtn('Allow', gsAct(t, () => App.AllowHost(t, r.host), `${r.host} allowed`)));
+      rl.append(li);
+    }
+    right.append(rl, el('p', 'hint', 'A helper asking for a site nobody expected is worth a look before you allow it.'));
+  }
+  cols.append(left, right);
+  net.append(cols);
+  return net;
+}
+
+function advancedTab(t, gs) {
+  const eg = gs.egress || {};
+  const m = gs.model || {};
+  const box = el('div', 'gp-adv');
+  const gw = el('section', 'gp-sec gs-sec');
+  gw.append(el('h2', '', 'Keep the Claude key out of helpers'));
+  if (m.mode === 'gateway') {
+    gw.append(el('p', '', 'On. Your key stays in this garden’s site filter, which adds it to Claude requests on the way out. Helpers never hold it.'),
+      gsRow(gsBtn('Give helpers the key again', gsAct(t, () => App.SetGateway(t, false), 'Helpers hold the key again: new ones pick it up'))));
+  } else {
+    gw.append(el('p', '', 'Off. Each Claude helper holds the key while it works. With this on, the key stays in the garden’s site filter instead.'));
+    const on = gsBtn('Turn on', gsAct(t, () => App.SetGateway(t, true), 'Key moved: new helpers never hold it'));
+    if (m.mode !== 'stored') { on.disabled = true; on.title = 'Sign Claude in first'; }
+    if (eg.mode !== 'allowlist') { on.disabled = true; gw.append(el('p', 'hint', 'Needs Internet set to “Sites you allow”: the filter is where the key lives.')); }
+    gw.append(gsRow(on));
+  }
+  const fed = el('section', 'gp-sec gs-sec');
+  fed.append(el('h2', '', 'Claude Console federation'));
+  if (m.mode === 'federation') {
+    fed.append(el('p', '', 'On. Helpers sign in through a federation rule; no key is stored here.'),
+      el('p', 'hint', `Rule ${m.federation?.rule || ''} · organization ${m.federation?.organization || ''}`));
+    if (m.leftover) fed.append(el('p', 'hint warn', 'An old key is still stored here, unused, where helpers could read it.'));
+    fed.append(gsRow(
+      m.leftover ? gsBtn('Remove the old key', async () => { if (await ask({ title: 'Remove the stored key?', body: 'Helpers keep signing in through federation. To go back to a key later, sign in again.', ok: 'Remove', keep: 'Keep' })) gsAct(t, () => App.RemoveStoredKey(t), 'Key removed')(); }) : null,
+      gsBtn('Turn off federation', gsAct(t, () => App.ClearFederation(t), 'Federation off: helpers use a stored key')),
+    ));
+  } else {
+    fed.append(el('p', '', 'For teams on the Claude Console: helpers sign in with this garden’s identity, and no key is stored anywhere.'));
+    const form = el('form', 'gs-fed');
     form.append(
       field('Federation rule', 'rule', { placeholder: 'fdrl_…', required: true }),
       field('Organization', 'organization', { placeholder: 'the organization ID from the Claude Console', required: true }),
@@ -2327,22 +2507,21 @@ async function gardenSettings(t) {
       field('Workspace', 'workspace', { placeholder: 'wrkspc_…' }, 'needed when the rule covers several'),
       el('p', 'hint', 'Create the rule in the Claude Console for this garden’s service account tokens. None of these IDs is a secret.'),
     );
-    const save = el('button', 'btn primary', 'Use federation');
+    const save = el('button', 'btn small', 'Use federation');
     save.type = 'submit';
-    form.append(actionsRow(wbtn('Back', 'ghost', () => gardenSettings(t)), save));
+    form.append(gsRow(save));
     form.onsubmit = async (e) => {
       e.preventDefault();
       save.disabled = true;
-      try {
-        await App.SetFederation(t, Object.fromEntries(new FormData(form)));
-        toast('Federation on: new helpers sign in without a key');
-        gardenSettings(t);
-      } catch (err) { toast(friendly(err), true); save.disabled = false; }
+      await gsAct(t, () => App.SetFederation(t, Object.fromEntries(new FormData(form))), 'Federation on: new helpers sign in without a key')();
+      save.disabled = false;
     };
-    wizard(el('h2', '', `Federation for ${gardenName(t)}`), form);
+    const more = el('details', 'advanced');
+    more.append(el('summary', '', 'Set up federation'), form);
+    fed.append(more);
   }
-  draw();
-  wizard(el('h2', '', `${gardenName(t)} settings`), body, actionsRow(wbtn('Done', 'primary', () => { $('#wizard').close(); state.health = {}; if (state.view === 'gardens') renderGardens(); })));
+  box.append(gw, fed);
+  return box;
 }
 
 /* Views */
@@ -2553,9 +2732,7 @@ async function agentNote() {
   link.type = 'button';
   link.onclick = () => {
     $('#new-dialog').close();
-    if (agent === 'codex') codexDialog(t, () => { state.health = {}; openNew(t); setAgent('codex'); });
-    else if (agent === 'gemini') geminiDialog(t, () => { state.health = {}; openNew(t); setAgent('gemini'); });
-    else signInDialog(t);
+    gardenSettings(t, 'assistants');
   };
   note.replaceChildren(`${AGENT_NAMES[agent]} isn’t signed in on ${gardenName(t)} yet, so it can’t work there. `, link);
   note.hidden = false;
@@ -2677,144 +2854,71 @@ function field(label, name, attrs = {}, opt) {
   return l;
 }
 
-// keyBlock is the "sign helpers in" field: a pasted Claude key, with the
-// two ways to get one. The key goes straight to the garden.
+// keyBlock is the "paste a key" field for Claude: a Console API key, or a
+// subscription token someone already has. The key goes straight to the
+// garden.
 function keyBlock() {
   const box = el('div', 'keyblock');
   box.append(field('Claude key', 'token', { type: 'password', autocomplete: 'off', placeholder: 'sk-ant-…' }));
   const how = el('p', 'hint');
-  const cli = el('button', 'linkish', 'get one with Claude Code');
-  cli.type = 'button';
-  cli.onclick = () => App.ClaudeSetupToken().then(() => toast('Sign in in Terminal, then paste the key here')).catch((e) => toast(friendly(e), true));
-  const api = el('button', 'linkish', 'create an API key');
+  const api = el('button', 'linkish', 'Create an API key');
   api.type = 'button';
   api.onclick = () => BrowserOpenURL('https://console.anthropic.com/settings/keys');
-  how.append('Claude subscription: ', cli, '. Or ', api, ' in the Claude Console (billed per use).');
-  App.HasClaudeCLI().then((has) => {
-    if (!has) cli.replaceWith('install Claude Code and run ', el('code', '', 'claude setup-token'));
-  }).catch(() => {});
+  how.append(api, ' in the Claude Console (billed per use).');
   box.append(how);
   return box;
 }
 
-function signInDialog(t) {
-  const form = el('form');
-  form.style.cssText = 'padding:0;display:flex;flex-direction:column;gap:13px';
-  const save = el('button', 'btn primary', 'Sign in');
-  save.type = 'submit';
-  form.append(keyBlock(), actionsRow(wbtn('Cancel', 'ghost', () => dismiss($('#wizard'))), save));
-  form.onsubmit = async (e) => {
-    e.preventDefault();
-    save.disabled = true;
-    try {
-      await App.SignIn(t, new FormData(form).get('token') || '');
-      $('#wizard').close();
-      toast('Helpers in ' + gardenName(t) + ' are signed in');
-      state.health = {};
-      renderGardens();
-    } catch (err) { toast(friendly(err), true); save.disabled = false; }
-  };
-  wizard(el('h2', '', `Sign helpers in to ${gardenName(t)}`), el('p', 'lead', 'Helpers use your Claude account to work. The key stays in this garden.'), form);
+// SIGN_IN names each agent's account sign-in for the window.
+const SIGN_IN = {
+  claude: { name: 'Claude Code', account: 'Claude', vendor: 'Anthropic' },
+  codex: { name: 'Codex', account: 'ChatGPT', vendor: 'OpenAI' },
+  gemini: { name: 'Gemini', account: 'Google', vendor: 'Google' },
+};
+
+// accountSignIn signs a garden's helpers in with the person's own account.
+// The agent's login runs inside the garden; the browser opens the sign-in
+// page and comes back to it. done runs on success, back on cancel or error.
+async function accountSignIn(t, agent, done, back) {
+  const a = SIGN_IN[agent];
+  const status = el('p', 'lead', `Getting a sign-in page from ${gardenName(t)}…`);
+  const note = el('p', 'hint', `Your browser opens ${a.vendor}’s sign-in page. Your password goes only to ${a.vendor}; the garden keeps the sign-in, not this Mac.`);
+  const spin = el('div', 'signin-wait');
+  spin.append(el('span', 'spinner'), status);
+  wizard(el('h2', '', `Sign in with ${a.account}`), spin, note,
+    actionsRow(wbtn('Cancel', 'ghost', () => { App.AgentSignInCancel(); })));
+  $('#wizard').addEventListener('close', () => App.AgentSignInCancel(), { once: true });
+  const off = EventsOn('signin:step', (who, step) => {
+    if (who !== agent) return;
+    if (step === 'waiting') status.textContent = 'Finish signing in in your browser. This window carries on by itself.';
+    if (step === 'downloading') status.textContent = `${gardenName(t)} is downloading the assistant first (about 1 GB, once)…`;
+  });
+  try {
+    await App.AgentSignIn(t, agent);
+    off();
+    done();
+  } catch (e) {
+    off();
+    const msg = String(e?.message || e);
+    const hosts = msg.startsWith('allow-list: ') ? msg.slice(12).split(' ').filter(Boolean) : null;
+    if (hosts) return allowForSignIn(t, agent, hosts, done, back);
+    if (!/cancelled/.test(msg)) toast(friendly(e), true);
+    back();
+  }
 }
 
-/* Codex signs in with a ChatGPT account (the login `codex login` saves on
-   this Mac, copied to the garden) or with an OpenAI API key. */
-async function codexDialog(t, then) {
-  let mac = { login: false, cli: false };
-  try { mac = await App.CodexOnThisMac(); } catch {}
-  const done = (msg) => { $('#wizard').close(); toast(msg); state.health = {}; if (then) then(); else gardenSettings(t); };
-  const chat = el('div', 'gs-choice');
-  chat.append(el('b', '', 'ChatGPT account'), el('p', 'hint', 'Uses your ChatGPT plan. The login Codex saved on this Mac is copied to the garden; Codex keeps it fresh in each helper.'));
-  const acts = el('div', 'gs-acts');
-  if (mac.login) {
-    const use = el('button', 'btn small primary', 'Use this Mac’s ChatGPT login');
-    use.type = 'button';
-    use.onclick = async () => { use.disabled = true; try { await App.CodexUseMacLogin(t); done(`Codex helpers in ${gardenName(t)} sign in with ChatGPT`); } catch (e) { toast(friendly(e), true); use.disabled = false; } };
-    acts.append(use);
-  }
-  if (mac.cli) {
-    const login = el('button', 'btn small', mac.login ? 'Sign in again…' : 'Sign in with ChatGPT…');
-    login.type = 'button';
-    login.onclick = async () => {
-      try { await App.CodexLogin(); } catch (e) { toast(friendly(e), true); return; }
-      toast('Finish signing in in Terminal, then come back here');
-      const wait = setInterval(async () => {
-        if (!$('#wizard').open) { clearInterval(wait); return; }
-        const now = await App.CodexOnThisMac().catch(() => mac);
-        if (now.login && !mac.login) { clearInterval(wait); codexDialog(t, then); }
-      }, 2000);
-    };
-    acts.append(login);
-  }
-  if (!mac.login && !mac.cli) acts.append(el('p', 'hint', 'Install Codex on this Mac (brew install codex) to sign in with ChatGPT, or use a key below.'));
-  chat.append(acts);
-  const form = el('form', 'gs-choice');
-  form.append(el('b', '', 'OpenAI API key'), el('p', 'hint', 'Billed to your OpenAI account per use. Create one at platform.openai.com.'));
-  const inp = el('input');
-  Object.assign(inp, { name: 'key', type: 'password', placeholder: 'sk-…', autocomplete: 'off', spellcheck: false });
-  inp.setAttribute('aria-label', 'OpenAI API key');
-  const save = el('button', 'btn small', 'Use this key');
-  save.type = 'submit';
-  const line = el('div', 'gs-add');
-  line.append(inp, save);
-  form.append(line);
-  form.onsubmit = async (e) => {
-    e.preventDefault();
-    save.disabled = true;
-    try { await App.CodexSignInKey(t, inp.value); done(`Codex helpers in ${gardenName(t)} sign in with the key`); } catch (err) { toast(friendly(err), true); save.disabled = false; }
-  };
-  wizard(el('h2', '', `Sign Codex in to ${gardenName(t)}`), el('p', 'lead', 'Pick how Codex helpers here sign in. It stays in this garden.'), chat, form,
-    actionsRow(wbtn(then ? 'Cancel' : 'Back', 'ghost', () => (then ? dismiss($('#wizard')) : gardenSettings(t)))));
-}
-
-/* Gemini signs in with a Google account (the login Gemini CLI saves on
-   this Mac, copied to the garden) or with a Gemini API key. */
-async function geminiDialog(t, then) {
-  let mac = { login: false, cli: false };
-  try { mac = await App.GeminiOnThisMac(); } catch {}
-  const done = (msg) => { $('#wizard').close(); toast(msg); state.health = {}; if (then) then(); else gardenSettings(t); };
-  const acct = el('div', 'gs-choice');
-  acct.append(el('b', '', 'Google account'), el('p', 'hint', 'Uses your Google account’s Gemini plan. The login Gemini CLI saved on this Mac is copied to the garden; Gemini keeps it fresh in each helper.'));
-  const acts = el('div', 'gs-acts');
-  if (mac.login) {
-    const use = el('button', 'btn small primary', 'Use this Mac’s Google login');
-    use.type = 'button';
-    use.onclick = async () => { use.disabled = true; try { await App.GeminiUseMacLogin(t); done(`Gemini helpers in ${gardenName(t)} sign in with Google`); } catch (e) { toast(friendly(e), true); use.disabled = false; } };
-    acts.append(use);
-  }
-  if (mac.cli) {
-    const login = el('button', 'btn small', mac.login ? 'Sign in again…' : 'Sign in with Google…');
-    login.type = 'button';
-    login.onclick = async () => {
-      try { await App.GeminiLogin(); } catch (e) { toast(friendly(e), true); return; }
-      toast('In Terminal, pick Sign in with Google, finish in the browser, then quit Gemini');
-      const wait = setInterval(async () => {
-        if (!$('#wizard').open) { clearInterval(wait); return; }
-        const now = await App.GeminiOnThisMac().catch(() => mac);
-        if (now.login && !mac.login) { clearInterval(wait); geminiDialog(t, then); }
-      }, 2000);
-    };
-    acts.append(login);
-  }
-  if (!mac.login && !mac.cli) acts.append(el('p', 'hint', 'Install Gemini CLI on this Mac (brew install gemini-cli) to sign in with Google, or use a key below.'));
-  acct.append(acts);
-  const form = el('form', 'gs-choice');
-  form.append(el('b', '', 'Gemini API key'), el('p', 'hint', 'From Google AI Studio (aistudio.google.com/apikey). Free tier limits apply, then billed per use.'));
-  const inp = el('input');
-  Object.assign(inp, { name: 'key', type: 'password', placeholder: 'AIza…', autocomplete: 'off', spellcheck: false });
-  inp.setAttribute('aria-label', 'Gemini API key');
-  const save = el('button', 'btn small', 'Use this key');
-  save.type = 'submit';
-  const line = el('div', 'gs-add');
-  line.append(inp, save);
-  form.append(line);
-  form.onsubmit = async (e) => {
-    e.preventDefault();
-    save.disabled = true;
-    try { await App.GeminiSignInKey(t, inp.value); done(`Gemini helpers in ${gardenName(t)} sign in with the key`); } catch (err) { toast(friendly(err), true); save.disabled = false; }
-  };
-  wizard(el('h2', '', `Sign Gemini in to ${gardenName(t)}`), el('p', 'lead', 'Pick how Gemini helpers here sign in. It stays in this garden.'), acct, form,
-    actionsRow(wbtn(then ? 'Cancel' : 'Back', 'ghost', () => (then ? dismiss($('#wizard')) : gardenSettings(t)))));
+// allowForSignIn explains that the garden's allowed sites block the
+// sign-in and offers to allow the hosts it needs.
+function allowForSignIn(t, agent, hosts, done, back) {
+  const list = el('ul', 'hostlist');
+  for (const h of hosts) list.append(el('li', '', el('code', '', h)));
+  wizard(el('h2', '', 'Allow the sign-in'),
+    el('p', 'lead', `${gardenName(t)} only lets helpers reach sites you allow. Signing in with ${SIGN_IN[agent].account} needs:`), list,
+    el('p', 'hint', 'Helpers need these too once they’re signed in. The change takes about a minute to reach the garden.'),
+    actionsRow(wbtn('Back', 'ghost', back), wbtn('Allow and sign in', 'primary', async () => {
+      try { for (const h of hosts) await App.AllowHost(t, h); } catch (e) { toast(friendly(e), true); return; }
+      accountSignIn(t, agent, done, back);
+    })));
 }
 
 function stepWhere() {
@@ -2845,9 +2949,10 @@ function stepDetails(where) {
   const sel = el('select');
   sel.name = 'copyFrom';
   for (const [i, t] of state.targets.entries()) if (!state.fleets[keyOf(t)]?.error && t.context !== '__demo__') sel.append(new Option(`Same as ${gardenName(t)}`, String(i)));
+  sel.append(new Option('With my Claude account, once it’s ready', 'account'));
   sel.append(new Option('Paste a Claude key', 'paste'));
   sel.append(new Option('Later', ''));
-  if (sel.options.length === 2) sel.value = 'paste'; // no garden to copy from
+  if (sel.options.length === 3) sel.value = 'account'; // no garden to copy from
   creds.append(sel);
   const key = keyBlock();
   const showKey = () => { key.hidden = sel.value !== 'paste'; };
@@ -2880,14 +2985,15 @@ function stepDetails(where) {
   form.onsubmit = async (e) => {
     e.preventDefault();
     const d = Object.fromEntries(new FormData(form));
-    const copyFrom = d.copyFrom === '' || d.copyFrom === 'paste' ? null : state.targets[Number(d.copyFrom)];
+    const copyFrom = ['', 'paste', 'account'].includes(d.copyFrom) ? null : state.targets[Number(d.copyFrom)];
+    const account = d.copyFrom === 'account';
     const token = d.copyFrom === 'paste' ? (d.token || '').trim() : '';
     if (where === 'mac') {
       { const l = await App.Local(); if (!l.lima) { toast(l.hint || 'This Mac can’t run gardens yet.', true); return; } }
-      grow({ local: true, name: slug(d.name), gvisor: !!d.gvisor, cpus: Number(d.cpus), memoryGB: Number(d.memoryGB), diskGB: Number(d.diskGB), copyFrom, token });
+      grow({ local: true, name: slug(d.name), gvisor: !!d.gvisor, cpus: Number(d.cpus), memoryGB: Number(d.memoryGB), diskGB: Number(d.diskGB), copyFrom, token, account });
     } else {
       grow({ name: slug(d.name), host: d.host.trim(), user: d.user.trim(), port: Number(d.port) || 22, keyFile: (d.keyFile || '').trim(), sudoPassword: d.sudoPassword || '',
-        namespace: (d.namespace || '').trim() || 'tiny', gvisor: !!d.gvisor, trustFingerprint: '', copyFrom, token });
+        namespace: (d.namespace || '').trim() || 'tiny', gvisor: !!d.gvisor, trustFingerprint: '', copyFrom, token, account });
     }
   };
   wizard(el('h2', '', where === 'mac' ? 'Garden on this Mac' : 'Garden on another computer'), form);
@@ -2943,13 +3049,18 @@ function finish(ok, text, target) {
   $('#grow-title').textContent = ok ? `${title(wz.req.name)} is ready` : 'Setup stopped';
   const acts = $('#grow-actions');
   if (ok) {
-    $('#grow-lead').textContent = 'Everything is set up. Give it its first helper.';
     $('#grow-close').textContent = 'Later';
-    acts.append(wbtn('Plant a helper', 'primary', async () => {
-      $('#wizard').close();
-      await reloadTargets();
-      openNew(target);
-    }));
+    const plant = async () => { $('#wizard').close(); await reloadTargets(); openNew(target); };
+    if (wz.req.account) {
+      $('#grow-lead').textContent = 'Everything is set up. Sign helpers in with your Claude account, then give it its first helper.';
+      acts.append(wbtn('Sign in with Claude', 'primary', async () => {
+        await reloadTargets();
+        accountSignIn(target, 'claude', () => { toast(`Helpers in ${gardenName(target)} are signed in`); state.health = {}; plant(); }, () => { $('#wizard').close(); gardenSettings(target, 'assistants'); });
+      }));
+    } else {
+      $('#grow-lead').textContent = 'Everything is set up. Give it its first helper.';
+      acts.append(wbtn('Plant a helper', 'primary', plant));
+    }
   } else {
     $('#grow-lead').textContent = 'Nothing is lost: running setup again picks up where it stopped.';
     acts.append(wbtn('Try again', 'primary', () => grow(wz.req)));

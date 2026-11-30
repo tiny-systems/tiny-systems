@@ -132,7 +132,7 @@
       g.refused = g.refused.filter((r) => r.host !== h);
     },
     RemoveHost: async (t, host) => { await ready; const g = state.gardenSettings; g.egress.hosts = g.egress.hosts.filter((h) => h !== host); },
-    CodexOnThisMac: async () => ({ login: true, cli: true }),
+    CodexOnThisMac: async () => ({ login: true }),
     CodexUseMacLogin: async () => { await ready; state.gardenSettings.codex = { kind: 'chatgpt' }; state.health.codex = true; },
     CodexSignInKey: async (t, key) => {
       await ready;
@@ -141,10 +141,21 @@
       state.health.codex = true;
     },
     CodexSignOut: async () => { await ready; state.gardenSettings.codex = { kind: '' }; state.health.codex = false; },
-    CodexLogin: notInDemo,
-    GeminiOnThisMac: async () => ({ login: false, cli: false }),
+    GeminiOnThisMac: async () => ({ login: false }),
+    // The demo's account sign-in walks the same steps a garden's does, and
+    // signs in without a browser.
+    AgentSignIn: async (t, agent) => {
+      await ready;
+      emit('signin:step', agent, 'starting');
+      await new Promise((r) => setTimeout(r, 300));
+      emit('signin:step', agent, 'waiting');
+      await new Promise((r) => setTimeout(r, 900));
+      if (agent === 'codex') { state.gardenSettings.codex = { kind: 'chatgpt' }; state.health.codex = true; }
+      else if (agent === 'gemini') { state.gardenSettings.gemini = { kind: 'google' }; state.health.gemini = true; }
+      else Object.assign(state.gardenSettings.model, { mode: 'stored', stored: 'subscription' });
+    },
+    AgentSignInCancel: async () => {},
     GeminiUseMacLogin: notInDemo,
-    GeminiLogin: notInDemo,
     GeminiSignInKey: async (t, key) => {
       await ready;
       if (!/^AIza/.test((key || '').trim())) throw new Error('that doesn’t look like a Gemini API key: it should start with AIza');
@@ -311,8 +322,6 @@
     SetSandbox: async () => {},
     CopyCredentials: notInDemo,
     SignIn: notInDemo,
-    HasClaudeCLI: async () => false,
-    ClaudeSetupToken: notInDemo,
     UpgradeRuntime: notInDemo,
     StartVM: notInDemo,
     StopVM: notInDemo,
