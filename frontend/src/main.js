@@ -2024,7 +2024,8 @@ function gardenRow(g, f, h, gs) {
   if (n && n.diskTotalGB > 0) {
     const used = 1 - n.diskFreeGB / n.diskTotalGB;
     disk.append(el('span', '', `${n.diskFreeGB.toFixed(0)} GB free of ${n.diskTotalGB.toFixed(0)}`));
-    const bar = el('div', 'disk' + (n.diskPressure ? ' full' : used > 0.8 ? ' low' : ''));
+    const bar = el('div', 'disk' + (n.diskPressure ? ' full' : diskLow(n) ? ' low' : ''));
+    disk.title = diskSay(n);
     const fill = el('i');
     fill.style.width = `${Math.round(used * 100)}%`;
     bar.append(fill);
@@ -2266,11 +2267,24 @@ function gpSection(title) {
 
 // meter is one labelled bar: used of total, worded by say. Unknown
 // numbers (-1) show a dash.
+// A garden's disk warns below 15% free: Kubernetes stops starting
+// helpers (and may evict some) at about 10–15% free.
+const DISK_WARN_USED = 0.85;
+const diskLow = (n) => n.diskTotalGB > 0 && 1 - n.diskFreeGB / n.diskTotalGB > DISK_WARN_USED;
+function diskSay(n) {
+  if (n.diskPressure) return 'Out of disk: new helpers can’t start until space is freed. Clean up old containers on the garden page.';
+  if (diskLow(n)) return 'Getting low: below about 10% free, Kubernetes stops starting helpers. Clean up old containers on the garden page.';
+  return 'Plenty of room. Kubernetes stops starting helpers only below about 10–15% free.';
+}
+
 function meter(label, used, total, say, pressure = false, unknown = false) {
   const box = el('div', 'meter');
   const ok = !unknown && used >= 0 && total > 0;
   const frac = ok ? Math.min(1, used / total) : 0;
-  const lvl = pressure || frac > 0.9 ? ' bad' : frac > 0.75 ? ' warn' : '';
+  // Disk is fine until Kubernetes' own floor gets near (it stops helpers
+  // at about 10–15% free); processor and memory warn earlier.
+  const warnAt = label === 'Disk' ? DISK_WARN_USED : 0.75;
+  const lvl = pressure || (label !== 'Disk' && frac > 0.9) ? ' bad' : frac > warnAt ? ' warn' : '';
   const top = el('div', 'meter-top');
   top.append(el('b', '', label), el('span', '', ok ? say(used, total) : 'not reported'));
   const bar = el('div', 'meter-bar' + lvl);

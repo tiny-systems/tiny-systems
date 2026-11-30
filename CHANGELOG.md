@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Disk bars** warn below 15% free instead of 20%, closer to where
+  Kubernetes actually stops starting helpers, and say so on hover.
 - **Sandboxed** on a garden explains itself on hover: what gVisor adds,
   and what helpers share with the machine without it.
 
