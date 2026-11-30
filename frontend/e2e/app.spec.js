@@ -366,7 +366,7 @@ test('garden settings: Codex sign-in can be removed and added back with a key', 
   await dlg.locator('.gs-sec', { hasText: 'Codex sign-in' }).getByRole('button', { name: 'Remove' }).click();
   await page.locator('#confirm-dialog').getByRole('button', { name: 'Remove' }).click();
   await expect(dlg).toContainText('Codex helpers can’t sign in here yet.');
-  await dlg.getByRole('button', { name: 'Sign in…' }).click();
+  await dlg.locator('.gs-sec', { hasText: 'Codex sign-in' }).getByRole('button', { name: 'Sign in…' }).click();
   await expect(dlg).toContainText('Use this Mac’s ChatGPT login');
   await dlg.locator('input[name=key]').fill('sk-ant-api03-nope');
   await dlg.getByRole('button', { name: 'Use this key' }).click();
@@ -403,4 +403,24 @@ test('Claude Code sessions on this Mac are listed and move into a garden', async
   await expect(page.locator('#new-continue')).toBeChecked();
   await page.locator('#new-agent').getByRole('radio', { name: /Codex/ }).click();
   await expect(page.locator('#new-continue-row')).toBeHidden();
+});
+
+test('Gemini is the third assistant: not signed in on the demo garden until a key is added', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#new-btn').click();
+  await page.locator('#new-agent').getByRole('radio', { name: /Gemini/ }).click();
+  const note = page.locator('#new-agent-note');
+  await expect(note).toContainText('Gemini isn’t signed in on');
+  await note.getByRole('button', { name: 'Sign it in…' }).click();
+  const dlg = page.locator('#wizard');
+  await expect(dlg).toContainText('Sign Gemini in to');
+  await dlg.locator('input[name=key]').fill('sk-nope');
+  await dlg.getByRole('button', { name: 'Use this key' }).click();
+  await expect(page.locator('#toast')).toContainText('AIza');
+  await dlg.locator('input[name=key]').fill('AIzaSyDemo');
+  await dlg.getByRole('button', { name: 'Use this key' }).click();
+  // Back in New helper, Gemini still picked and signed in now.
+  await expect(page.locator('#new-dialog')).toBeVisible();
+  await expect(page.locator('#new-agent [aria-checked=true]')).toContainText('Gemini');
+  await expect(note).toBeHidden();
 });

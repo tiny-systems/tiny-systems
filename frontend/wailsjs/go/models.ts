@@ -27,6 +27,7 @@ export namespace fleet {
 	    runtimeMissing?: string[];
 	    signIn: string;
 	    codex: boolean;
+	    gemini: boolean;
 	    sandbox?: string;
 	    sandboxAvailable: boolean;
 	
@@ -40,6 +41,7 @@ export namespace fleet {
 	        this.runtimeMissing = source["runtimeMissing"];
 	        this.signIn = source["signIn"];
 	        this.codex = source["codex"];
+	        this.gemini = source["gemini"];
 	        this.sandbox = source["sandbox"];
 	        this.sandboxAvailable = source["sandboxAvailable"];
 	    }
@@ -609,6 +611,18 @@ export namespace main {
 		    return a;
 		}
 	}
+	export class GeminiSignIn {
+	    kind: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new GeminiSignIn(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.kind = source["kind"];
+	    }
+	}
 	export class ModelKey {
 	    mode: string;
 	    kind?: string;
@@ -652,6 +666,7 @@ export namespace main {
 	    refused: sessions.Refusal[];
 	    model: ModelKey;
 	    codex: CodexSignIn;
+	    gemini: GeminiSignIn;
 	
 	    static createFrom(source: any = {}) {
 	        return new GardenSettings(source);
@@ -663,6 +678,7 @@ export namespace main {
 	        this.refused = this.convertValues(source["refused"], sessions.Refusal);
 	        this.model = this.convertValues(source["model"], ModelKey);
 	        this.codex = this.convertValues(source["codex"], CodexSignIn);
+	        this.gemini = this.convertValues(source["gemini"], GeminiSignIn);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -683,6 +699,21 @@ export namespace main {
 		    return a;
 		}
 	}
+	export class GeminiOnMac {
+	    login: boolean;
+	    cli: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new GeminiOnMac(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.login = source["login"];
+	        this.cli = source["cli"];
+	    }
+	}
+	
 	export class InstallRequest {
 	    name: string;
 	    host: string;

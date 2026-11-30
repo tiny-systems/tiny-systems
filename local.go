@@ -234,7 +234,7 @@ func freeAPIPort() int {
 func (a *App) Health(t Target) (fleet.Health, error) {
 	var h fleet.Health
 	if isDemo(t) {
-		return fleet.Health{SignIn: fleet.SignInStored, Codex: true, Sandbox: "gvisor", SandboxAvailable: true}, nil
+		return fleet.Health{SignIn: fleet.SignInStored, Codex: true, Gemini: false, Sandbox: "gvisor", SandboxAvailable: true}, nil
 	}
 	err := a.withStore(t, func(ctx context.Context, s *fleet.Client) error {
 		var err error

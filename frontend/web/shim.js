@@ -142,6 +142,16 @@
     },
     CodexSignOut: async () => { await ready; state.gardenSettings.codex = { kind: '' }; state.health.codex = false; },
     CodexLogin: notInDemo,
+    GeminiOnThisMac: async () => ({ login: false, cli: false }),
+    GeminiUseMacLogin: notInDemo,
+    GeminiLogin: notInDemo,
+    GeminiSignInKey: async (t, key) => {
+      await ready;
+      if (!/^AIza/.test((key || '').trim())) throw new Error('that doesn’t look like a Gemini API key: it should start with AIza');
+      state.gardenSettings.gemini = { kind: 'apikey' };
+      state.health.gemini = true;
+    },
+    GeminiSignOut: async () => { await ready; state.gardenSettings.gemini = { kind: '' }; state.health.gemini = false; },
     ClaudeSignOut: async () => { await ready; Object.assign(state.gardenSettings.model, { mode: 'none', stored: '' }); },
     SetGateway: async (t, on) => { await ready; const m = state.gardenSettings.model; m.mode = on ? 'gateway' : 'stored'; m.kind = on ? 'oauth' : ''; },
     SetFederation: notInDemo,

@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- **Gemini, a third assistant.** New helper offers Google's Gemini CLI
+  beside Claude Code and Codex. Sign it in from a garden's settings with
+  the Google login Gemini CLI saved on this Mac, or a Gemini API key. Its
+  chat, steps, to-do list and memory gauge read from Gemini's own
+  conversation log; **Compact** sends `/compress`. A garden whose runtime
+  predates Gemini shows as needing an upgrade.
+- **Each helper holds only its own sign-in.** A Claude helper no longer
+  receives the Codex or Gemini login stored in the same garden, and the
+  other way round.
+
 ## 0.1.17
 
 - **See a helper start.** In place of a spinner, a starting helper shows

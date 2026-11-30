@@ -23,6 +23,7 @@ type GardenSettings struct {
 	Refused []fleet.Refusal `json:"refused"`
 	Model   ModelKey        `json:"model"`
 	Codex   CodexSignIn     `json:"codex"`
+	Gemini  GeminiSignIn    `json:"gemini"`
 }
 
 // ModelKey says where a garden keeps its Claude sign-in.
@@ -86,6 +87,7 @@ func (a *App) GardenSettings(t Target) (GardenSettings, error) {
 		}
 		if env != nil {
 			out.Codex.Kind = codexKind(env.Data)
+			out.Gemini.Kind = geminiKind(env.Data)
 			if h.SignIn == fleet.SignInStored {
 				out.Model.Stored = claudeStoredKind(env.Data)
 			}
@@ -269,8 +271,9 @@ func demoGardenSettings() GardenSettings {
 			{Host: "registry.yarnpkg.com", Count: 6, Last: now.Add(-4 * time.Minute)},
 			{Host: "telemetry.example.dev", Count: 2, Last: now.Add(-31 * time.Minute)},
 		},
-		Model: ModelKey{Mode: fleet.SignInGateway, Kind: "oauth"},
-		Codex: CodexSignIn{Kind: kindChatGPT},
+		Model:  ModelKey{Mode: fleet.SignInGateway, Kind: "oauth"},
+		Codex:  CodexSignIn{Kind: kindChatGPT},
+		Gemini: GeminiSignIn{Kind: ""},
 	}
 }
 

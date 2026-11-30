@@ -134,6 +134,26 @@ export function Gardens() {
   return window['go']['main']['App']['Gardens']();
 }
 
+export function GeminiLogin() {
+  return window['go']['main']['App']['GeminiLogin']();
+}
+
+export function GeminiOnThisMac() {
+  return window['go']['main']['App']['GeminiOnThisMac']();
+}
+
+export function GeminiSignInKey(arg1, arg2) {
+  return window['go']['main']['App']['GeminiSignInKey'](arg1, arg2);
+}
+
+export function GeminiSignOut(arg1) {
+  return window['go']['main']['App']['GeminiSignOut'](arg1);
+}
+
+export function GeminiUseMacLogin(arg1) {
+  return window['go']['main']['App']['GeminiUseMacLogin'](arg1);
+}
+
 export function GetSettings() {
   return window['go']['main']['App']['GetSettings']();
 }

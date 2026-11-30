@@ -69,6 +69,16 @@ export function GardenSettings(arg1:main.Target):Promise<main.GardenSettings>;
 
 export function Gardens():Promise<Array<main.Garden>>;
 
+export function GeminiLogin():Promise<void>;
+
+export function GeminiOnThisMac():Promise<main.GeminiOnMac>;
+
+export function GeminiSignInKey(arg1:main.Target,arg2:string):Promise<void>;
+
+export function GeminiSignOut(arg1:main.Target):Promise<void>;
+
+export function GeminiUseMacLogin(arg1:main.Target):Promise<void>;
+
 export function GetSettings():Promise<main.Settings>;
 
 export function HasClaudeCLI():Promise<boolean>;

@@ -1,6 +1,6 @@
 # Tiny Systems
 
-Claude Code and Codex helpers that work on your own computers. You give a
+Claude Code, Codex and Gemini helpers that work on your own computers. You give a
 helper a task; it works through it, asks when it needs your call, and never
 holds your keys. This is the Mac app. The engine underneath is
 [tiny](https://github.com/tiny-systems/tiny).
@@ -55,7 +55,7 @@ picked.
   a chart, a report) it appears in the conversation, images inline; the
   file stays on the garden until you open or save it. The + beside a
   garden's name starts one there. **New helper** asks which assistant
-  to run, Claude Code or Codex, remembers the last one picked on each
+  to run, Claude Code, Codex or Gemini, remembers the last one picked on each
   garden, and says when that garden can't sign it in yet. A helper
   that's starting shows each stage (finding a machine, downloading its
   software, preparing the workspace, starting the agent) with the one
@@ -74,7 +74,9 @@ picked.
   remove it, move it out of every helper (into the site filter) or
   switch to Claude Console federation, where no key is stored at all.
   Codex signs in there too: with this Mac's ChatGPT login (or a fresh
-  `codex login` it opens in Terminal), or with an OpenAI API key.
+  `codex login` it opens in Terminal), or with an OpenAI API key. So does
+  Gemini: with the Google login Gemini CLI saved on this Mac, or a Gemini
+  API key.
 - **A garden's page.** Click a garden's name (in the list or on Gardens)
   to open its own page: how busy its computer is (processor, memory,
   disk), what needs a look (a helper whose software won't download, one

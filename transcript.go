@@ -41,7 +41,7 @@ type TranscriptView struct {
 	// None means the agent hasn't written a log (or isn't running and
 	// none was read before).
 	None bool `json:"none"`
-	// Agent is "claude" or "codex", from the log's location.
+	// Agent is "claude", "codex" or "gemini", from the log's location.
 	Agent string `json:"agent,omitempty"`
 	// Usage is how full the model's context is and what it has generated.
 	Usage fleet.TranscriptUsage `json:"usage"`
@@ -160,6 +160,9 @@ func (st *transcriptState) view(have int) TranscriptView {
 func agentOf(path string) string {
 	if strings.Contains(path, "/.codex/") {
 		return "codex"
+	}
+	if strings.Contains(path, "/.gemini/") {
+		return "gemini"
 	}
 	return "claude"
 }

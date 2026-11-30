@@ -512,7 +512,7 @@ function tabbar(r) {
   for (const [m, label, hint] of [
     ['chat', 'Chat', ''],
     ['changes', 'Changes', 'What it changed in the project'],
-    ['terminal', 'Terminal', 'Its Claude Code or Codex session'],
+    ['terminal', 'Terminal', 'Its Claude Code, Codex or Gemini session'],
     ['shell', 'Shell', 'A plain shell on its files, beside the agent'],
   ]) {
     const b = el('button', '', label);
@@ -560,7 +560,9 @@ function usagePill(r) {
   const tx = state.trx;
   const u = tx.for === `${r.key}/${r.name}` ? tx.usage : null;
   if (!u || !u.context) return null;
-  const win = u.window || (u.context > 200000 ? 1000000 : 200000);
+  // Gemini's models hold a million tokens; Claude's 200k unless the
+  // conversation has already passed that.
+  const win = u.window || ((tx.agent === 'gemini' || u.context > 200000) ? 1000000 : 200000);
   const pct = Math.min(100, Math.round((u.context / win) * 100));
   const b = el('button', 'usage' + (pct >= 85 ? ' full' : pct >= 70 ? ' warn' : ''));
   b.title = 'How full its memory is';
@@ -579,7 +581,8 @@ function usagePill(r) {
       [`${kTokens(u.output)} tokens written so far`, '', null],
     ];
     if (r.attachable) {
-      items.push(['Compact the conversation', '', () => send('/compact', `${helperName(r.name)} will compact its conversation`)]);
+      const compact = tx.agent === 'gemini' ? '/compress' : '/compact';
+      items.push(['Compact the conversation', '', () => send(compact, `${helperName(r.name)} will compact its conversation`)]);
       if ((tx.agent || 'claude') === 'claude') {
         for (const [id, label] of [['sonnet', 'Sonnet'], ['opus', 'Opus']]) {
           if (!new RegExp(id).test(u.model || '')) items.push([`Switch to ${label}`, '', () => send(`/model ${id}`, `${helperName(r.name)} switches to ${label}`)]);
@@ -1140,6 +1143,11 @@ const SLASH = {
     ['/new', 'Start a fresh conversation'],
     ['/review', 'Review the changes so far'],
     ['/init', 'Write an AGENTS.md that explains the project'],
+  ],
+  gemini: [
+    ['/compress', 'Shorten the conversation to free up room'],
+    ['/clear', 'Start a fresh conversation'],
+    ['/init', 'Write a GEMINI.md that explains the project'],
   ],
 };
 
@@ -2265,7 +2273,29 @@ async function gardenSettings(t) {
       key.append(row(...acts));
       if (m.mode !== 'none' && eg.mode !== 'allowlist') key.append(el('p', 'hint', 'Keeping the key out of helpers needs “Sites you allow”: the filter is where the key lives.'));
     }
-    body.replaceChildren(net, key, codexSection());
+    body.replaceChildren(net, key, codexSection(), geminiSection());
+  }
+  function geminiSection() {
+    const sec = el('section', 'gs-sec');
+    sec.append(el('h3', '', 'Gemini sign-in'));
+    const kind = gs.gemini?.kind || '';
+    const row = (...b) => { const a = el('div', 'gs-acts'); a.append(...b); return a; };
+    const btn = (label, fn, cls = 'btn small') => { const b = el('button', cls, label); b.type = 'button'; b.onclick = fn; return b; };
+    sec.append(el('p', '', kind === 'google' ? 'Gemini helpers sign in with your Google account.'
+      : kind === 'apikey' ? 'Gemini helpers sign in with a Gemini API key.'
+      : 'Gemini helpers can’t sign in here yet.'));
+    const acts = [btn(kind ? 'Replace…' : 'Sign in…', () => geminiDialog(t), kind ? 'btn small' : 'btn small primary')];
+    if (kind) acts.push(btn('Remove', async () => {
+      if (await ask({ title: 'Remove the Gemini sign-in?', body: 'New Gemini helpers can’t sign in until you add one. Helpers already running keep working.', ok: 'Remove', keep: 'Keep' })) act(() => App.GeminiSignOut(t), 'Gemini sign-in removed')();
+    }, 'btn small danger-text'));
+    sec.append(row(...acts));
+    const eg = gs.egress || {};
+    const google = ['generativelanguage.googleapis.com', 'cloudcode-pa.googleapis.com', 'oauth2.googleapis.com'];
+    const allowed = (h) => (eg.hosts || []).some((x) => x === h || x === '.googleapis.com');
+    if (kind && eg.mode === 'allowlist' && !google.every(allowed)) {
+      sec.append(el('p', 'hint warn', `Gemini talks to ${google.filter((h) => !allowed(h)).join(', ')}, which aren’t on the allowed sites above.`));
+    }
+    return sec;
   }
   function codexSection() {
     const sec = el('section', 'gs-sec');
@@ -2493,7 +2523,7 @@ function openNew(target) {
 
 /* The assistant a new helper runs. Each garden remembers the last one
    picked there, and the form says when the garden can't sign it in. */
-const AGENT_NAMES = { '': 'Claude Code', codex: 'Codex' };
+const AGENT_NAMES = { '': 'Claude Code', codex: 'Codex', gemini: 'Gemini' };
 function lastAgent(key) {
   try { return localStorage.getItem(`agent:${key}`) || ''; } catch { return ''; }
 }
@@ -2517,13 +2547,14 @@ async function agentNote() {
   let h = state.health[key]?.h;
   if (!h) { try { h = await App.Health(t); state.health[key] = { ...(state.health[key] || {}), h, at: Date.now() }; } catch { return; } }
   if (key !== $('#new-garden').value || agent !== $('#new-agent-value').value) return;
-  const missing = agent === 'codex' ? !h.codex : h.signIn === 'none';
+  const missing = agent === 'codex' ? !h.codex : agent === 'gemini' ? !h.gemini : h.signIn === 'none';
   if (!missing) return;
   const link = el('button', 'linkish', 'Sign it in…');
   link.type = 'button';
   link.onclick = () => {
     $('#new-dialog').close();
     if (agent === 'codex') codexDialog(t, () => { state.health = {}; openNew(t); setAgent('codex'); });
+    else if (agent === 'gemini') geminiDialog(t, () => { state.health = {}; openNew(t); setAgent('gemini'); });
     else signInDialog(t);
   };
   note.replaceChildren(`${AGENT_NAMES[agent]} isn’t signed in on ${gardenName(t)} yet, so it can’t work there. `, link);
@@ -2583,8 +2614,8 @@ for (const b of document.querySelectorAll('#new-source button')) b.onclick = () 
 function showFolder() {
   const f = newFolder;
   $('#new-folder-name').textContent = f ? f.path.replace(/^\/Users\/[^/]+/, '~') : 'No folder chosen';
-  // The conversation found in the folder is Claude Code's: a Codex
-  // helper starts fresh.
+  // The conversation found in the folder is Claude Code's: a Codex or
+  // Gemini helper starts fresh.
   const claude = !$('#new-agent-value').value;
   $('#new-continue-row').hidden = !f?.session || !claude;
   $('#new-continue').checked = !!f?.session && claude;
@@ -2733,6 +2764,56 @@ async function codexDialog(t, then) {
     try { await App.CodexSignInKey(t, inp.value); done(`Codex helpers in ${gardenName(t)} sign in with the key`); } catch (err) { toast(friendly(err), true); save.disabled = false; }
   };
   wizard(el('h2', '', `Sign Codex in to ${gardenName(t)}`), el('p', 'lead', 'Pick how Codex helpers here sign in. It stays in this garden.'), chat, form,
+    actionsRow(wbtn(then ? 'Cancel' : 'Back', 'ghost', () => (then ? dismiss($('#wizard')) : gardenSettings(t)))));
+}
+
+/* Gemini signs in with a Google account (the login Gemini CLI saves on
+   this Mac, copied to the garden) or with a Gemini API key. */
+async function geminiDialog(t, then) {
+  let mac = { login: false, cli: false };
+  try { mac = await App.GeminiOnThisMac(); } catch {}
+  const done = (msg) => { $('#wizard').close(); toast(msg); state.health = {}; if (then) then(); else gardenSettings(t); };
+  const acct = el('div', 'gs-choice');
+  acct.append(el('b', '', 'Google account'), el('p', 'hint', 'Uses your Google account’s Gemini plan. The login Gemini CLI saved on this Mac is copied to the garden; Gemini keeps it fresh in each helper.'));
+  const acts = el('div', 'gs-acts');
+  if (mac.login) {
+    const use = el('button', 'btn small primary', 'Use this Mac’s Google login');
+    use.type = 'button';
+    use.onclick = async () => { use.disabled = true; try { await App.GeminiUseMacLogin(t); done(`Gemini helpers in ${gardenName(t)} sign in with Google`); } catch (e) { toast(friendly(e), true); use.disabled = false; } };
+    acts.append(use);
+  }
+  if (mac.cli) {
+    const login = el('button', 'btn small', mac.login ? 'Sign in again…' : 'Sign in with Google…');
+    login.type = 'button';
+    login.onclick = async () => {
+      try { await App.GeminiLogin(); } catch (e) { toast(friendly(e), true); return; }
+      toast('In Terminal, pick Sign in with Google, finish in the browser, then quit Gemini');
+      const wait = setInterval(async () => {
+        if (!$('#wizard').open) { clearInterval(wait); return; }
+        const now = await App.GeminiOnThisMac().catch(() => mac);
+        if (now.login && !mac.login) { clearInterval(wait); geminiDialog(t, then); }
+      }, 2000);
+    };
+    acts.append(login);
+  }
+  if (!mac.login && !mac.cli) acts.append(el('p', 'hint', 'Install Gemini CLI on this Mac (brew install gemini-cli) to sign in with Google, or use a key below.'));
+  acct.append(acts);
+  const form = el('form', 'gs-choice');
+  form.append(el('b', '', 'Gemini API key'), el('p', 'hint', 'From Google AI Studio (aistudio.google.com/apikey). Free tier limits apply, then billed per use.'));
+  const inp = el('input');
+  Object.assign(inp, { name: 'key', type: 'password', placeholder: 'AIza…', autocomplete: 'off', spellcheck: false });
+  inp.setAttribute('aria-label', 'Gemini API key');
+  const save = el('button', 'btn small', 'Use this key');
+  save.type = 'submit';
+  const line = el('div', 'gs-add');
+  line.append(inp, save);
+  form.append(line);
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    save.disabled = true;
+    try { await App.GeminiSignInKey(t, inp.value); done(`Gemini helpers in ${gardenName(t)} sign in with the key`); } catch (err) { toast(friendly(err), true); save.disabled = false; }
+  };
+  wizard(el('h2', '', `Sign Gemini in to ${gardenName(t)}`), el('p', 'lead', 'Pick how Gemini helpers here sign in. It stays in this garden.'), acct, form,
     actionsRow(wbtn(then ? 'Cancel' : 'Back', 'ghost', () => (then ? dismiss($('#wizard')) : gardenSettings(t)))));
 }
 
