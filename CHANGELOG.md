@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.19
 
 - **Turning on a garden's internet allow-list no longer cuts off its
   helpers.** Helpers already in the garden move onto the new route (each
