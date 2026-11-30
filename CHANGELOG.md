@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.20
 
 - **Move a helper to another garden.** A helper's **…** menu has **Move
   to another garden**: a helper starts there with the same assistant and
