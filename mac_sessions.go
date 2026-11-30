@@ -14,6 +14,7 @@ import (
 // could carry on with: its folder, what it started with, and when it was
 // last written.
 type MacSession struct {
+	Agent  string    `json:"agent"` // claude or codex
 	Dir    string    `json:"dir"`
 	Name   string    `json:"name"`
 	First  string    `json:"first"`
@@ -27,13 +28,39 @@ const (
 	firstPromptMax  = 140
 )
 
-// MacSessions lists recent Claude Code conversations on this Mac, newest
-// first, one per folder, only for folders that still exist and aren't
-// home itself. Moving one to a garden is New helper with that folder and
-// its conversation.
+// MacSessions lists recent Claude Code and Codex conversations on this
+// Mac, newest first, one per folder and assistant, only for folders that
+// still exist and aren't home itself. Moving one to a garden is New
+// helper with that folder, that assistant and its conversation.
 func (a *App) MacSessions() []MacSession {
 	home, _ := os.UserHomeDir()
-	return macSessionsIn(filepath.Join(home, ".claude", "projects"), home, time.Now())
+	now := time.Now()
+	out := append(macSessionsIn(filepath.Join(home, ".claude", "projects"), home, now), codexMacSessions(codexSessionsRoot(), home, now)...)
+	slices.SortFunc(out, func(a, b MacSession) int { return b.At.Compare(a.At) })
+	if len(out) > macSessionsMax {
+		out = out[:macSessionsMax]
+	}
+	return out
+}
+
+// codexMacSessions is MacSessions' Codex half.
+func codexMacSessions(root, home string, now time.Time) []MacSession {
+	out := []MacSession{}
+	seen := map[string]bool{}
+	for _, r := range codexRollouts(root, now, macSessionsDays) {
+		if r.Cwd == home || seen[r.Cwd] {
+			continue
+		}
+		if st, err := os.Stat(r.Cwd); err != nil || !st.IsDir() {
+			continue
+		}
+		seen[r.Cwd] = true
+		out = append(out, MacSession{
+			Agent: agentCodex, Dir: r.Cwd, Name: filepath.Base(r.Cwd), First: r.First, At: r.At,
+			Recent: now.Sub(r.At) < 90*time.Second,
+		})
+	}
+	return out
 }
 
 func macSessionsIn(root, home string, now time.Time) []MacSession {
@@ -64,7 +91,7 @@ func macSessionsIn(root, home string, now time.Time) []MacSession {
 		}
 		seen[cwd] = true
 		out = append(out, MacSession{
-			Dir: cwd, Name: filepath.Base(cwd), First: first, At: at,
+			Agent: agentClaude, Dir: cwd, Name: filepath.Base(cwd), First: first, At: at,
 			Recent: now.Sub(at) < 90*time.Second,
 		})
 	}

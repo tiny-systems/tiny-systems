@@ -182,6 +182,14 @@ export function Monitor(arg1) {
   return window['go']['main']['App']['Monitor'](arg1);
 }
 
+export function MoveHelper(arg1, arg2, arg3) {
+  return window['go']['main']['App']['MoveHelper'](arg1, arg2, arg3);
+}
+
+export function MoveToMac(arg1, arg2) {
+  return window['go']['main']['App']['MoveToMac'](arg1, arg2);
+}
+
 export function NewSession(arg1, arg2) {
   return window['go']['main']['App']['NewSession'](arg1, arg2);
 }

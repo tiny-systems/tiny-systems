@@ -363,11 +363,18 @@ func (a *App) NewSession(t Target, req NewSessionRequest) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if req.Continue && !info.Session {
-			return "", fmt.Errorf("Claude Code has no conversation for %s", info.Path)
-		}
-		if req.Continue && req.Agent != "" && req.Agent != agentClaude {
-			return "", errors.New("only Claude Code conversations can be continued")
+		switch {
+		case !req.Continue:
+		case req.Agent == "" || req.Agent == agentClaude:
+			if !info.Session {
+				return "", fmt.Errorf("Claude Code has no conversation for %s", info.Path)
+			}
+		case req.Agent == agentCodex:
+			if !info.Codex {
+				return "", fmt.Errorf("Codex has no conversation for %s", info.Path)
+			}
+		default:
+			return "", errors.New("only Claude Code and Codex conversations can be continued")
 		}
 		req.Dir = info.Path
 	}
@@ -386,7 +393,7 @@ func (a *App) NewSession(t Target, req NewSessionRequest) (string, error) {
 	})
 	if err == nil && req.Dir != "" {
 		a.setShipping(t, name, "waiting for a machine")
-		go a.ship(t, store, name, req.Dir, req.Continue)
+		go a.ship(t, store, name, req.Dir, req.Agent, req.Continue)
 	}
 	return name, err
 }

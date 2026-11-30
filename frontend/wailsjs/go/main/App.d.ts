@@ -93,6 +93,10 @@ export function MacSessions():Promise<Array<main.MacSession>>;
 
 export function Monitor(arg1:main.Target):Promise<fleet.Monitor>;
 
+export function MoveHelper(arg1:main.Target,arg2:string,arg3:main.Target):Promise<string>;
+
+export function MoveToMac(arg1:main.Target,arg2:string):Promise<main.MovedHome>;
+
 export function NewSession(arg1:main.Target,arg2:main.NewSessionRequest):Promise<string>;
 
 export function Notify(arg1:string,arg2:string):Promise<void>;

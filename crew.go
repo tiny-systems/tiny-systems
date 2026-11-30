@@ -225,6 +225,9 @@ type FolderInfo struct {
 	// Recent is set when that conversation was written in the last 90
 	// seconds: Claude Code is probably still running there.
 	Recent bool `json:"recent"`
+	// Codex and CodexRecent say the same of a Codex conversation.
+	Codex       bool `json:"codex"`
+	CodexRecent bool `json:"codexRecent"`
 }
 
 // Folder describes a folder for the New helper form.
@@ -241,6 +244,10 @@ func (a *App) Folder(dir string) (FolderInfo, error) {
 	if t, err := conversationFor(dir); err == nil {
 		info.Session = true
 		info.Recent = time.Since(mtime(t)) < 90*time.Second
+	}
+	if t, err := codexConversationFor(dir); err == nil {
+		info.Codex = true
+		info.CodexRecent = time.Since(mtime(t)) < 90*time.Second
 	}
 	return info, nil
 }
@@ -356,7 +363,7 @@ const workspaceSlug = "-workspace-repo"
 // ship sends a local folder (and, to continue it, its Claude Code
 // conversation) into a new helper once its pod runs. Progress shows as the
 // helper's startup stage; a failure shows as a toast and in the stage.
-func (a *App) ship(t Target, store *fleet.Client, name, dir string, withSession bool) {
+func (a *App) ship(t Target, store *fleet.Client, name, dir, agent string, withSession bool) {
 	defer guard("ship", nil)
 	set := func(stage string) { a.setShipping(t, name, stage) }
 	defer a.setShipping(t, name, "")
@@ -399,13 +406,17 @@ func (a *App) ship(t Target, store *fleet.Client, name, dir string, withSession 
 		return
 	}
 	if withSession {
-		set("sending the Claude Code conversation")
-		stage, err := stageConversation(dir)
+		stageFn, into, what := stageConversation, "/workspace/.claude/projects/"+workspaceSlug, "Claude Code"
+		if agent == agentCodex {
+			stageFn, into, what = stageCodexConversation, "/workspace/.codex/sessions", "Codex"
+		}
+		set("sending the " + what + " conversation")
+		stage, err := stageFn(dir)
 		if err != nil {
 			fail(err)
 			return
 		}
-		err = store.PushTree(ctx, pod, "/workspace/.claude/projects/"+workspaceSlug, stage, nil)
+		err = store.PushTree(ctx, pod, into, stage, nil)
 		_ = os.RemoveAll(stage)
 		if err != nil {
 			fail(err)

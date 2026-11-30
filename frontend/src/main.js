@@ -312,14 +312,18 @@ function macGroup(q) {
   g.type = 'button';
   g.setAttribute('aria-expanded', String(macOpen || !!q));
   g.append(el('span', 'mac-chev', '›'), el('span', 'gn', ''));
-  g.lastChild.append(el('b', '', 'On this Mac'), el('span', 'gm', `${list.length} Claude Code ${list.length === 1 ? 'session' : 'sessions'}`));
+  const kinds = new Set(list.map((m) => m.agent || 'claude'));
+  const what = kinds.size > 1 ? '' : kinds.has('codex') ? 'Codex ' : 'Claude Code ';
+  g.lastChild.append(el('b', '', 'On this Mac'), el('span', 'gm', `${list.length} ${what}${list.length === 1 ? 'session' : 'sessions'}`));
   g.onclick = () => { macOpen = !macOpen; try { localStorage.setItem('macOpen', macOpen ? '1' : '0'); } catch {} renderList(); };
   const out = [g];
   if (!macOpen && !q) return out;
   for (const m of list) {
     const r = el('div', 'mac-row');
     const txt = el('div', 'mac-txt');
-    txt.append(el('b', '', m.name), el('span', '', m.first || m.dir));
+    const head = el('b', '', m.name);
+    if (m.agent === 'codex') head.append(el('span', 'chip', 'Codex'));
+    txt.append(head, el('span', '', m.first || m.dir));
     r.title = m.dir;
     const when = el('span', 'mac-at', m.recent ? 'open now' : ago(m.at));
     const mv = el('button', 'btn small', 'Move to garden');
@@ -334,9 +338,9 @@ async function moveToGarden(m) {
   let info;
   try { info = await App.Folder(m.dir); } catch (e) { toast(friendly(e), true); return; }
   openNew();
-  setAgent('');
-  setSource('folder');
   newFolder = info;
+  setAgent(m.agent === 'codex' ? 'codex' : '');
+  setSource('folder');
   showFolder();
 }
 
@@ -605,6 +609,8 @@ function helperMenu(r) {
     else if (r.kind !== 'done') items.push(['Pause', '', () => run(`${helperName(r.name)} paused`, () => App.Pause(t, r.name))]);
   }
   items.push(['Send to another helper…', '', () => deliverDialog(r)]);
+  if (!r.command && otherGardens(r.key).length) items.push(['Move to another garden…', '', () => moveDialog(r)]);
+  if (!r.command) items.push(['Move to this Mac…', '', () => moveHome(r)]);
   items.push(['Export conversation…', '', () => App.ExportConversation(t, r.name).then((p) => { if (p) toast(`Saved to ${p.replace(/^\/Users\/[^/]+/, '~')}`); }, (e) => toast(friendly(e), true))]);
   items.push(['Copy session ID', '', () => navigator.clipboard?.writeText(r.name).then(() => toast('Copied'))]);
   items.push(['Remove helper…', 'danger', () => confirmRemove(r)]);
@@ -1656,6 +1662,57 @@ function deliverDialog(r) {
     } catch (err) { toast(friendly(err), true); send.disabled = false; }
   };
   wizard(el('h2', '', `Send from ${helperName(r.name)} to another helper`), form);
+}
+
+// moveHome brings a helper's project and conversation into a new folder
+// on this Mac and pauses the helper.
+async function moveHome(r) {
+  if (r.paused || !r.attachable) { toast(`Resume ${helperName(r.name)} first: its files are read from its running machine`, true); return; }
+  try {
+    const m = await App.MoveToMac(targetOf(r.key), r.name);
+    if (!m?.dest) return;
+    const where = m.dest.replace(/^\/Users\/[^/]+/, '~');
+    if (m.resume) {
+      const cmd = `cd ${JSON.stringify(m.dest)} && ${m.resume}`;
+      navigator.clipboard?.writeText(cmd).catch(() => {});
+      toast(`${helperName(r.name)} is in ${where} and resting. To carry on, paste the copied command into Terminal: ${m.resume}`);
+    } else {
+      toast(`${helperName(r.name)}’s project is in ${where}; its conversation stays in the garden. ${helperName(r.name)} is resting.`);
+    }
+    refresh();
+  } catch (e) { toast(friendly(e), true); }
+}
+
+const otherGardens = (key) => state.targets.filter((t) => keyOf(t) !== key && !state.fleets[keyOf(t)]?.error);
+
+// moveDialog moves a helper, workspace and conversation, into another
+// garden; the original rests behind as the copy to go back to.
+function moveDialog(r) {
+  const gardens = otherGardens(r.key);
+  const form = el('form');
+  form.style.cssText = 'padding:0;display:flex;flex-direction:column;gap:13px';
+  const to = el('label', 'field');
+  const sel = el('select');
+  for (const t of gardens) sel.append(new Option(gardenName(t), keyOf(t)));
+  to.append('To', sel);
+  const go = el('button', 'btn primary', 'Move');
+  go.type = 'submit';
+  form.append(to,
+    el('p', 'hint', `${helperName(r.name)}’s project (uncommitted changes included) and conversation go to a new helper there, which carries on where it left off. It uses that garden’s sign-ins. The original is paused, not removed: remove it once you’re happy.`),
+    actionsRow(wbtn('Cancel', 'ghost', () => dismiss($('#wizard'))), go));
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const t = targetOf(sel.value);
+    go.disabled = true;
+    try {
+      const name = await App.MoveHelper(targetOf(r.key), r.name, t);
+      $('#wizard').close();
+      toast(`Moving ${helperName(r.name)} to ${gardenName(t)}`);
+      await refresh();
+      select(keyOf(t), name);
+    } catch (err) { toast(friendly(err), true); go.disabled = false; }
+  };
+  wizard(el('h2', '', `Move ${helperName(r.name)} to another garden`), form);
 }
 
 /* Modals: one rule for every dialog. A click on the dimmed area, Esc or
@@ -2791,13 +2848,18 @@ for (const b of document.querySelectorAll('#new-source button')) b.onclick = () 
 function showFolder() {
   const f = newFolder;
   $('#new-folder-name').textContent = f ? f.path.replace(/^\/Users\/[^/]+/, '~') : 'No folder chosen';
-  // The conversation found in the folder is Claude Code's: a Codex or
-  // Gemini helper starts fresh.
-  const claude = !$('#new-agent-value').value;
-  $('#new-continue-row').hidden = !f?.session || !claude;
-  $('#new-continue').checked = !!f?.session && claude;
-  $('#new-continue-note').textContent = f?.recent ? 'Claude Code wrote to it seconds ago: quit it there first, or the two copies will drift apart.' : 'The helper picks up the conversation where you left it.';
-  $('#new-continue-note').classList.toggle('warn', !!f?.recent);
+  // A Claude Code helper continues the folder's Claude Code conversation,
+  // a Codex one its Codex conversation; Gemini starts fresh.
+  const agent = $('#new-agent-value').value;
+  const codex = agent === 'codex';
+  const has = !!f && (codex ? f.codex : !agent && f.session);
+  const recent = !!f && (codex ? f.codexRecent : f.recent);
+  const who = codex ? 'Codex' : 'Claude Code';
+  $('#new-continue-label').textContent = `Continue its ${who} conversation`;
+  $('#new-continue-row').hidden = !has;
+  $('#new-continue').checked = has;
+  $('#new-continue-note').textContent = recent ? `${who} wrote to it seconds ago: quit it there first, or the two copies will drift apart.` : 'The helper picks up the conversation where you left it.';
+  $('#new-continue-note').classList.toggle('warn', recent);
 }
 $('#new-folder-pick').onclick = async () => {
   try {
@@ -3101,6 +3163,8 @@ EventsOn('install:event', (e) => {
 
 EventsOn('vms:started', () => { state.health = {}; refresh(); });
 EventsOn('ship:done', (name, files) => { toast(`${helperName(name)} has the folder (${files} files)`); refresh(); });
+EventsOn('move:done', (name, from, note) => { toast(note ? `${helperName(name)} moved; ${note}` : `${helperName(name)} moved and carries on. ${helperName(from)} rests where it was.`, !!note); refresh(); });
+EventsOn('move:failed', (name, from, why) => { toast(`The move stopped: ${why}. ${helperName(from)} is untouched.`, true); refresh(); });
 EventsOn('ship:failed', (name, why) => { toast(`${helperName(name)} didn’t get the folder: ${why}`, true); refresh(); });
 
 async function reloadTargets() {

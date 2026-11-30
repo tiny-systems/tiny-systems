@@ -439,6 +439,7 @@ export namespace main {
 	    glyph: string;
 	    title: string;
 	    activity: string;
+	    turn?: string;
 	    message: string;
 	    task: string;
 	    cpu: string;
@@ -465,6 +466,7 @@ export namespace main {
 	        this.glyph = source["glyph"];
 	        this.title = source["title"];
 	        this.activity = source["activity"];
+	        this.turn = source["turn"];
 	        this.message = source["message"];
 	        this.task = source["task"];
 	        this.cpu = source["cpu"];
@@ -560,6 +562,8 @@ export namespace main {
 	    name: string;
 	    session: boolean;
 	    recent: boolean;
+	    codex: boolean;
+	    codexRecent: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new FolderInfo(source);
@@ -571,6 +575,8 @@ export namespace main {
 	        this.name = source["name"];
 	        this.session = source["session"];
 	        this.recent = source["recent"];
+	        this.codex = source["codex"];
+	        this.codexRecent = source["codexRecent"];
 	    }
 	}
 	export class Garden {
@@ -855,6 +861,7 @@ export namespace main {
 		}
 	}
 	export class MacSession {
+	    agent: string;
 	    dir: string;
 	    name: string;
 	    first: string;
@@ -868,6 +875,7 @@ export namespace main {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.agent = source["agent"];
 	        this.dir = source["dir"];
 	        this.name = source["name"];
 	        this.first = source["first"];
@@ -942,6 +950,22 @@ export namespace main {
 		}
 	}
 	
+	export class MovedHome {
+	    dest: string;
+	    resume: string;
+	    note?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new MovedHome(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.dest = source["dest"];
+	        this.resume = source["resume"];
+	        this.note = source["note"];
+	    }
+	}
 	export class NewSessionRequest {
 	    task: string;
 	    repo: string;

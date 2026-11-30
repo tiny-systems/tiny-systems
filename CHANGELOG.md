@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- **Move a helper to another garden.** A helper's **…** menu has **Move
+  to another garden**: a helper starts there with the same assistant and
+  size, gets the whole workspace (project with uncommitted changes and
+  git history, conversation, outbox) straight from the old one, and
+  carries on. It uses that garden's sign-ins; none travel. The original
+  rests behind until you remove it.
+- **Move a helper to this Mac.** **…** → **Move to this Mac** brings the
+  project into a new folder and the Claude Code or Codex conversation
+  into this Mac's records for it, and copies the command that carries on
+  in Terminal. The helper rests.
+- **Codex conversations on this Mac** are listed under **On this Mac**
+  beside Claude Code's, and **Move to garden** continues them in a Codex
+  helper.
+
 ## 0.1.19
 
 - **Turning on a garden's internet allow-list no longer cuts off its

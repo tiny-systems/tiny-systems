@@ -416,10 +416,10 @@ test('new helper: the assistant is picked up front, remembered per garden, and w
   await expect(picker.locator('[aria-checked=true]')).toContainText('Codex');
 });
 
-test('Claude Code sessions on this Mac are listed and move into a garden', async ({ page }) => {
+test('Claude Code and Codex sessions on this Mac are listed and move into a garden', async ({ page }) => {
   await page.goto('/');
   const group = page.locator('.mac-group');
-  await expect(group).toContainText('2 Claude Code sessions');
+  await expect(group).toContainText('3 sessions');
   await group.click();
   const row = page.locator('.mac-row', { hasText: 'storefront' });
   await expect(row).toContainText('Add Apple Pay');
@@ -429,6 +429,16 @@ test('Claude Code sessions on this Mac are listed and move into a garden', async
   await expect(page.locator('#new-continue')).toBeChecked();
   await page.locator('#new-agent').getByRole('radio', { name: /Codex/ }).click();
   await expect(page.locator('#new-continue-row')).toBeHidden();
+  await page.locator('#new-cancel').click();
+  await page.getByRole('button', { name: 'Discard' }).click();
+
+  // A Codex conversation moves with Codex picked and continues.
+  const codex = page.locator('.mac-row', { hasText: 'api' });
+  await expect(codex).toContainText('Codex');
+  await codex.getByRole('button', { name: 'Move to garden' }).click();
+  await expect(page.locator('#new-agent').getByRole('radio', { name: /Codex/ })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('#new-continue-label')).toHaveText('Continue its Codex conversation');
+  await expect(page.locator('#new-continue')).toBeChecked();
 });
 
 test('Gemini is the third assistant: not signed in on the demo garden until a key is added', async ({ page }) => {
@@ -476,4 +486,14 @@ test('the new-helper dialog never scrolls sideways, Advanced open', async ({ pag
     return Math.max(el.scrollWidth - el.clientWidth, form.scrollWidth - form.clientWidth);
   });
   expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test('a helper can move to this Mac from its menu; another garden only when there is one', async ({ page }) => {
+  await page.goto('/?select=s-basil');
+  await page.getByRole('button', { name: 'More' }).click();
+  const menu = page.locator('#menu');
+  await expect(menu.getByRole('button', { name: 'Move to this Mac…' })).toBeVisible();
+  await expect(menu.getByRole('button', { name: 'Move to another garden…' })).toHaveCount(0);
+  await menu.getByRole('button', { name: 'Move to this Mac…' }).click();
+  await expect(page.locator('#toast')).toContainText('Not available in the demo');
 });

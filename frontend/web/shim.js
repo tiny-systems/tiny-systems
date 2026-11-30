@@ -99,6 +99,8 @@
     Changes: async (t, name) => { await ready; return clone(state.changes?.[name] || { branch: 'main', files: [] }); },
     FilePatch: async (t, name, path) => { await ready; return { text: state.patches?.[path] || '', cut: false }; },
     Pull: notInDemo,
+    MoveHelper: notInDemo,
+    MoveToMac: notInDemo,
     DeleteGarden: notInDemo,
     SendMany: async (to, text) => {
       await ready;
@@ -180,12 +182,13 @@
       try { localStorage.setItem('demo-presets', JSON.stringify(JSON.parse(localStorage.getItem('demo-presets') || '[]').filter((x) => x.name !== name))); } catch { /* nothing kept */ }
     },
     PickFolder: notInDemo,
-    Folder: async (dir) => ({ path: dir, name: dir.split('/').pop(), session: true, recent: false }),
+    Folder: async (dir) => ({ path: dir, name: dir.split('/').pop(), session: !dir.endsWith('/api'), recent: false, codex: dir.endsWith('/api'), codexRecent: false }),
     MacSessions: async () => {
       const ago = (m) => new Date(Date.now() - m * 60000).toISOString();
       return [
-        { dir: '/Users/you/code/storefront', name: 'storefront', first: 'Add Apple Pay to checkout and keep the old card form as a fallback', at: ago(25), recent: false },
-        { dir: '/Users/you/code/blog', name: 'blog', first: 'Move the blog from Jekyll to Astro without breaking any old links', at: ago(60 * 26), recent: false },
+        { agent: 'codex', dir: '/Users/you/code/api', name: 'api', first: 'Rate-limit the public search endpoint per API key', at: ago(10), recent: false },
+        { agent: 'claude', dir: '/Users/you/code/storefront', name: 'storefront', first: 'Add Apple Pay to checkout and keep the old card form as a fallback', at: ago(25), recent: false },
+        { agent: 'claude', dir: '/Users/you/code/blog', name: 'blog', first: 'Move the blog from Jekyll to Astro without breaking any old links', at: ago(60 * 26), recent: false },
       ];
     },
     Upload: notInDemo,
