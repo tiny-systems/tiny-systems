@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.18
 
 - **The taller seedling icon is back.**
 - **Garden settings are a page now.** A garden's page has tabs:

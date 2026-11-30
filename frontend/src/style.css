@@ -678,7 +678,7 @@ button.gp-hrow:hover { background: var(--hover); }
 .as-card .gs-acts { align-items: center; gap: 4px 14px; }
 .as-card .signin-wait p { color: var(--text); }
 .as-warn { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; padding: 8px 10px; border-radius: 8px; background: var(--amber-bg); color: var(--amber); font-size: 12px; }
-.as-card .linkish { color: var(--text-2); }
+.as-card .linkish { color: var(--text-2); font-size: 12px; text-underline-offset: 2px; }
 .as-card .linkish:hover { color: var(--text); }
 .as-card .linkish.danger-text { color: var(--red); }
 .as-key { display: flex; flex-direction: column; gap: 8px; }
