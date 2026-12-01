@@ -704,3 +704,35 @@ test('a helper that waits offers no queue', async ({ page }) => {
   await page.goto('/?select=s-fern');
   await expect(page.locator('.composer .later')).toBeHidden();
 });
+
+test('a helper can be given a message on a schedule, paused and deleted', async ({ page }) => {
+  await page.goto('/?select=s-fern');
+  await page.locator('[aria-label="More"]').click();
+  await page.locator('#menu button', { hasText: 'Schedule a message…' }).click();
+  const form = page.locator('#wizard form');
+  await form.locator('textarea[name="text"]').fill('Check the overnight CI runs and tell me what broke.');
+  await form.locator('select[name="repeat"]').selectOption('weekdays');
+  await form.locator('input[name="at"]').fill('08:30');
+  await expect(form.locator('select[name="every"]')).toBeHidden();
+  await form.getByRole('button', { name: 'Schedule' }).click();
+  await expect(page.locator('#toast')).toContainText('Scheduled: weekdays at 08:30');
+  const box = page.locator('#pane-body .sched');
+  await expect(box).toContainText('Weekdays at 08:30');
+  await expect(box).toContainText(/next (today|tomorrow|\w+day) at/);
+  await expect(box).toContainText('overnight CI');
+  // A second, by the hour, from the list's Add.
+  await box.getByRole('button', { name: 'Add' }).click();
+  await form.locator('textarea[name="text"]').fill('Pull main and rerun the tests.');
+  await form.locator('select[name="repeat"]').selectOption('every');
+  await expect(form.locator('input[name="at"]')).toBeHidden();
+  await form.locator('select[name="every"]').selectOption('120');
+  await form.getByRole('button', { name: 'Schedule' }).click();
+  await expect(box.locator('.sched-item')).toHaveCount(2);
+  await expect(box).toContainText('Every 2 hours');
+  await box.locator('.sched-item').nth(0).getByRole('button', { name: 'Pause' }).click();
+  await expect(box.locator('.sched-item.paused')).toContainText('paused');
+  await box.locator('.sched-item').nth(1).getByRole('button', { name: 'Delete schedule' }).click();
+  await expect(box.locator('.sched-item')).toHaveCount(1);
+  await box.getByRole('button', { name: 'Delete schedule' }).click();
+  await expect(page.locator('#pane-body .sched')).toHaveCount(0);
+});

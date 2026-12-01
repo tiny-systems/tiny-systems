@@ -1295,6 +1295,32 @@ export namespace main {
 		}
 	}
 	
+	export class Schedule {
+	    id: string;
+	    text: string;
+	    at?: string;
+	    days?: number[];
+	    everyMinutes?: number;
+	    tz?: string;
+	    paused?: boolean;
+	    next?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Schedule(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.text = source["text"];
+	        this.at = source["at"];
+	        this.days = source["days"];
+	        this.everyMinutes = source["everyMinutes"];
+	        this.tz = source["tz"];
+	        this.paused = source["paused"];
+	        this.next = source["next"];
+	    }
+	}
 	export class Sent {
 	    delivered: string[];
 	    failed?: string[];
@@ -1644,6 +1670,35 @@ export namespace transcript {
 	        this.context = source["context"];
 	        this.window = source["window"];
 	        this.output = source["output"];
+	    }
+	}
+
+}
+
+export namespace v1alpha1 {
+	
+	export class Schedule {
+	    id: string;
+	    text: string;
+	    at?: string;
+	    days?: number[];
+	    everyMinutes?: number;
+	    tz?: string;
+	    paused?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Schedule(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.text = source["text"];
+	        this.at = source["at"];
+	        this.days = source["days"];
+	        this.everyMinutes = source["everyMinutes"];
+	        this.tz = source["tz"];
+	        this.paused = source["paused"];
 	    }
 	}
 

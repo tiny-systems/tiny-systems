@@ -860,3 +860,16 @@ button.gp-hrow:hover { background: var(--hover); }
 .queue-item .btn { font-size: 12px; padding: 4px 9px; }
 .queue-x { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-3); font-size: 16px; line-height: 1; cursor: pointer; }
 .queue-x:hover { background: var(--hover); color: var(--text); }
+
+/* Recurring messages, under the conversation */
+.sched { display: grid; gap: 8px; margin: 14px 0 4px 30px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.sched-head { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; font-weight: 600; color: var(--text-3); }
+.sched-add { border: 0; background: none; color: var(--leaf); font: inherit; font-size: 12px; cursor: pointer; padding: 2px 4px; border-radius: 6px; }
+.sched-add:hover { background: var(--hover); }
+.sched-item { display: flex; align-items: center; gap: 8px; }
+.sched-item.paused .sched-words { opacity: .55; }
+.sched-words { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.sched-when { font-size: 12.5px; color: var(--text-2); }
+.sched-when b { font-weight: 600; color: var(--text); }
+.sched-text { font-size: 12.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sched-item .btn { font-size: 12px; padding: 4px 9px; }

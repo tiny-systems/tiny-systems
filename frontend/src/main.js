@@ -26,6 +26,7 @@ const state = {
   search: { q: '', res: {}, asking: new Set() }, // conversations holding the search
   keep: { for: '', on: false, at: 0 }, // the selected helper's keep going switch
   queue: { for: '', list: [] }, // the selected helper's messages waiting for its turn to end
+  sched: { for: '', list: [], at: 0 }, // the selected helper's recurring messages
   findNext: null,      // { for, q }: open the find bar on this when that helper shows
   query: '',
   sel: null,           // {key, name}
@@ -526,6 +527,7 @@ async function loadConvo() {
     loadStartup(r),
     loadKeep(r),
     loadQueue(r),
+    loadSchedules(r),
   ]);
   // A queued message shows in the queue until it goes, not in the chat.
   const waiting = new Set(state.queue.list.map((q) => q.id));
@@ -540,6 +542,158 @@ async function loadQueue(r) {
   } catch {
     if (state.queue.for !== id) state.queue = { for: id, list: [] };
   }
+}
+
+// Schedules change only when you change them: read again every 30 seconds.
+async function loadSchedules(r, force = false) {
+  const id = `${r.key}/${r.name}`;
+  if (r.command) { state.sched = { for: id, list: [], at: Date.now() }; return; }
+  if (!force && state.sched.for === id && Date.now() - state.sched.at < 30000) return;
+  try {
+    state.sched = { for: id, list: (await App.Schedules(targetOf(r.key), r.name)) || [], at: Date.now() };
+  } catch {
+    if (state.sched.for !== id) state.sched = { for: id, list: [], at: Date.now() };
+  }
+}
+
+const DAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const myZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; } };
+
+// whenSays puts a schedule's repeat in words: "Weekdays at 09:00".
+function whenSays(sc) {
+  if (sc.everyMinutes) {
+    const m = sc.everyMinutes;
+    return m < 60 ? `Every ${m} minutes` : m === 60 ? 'Every hour' : `Every ${fmtNum(m / 60)} hours`;
+  }
+  const days = [...(sc.days || [])].sort();
+  let when = 'Every day';
+  if (days.join() === '1,2,3,4,5') when = 'Weekdays';
+  else if (days.join() === '0,6') when = 'Weekends';
+  else if (days.length === 1) when = `Every ${DAY[days[0]]}`;
+  else if (days.length && days.length < 7) when = days.map((d) => DAY[d].slice(0, 3)).join(', ');
+  const zone = sc.tz && sc.tz !== myZone() ? ` (${sc.tz})` : '';
+  return `${when} at ${sc.at}${zone}`;
+}
+
+function nextSays(iso) {
+  const d = new Date(iso);
+  if (isNaN(d)) return '';
+  const today = new Date();
+  const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+  const hm = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  if (d.toDateString() === today.toDateString()) return `next today at ${hm}`;
+  if (d.toDateString() === tomorrow.toDateString()) return `next tomorrow at ${hm}`;
+  return `next ${DAY[d.getDay()]} at ${hm}`;
+}
+
+// scheduleEl lists the helper's recurring messages under its conversation.
+function scheduleEl(r) {
+  const list = state.sched.for === `${r.key}/${r.name}` ? state.sched.list : [];
+  if (!list.length) return null;
+  const t = targetOf(r.key);
+  const box = el('div', 'sched');
+  const head = el('div', 'sched-head');
+  head.append(el('span', '', 'Scheduled'));
+  const add = el('button', 'sched-add', 'Add');
+  add.onclick = () => scheduleDialog(r);
+  head.append(add);
+  box.append(head);
+  const after = async (fn, done) => {
+    try { await fn(); toast(done); await loadSchedules(r, true); renderPane(); } catch (e) { toast(friendly(e), true); }
+  };
+  for (const sc of list) {
+    const row = el('div', 'sched-item' + (sc.paused ? ' paused' : ''));
+    const words = el('div', 'sched-words');
+    const when = el('div', 'sched-when');
+    when.append(el('b', '', whenSays(sc)));
+    if (sc.paused) when.append(el('span', '', ' · paused'));
+    else if (sc.next) when.append(el('span', '', ` · ${nextSays(sc.next)}`));
+    words.append(when, el('div', 'sched-text', sc.text));
+    const pause = el('button', 'btn small ghost', sc.paused ? 'Resume' : 'Pause');
+    pause.onclick = () => after(() => App.PauseSchedule(t, r.name, sc.id, !sc.paused), sc.paused ? 'Schedule resumed' : 'Schedule paused');
+    const x = el('button', 'queue-x', '×');
+    x.setAttribute('aria-label', 'Delete schedule');
+    x.title = 'Delete this schedule';
+    x.onclick = () => after(() => App.RemoveSchedule(t, r.name, sc.id), 'Schedule deleted');
+    row.append(words, pause, x);
+    box.append(row);
+  }
+  return box;
+}
+
+function scheduleDialog(r) {
+  const form = el('form');
+  form.style.cssText = 'padding:0;display:flex;flex-direction:column;gap:13px';
+  const msgL = el('label', 'field');
+  const msg = el('textarea');
+  msg.name = 'text';
+  msg.rows = 3;
+  msg.required = true;
+  msg.placeholder = 'Check the overnight CI runs and tell me what broke.';
+  msgL.append('Message', msg);
+
+  const repL = el('label', 'field');
+  const rep = el('select');
+  rep.name = 'repeat';
+  for (const [v, label] of [['daily', 'Every day'], ['weekdays', 'Weekdays'], ['weekly', 'Once a week'], ['every', 'Every few hours']]) rep.append(new Option(label, v));
+  repL.append('Repeat', rep);
+
+  const timeL = el('label', 'field');
+  const time = el('input');
+  time.type = 'time';
+  time.name = 'at';
+  time.value = '09:00';
+  timeL.append('At', time);
+
+  const dayL = el('label', 'field');
+  const day = el('select');
+  day.name = 'day';
+  DAY.forEach((d, i) => day.append(new Option(d, String(i))));
+  day.value = '1';
+  dayL.append('On', day);
+
+  const everyL = el('label', 'field');
+  const every = el('select');
+  every.name = 'every';
+  for (const [m, label] of [[15, '15 minutes'], [30, '30 minutes'], [60, 'hour'], [120, '2 hours'], [240, '4 hours'], [480, '8 hours']]) every.append(new Option(`Every ${label}`, String(m)));
+  every.value = '60';
+  everyL.append('How often', every);
+
+  const row = el('div', 'row2');
+  row.append(repL, timeL, dayL, everyL);
+  const sync = () => {
+    timeL.hidden = rep.value === 'every';
+    dayL.hidden = rep.value !== 'weekly';
+    everyL.hidden = rep.value !== 'every';
+  };
+  rep.onchange = sync;
+  sync();
+  form.append(msgL, row);
+  form.append(el('p', 'hint', `${helperName(r.name)} gets it like a message from you, once it finishes what it’s doing. It runs in the garden, with this app closed. If ${helperName(r.name)} is resting then, it gets it when it wakes.`));
+  const go = el('button', 'btn primary', 'Schedule');
+  go.type = 'submit';
+  form.append(actionsRow(wbtn('Cancel', 'ghost', () => dismiss($('#wizard'))), go));
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const sc = { id: '', text: msg.value.trim(), tz: myZone() };
+    if (rep.value === 'every') sc.everyMinutes = Number(every.value);
+    else {
+      sc.at = time.value;
+      if (rep.value === 'weekdays') sc.days = [1, 2, 3, 4, 5];
+      if (rep.value === 'weekly') sc.days = [Number(day.value)];
+    }
+    if (!sc.text) return;
+    go.disabled = true;
+    try {
+      await App.AddSchedule(targetOf(r.key), r.name, sc);
+      $('#wizard').close();
+      toast(`Scheduled: ${whenSays(sc).toLowerCase()}`);
+      await loadSchedules(r, true);
+      renderPane();
+    } catch (err) { toast(friendly(err), true); go.disabled = false; }
+  };
+  wizard(el('h2', '', `Schedule a message to ${helperName(r.name)}`), form);
+  msg.focus();
 }
 
 // queueEl lists the messages waiting for the helper's turn to end, each
@@ -978,6 +1132,7 @@ function helperMenu(r) {
   }
   if (!r.command && r.kind === 'fail') items.push(['Start again', '', () => restart(r)]);
   if (!r.command) items.push(['Change size…', '', () => sizeDialog(r)]);
+  if (!r.command && r.phase !== 'Done') items.push(['Schedule a message…', '', () => scheduleDialog(r)]);
   if (keepable(r)) items.push([keepingOn(r) ? 'Stop keeping going' : 'Keep going on its own', '', () => setKeep(r, !keepingOn(r))]);
   items.push(['Send to another helper…', '', () => deliverDialog(r)]);
   if (!r.command && otherGardens(r.key).length) items.push(['Copy to another garden…', '', () => copyDialog(r)]);
@@ -1064,6 +1219,8 @@ function renderChat(inner, r) {
   if (keep) out.push(keep);
   const queued = queueEl(r);
   if (queued) out.push(queued);
+  const sched = scheduleEl(r);
+  if (sched) out.push(sched);
   const forId = `${r.key}/${r.name}`;
   const fresh = seen.msgsFor !== forId;
   const ids = new Set();
@@ -1324,6 +1481,8 @@ function renderFullChat(inner, r, tx) {
   }
   const queued = queueEl(r);
   if (queued) out.push(queued);
+  const sched = scheduleEl(r);
+  if (sched) out.push(sched);
   if (r.kind === 'fail') out.push(stuckEl(r));
   if (r.paused) {
     const n = el('div', 'resting');

@@ -45,6 +45,8 @@ picked.
   back each time it stops until it says it's done. While a helper works,
   **After this turn** (⌥↩) holds a message until it finishes; queued
   messages go one per turn and can be sent now or taken back.
+  **… → Schedule a message…** sends a helper the same message every day,
+  on weekdays, once a week or every few hours, from the garden itself.
   Rings beside each garden's name show how much of its Claude and ChatGPT
   plans is used, the 5-hour limit outside and the week inside; hover for
   when each resets.

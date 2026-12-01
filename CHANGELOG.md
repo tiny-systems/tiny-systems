@@ -9,6 +9,13 @@
   first; **Send now** sends one at once and × takes it back. The queue
   lives in the helper's garden, so it goes on with this app closed. Needs
   helpers started on tiny 0.19.29 or later.
+- **Schedules.** **… → Schedule a message…** gives a helper a message on
+  a clock: every day or on weekdays at a time, once a week, or every few
+  hours. It arrives like a message from you once the helper finishes what
+  it's doing, and it runs in the garden, with this app closed; a helper
+  resting at the time gets it when it wakes. Schedules show under the
+  conversation with when each goes next, and can be paused or deleted.
+  Needs helpers started on tiny 0.19.30 or later.
 - A message sent while a helper works now says "Sent", not "Queued".
 
 ## 0.1.24

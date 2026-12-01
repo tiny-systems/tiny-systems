@@ -72,6 +72,13 @@
   const terms = new Map();
   const keeping = {};
   const queued = {};
+  const schedules = {};
+  const nextAt = (hm) => {
+    const [h, m] = hm.split(':').map(Number);
+    const d = new Date(); d.setHours(h, m, 0, 0);
+    if (d <= new Date()) d.setDate(d.getDate() + 1);
+    return d.toISOString();
+  };
   const enc = new TextEncoder();
   const b64 = (s) => { let b = ''; for (const c of enc.encode(s)) b += String.fromCharCode(c); return btoa(b); };
   const dec = (s) => new TextDecoder().decode(Uint8Array.from(atob(s), (c) => c.charCodeAt(0)));
@@ -97,6 +104,10 @@
     KeepGoing: async (t, name) => { await ready; return !!keeping[name]; },
     SetKeepGoing: async (t, name, on) => { await ready; keeping[name] = on; return null; },
     QueueMessage: async (t, name, text) => { await ready; (queued[name] ||= []).push({ id: `m-${Date.now()}`, text, at: new Date().toISOString() }); return false; },
+    Schedules: async (t, name) => { await ready; return clone((schedules[name] || []).map((sc) => ({ ...sc, next: sc.at && !sc.paused ? nextAt(sc.at) : '' }))); },
+    AddSchedule: async (t, name, sc) => { await ready; (schedules[name] ||= []).push({ ...sc, id: `s${Date.now()}` }); return null; },
+    RemoveSchedule: async (t, name, id) => { await ready; schedules[name] = (schedules[name] || []).filter((x) => x.id !== id); return null; },
+    PauseSchedule: async (t, name, id, paused) => { await ready; for (const x of schedules[name] || []) if (x.id === id) x.paused = paused; return null; },
     Queue: async (t, name) => { await ready; return clone(queued[name] || []); },
     Unqueue: async (t, name, id) => { await ready; queued[name] = (queued[name] || []).filter((q) => q.id !== id); return null; },
     SendQueuedNow: async (t, name, id) => { await ready; queued[name] = (queued[name] || []).filter((q) => q.id !== id); return null; },

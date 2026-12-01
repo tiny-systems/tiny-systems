@@ -125,6 +125,8 @@ type App struct {
 	demoKeep map[string]bool
 	// demoQueue is the demo garden's queued messages.
 	demoQueue map[string][]Queued
+	// demoSchedules is the demo garden's recurring messages.
+	demoSchedules map[string][]agentsv1.Schedule
 }
 
 func NewApp() *App {
