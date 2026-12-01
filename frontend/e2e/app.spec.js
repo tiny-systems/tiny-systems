@@ -747,3 +747,18 @@ test('search also finds conversations on this Mac', async ({ page }) => {
   await page.locator('#search').fill('zzqx nothing');
   await expect(page.locator('.search-none')).toContainText('no conversation on this Mac');
 });
+
+test('a waiting helper\'s suggested next message goes in with Tab or a click', async ({ page }) => {
+  await page.goto('/?select=s-sorrel');
+  const chip = page.locator('.composer .suggest');
+  await expect(chip).toContainText('Check the pricing and help links next');
+  const box = page.getByPlaceholder(/Message Mint/);
+  await box.focus();
+  await box.press('Tab');
+  await expect(box).toHaveValue('Check the pricing and help links next');
+  await expect(chip).toBeHidden();
+  await box.fill('');
+  await expect(chip).toBeVisible();
+  await chip.click();
+  await expect(box).toHaveValue('Check the pricing and help links next');
+});

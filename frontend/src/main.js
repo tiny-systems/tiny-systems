@@ -27,6 +27,7 @@ const state = {
   keep: { for: '', on: false, at: 0 }, // the selected helper's keep going switch
   queue: { for: '', list: [] }, // the selected helper's messages waiting for its turn to end
   sched: { for: '', list: [], at: 0 }, // the selected helper's recurring messages
+  sug: { for: '', text: '', at: 0 }, // what a waiting helper suggests you say next
   findNext: null,      // { for, q }: open the find bar on this when that helper shows
   query: '',
   sel: null,           // {key, name}
@@ -561,6 +562,7 @@ async function loadConvo() {
     loadKeep(r),
     loadQueue(r),
     loadSchedules(r),
+    loadSuggestion(r),
   ]);
   // A queued message shows in the queue until it goes, not in the chat.
   const waiting = new Set(state.queue.list.map((q) => q.id));
@@ -576,6 +578,21 @@ async function loadQueue(r) {
     if (state.queue.for !== id) state.queue = { for: id, list: [] };
   }
 }
+
+// A waiting Claude Code helper often suggests what to say next, dim in
+// its own input box; read every 8 seconds at most.
+async function loadSuggestion(r) {
+  const id = `${r.key}/${r.name}`;
+  const waiting = (r.kind === 'wait' || !!r.question?.idle) && !r.command && !r.paused;
+  if (!waiting) { state.sug = { for: id, text: '', at: Date.now() }; return; }
+  if (state.sug.for === id && Date.now() - state.sug.at < 8000) return;
+  try {
+    state.sug = { for: id, text: (await App.Suggestion(targetOf(r.key), r.name)) || '', at: Date.now() };
+  } catch {
+    state.sug = { for: id, text: '', at: Date.now() };
+  }
+}
+const suggestionFor = (r) => (state.sug.for === `${r.key}/${r.name}` ? state.sug.text : '');
 
 // Schedules change only when you change them: read again every 30 seconds.
 async function loadSchedules(r, force = false) {
@@ -1856,6 +1873,7 @@ function composer(r) {
 
   ta.oninput = () => {
     sync();
+    if (chip) chip.hidden = !suggestionFor(r) || !!ta.value;
     ta.style.height = 'auto';
     ta.style.height = `${Math.min(ta.scrollHeight, 160)}px`;
     drawMenu();
@@ -1900,6 +1918,7 @@ function composer(r) {
       if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey && shown[pick][0].startsWith(ta.value.trim()) && shown[pick][0] !== ta.value.trim())) { e.preventDefault(); choose(pick); return; }
       if (e.key === 'Escape') { e.preventDefault(); menu.hidden = true; return; }
     }
+    if (e.key === 'Tab' && !e.shiftKey && !ta.value && suggestionFor(r)) { e.preventDefault(); useSug(); return; }
     if (e.key === 'Enter' && e.altKey && working) { e.preventDefault(); go(true); return; }
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); go(); }
   };
@@ -1925,7 +1944,18 @@ function composer(r) {
     inner.append(stop);
   }
   inner.append(later, send);
-  c.append(menu, tray, inner);
+  // What the helper suggests saying next: one click or Tab puts it in.
+  const sug = suggestionFor(r);
+  const chip = el('button', 'suggest');
+  chip.type = 'button';
+  chip.hidden = !sug || !!ta.value;
+  if (sug) {
+    chip.append(el('span', 'suggest-k', 'Suggested'), el('span', 'suggest-t', sug), el('kbd', '', 'Tab'));
+    chip.title = `${helperName(r.name)} suggests this. Click or press Tab to put it in the box.`;
+  }
+  const useSug = () => { ta.value = sug; chip.hidden = true; ta.oninput(); ta.focus(); ta.setSelectionRange(sug.length, sug.length); };
+  chip.onclick = useSug;
+  c.append(menu, tray, chip, inner);
   return c;
 }
 

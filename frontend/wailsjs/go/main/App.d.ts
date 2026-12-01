@@ -199,6 +199,8 @@ export function Startup(arg1:main.Target,arg2:string):Promise<fleet.Startup>;
 
 export function StopVM(arg1:string):Promise<void>;
 
+export function Suggestion(arg1:main.Target,arg2:string):Promise<string>;
+
 export function Targets():Promise<Array<main.Target>>;
 
 export function TermInput(arg1:string,arg2:string):Promise<void>;

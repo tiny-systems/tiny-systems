@@ -390,6 +390,10 @@ export function StopVM(arg1) {
   return window['go']['main']['App']['StopVM'](arg1);
 }
 
+export function Suggestion(arg1, arg2) {
+  return window['go']['main']['App']['Suggestion'](arg1, arg2);
+}
+
 export function Targets() {
   return window['go']['main']['App']['Targets']();
 }

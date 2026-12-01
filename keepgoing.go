@@ -63,3 +63,24 @@ func (a *App) SetKeepGoing(t Target, session string, on bool) error {
 	defer cancel()
 	return store.SetKeepGoing(ctx, row.Pod, on)
 }
+
+// Suggestion is the next message a waiting Claude Code helper suggests,
+// as its own input box shows it, or "".
+func (a *App) Suggestion(t Target, session string) (string, error) {
+	if isDemo(t) {
+		if session == "s-sorrel" {
+			return "Check the pricing and help links next", nil
+		}
+		return "", nil
+	}
+	store, row, err := a.findRow(t, session)
+	if err != nil {
+		return "", err
+	}
+	if row.Pod == "" || row.Phase != "Running" || orDefault(row.Agent, agentClaude) != agentClaude {
+		return "", nil
+	}
+	ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
+	defer cancel()
+	return store.Suggestion(ctx, row.Pod)
+}
