@@ -1016,7 +1016,10 @@ function tabbar(r) {
   find.onclick = openFind;
   find.hidden = state.mode !== 'chat';
   const size = sizeStrip(r);
-  bar.append(who, st, el('div', 'fill'), ...(size ? [size] : []), ...(use ? [use] : []), find, seg, more);
+  // How hard it works and how full its memory is sit together, quietly.
+  const vitals = el('div', 'vitals');
+  vitals.append(...(size ? [size] : []), ...(use ? [use] : []));
+  bar.append(who, st, el('div', 'fill'), ...(vitals.childElementCount ? [vitals] : []), find, seg, more);
   return bar;
 }
 

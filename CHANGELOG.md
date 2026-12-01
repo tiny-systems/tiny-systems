@@ -8,6 +8,11 @@
   The app keeps a small index of just the messages (not tool output) in
   its cache folder, so searching is instant after the first read.
 - **Message several helpers** has a megaphone.
+- **A calmer helper bar.** Name, assistant and state on one plain line;
+  processor, memory and how full its memory is in one quiet cluster; tabs
+  are words with a line under the open one.
+- **Conversations use the width.** The chat column is wider and replies
+  run its full width instead of stopping short.
 
 ## 0.1.25
 

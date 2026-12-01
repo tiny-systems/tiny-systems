@@ -183,10 +183,10 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 .status.done .sd { background: var(--petal); }
 
 .chat { flex: 1; overflow-y: auto; padding: 22px 0 10px; }
-.chat-inner { max-width: 760px; margin: 0 auto; padding: 0 28px; display: flex; flex-direction: column; gap: 14px; }
+.chat-inner { max-width: 980px; margin: 0 auto; padding: 0 20px; display: flex; flex-direction: column; gap: 14px; }
 .day { align-self: center; color: var(--text-3); font-size: 12px; }
-.msg-you { align-self: flex-end; max-width: 78%; background: var(--you); color: #E9F7EC; border-radius: 16px; padding: 8px 13px; white-space: pre-wrap; user-select: text; }
-.msg-helper { display: grid; grid-template-columns: 28px 1fr; gap: 0 10px; max-width: 86%; }
+.msg-you { align-self: flex-end; max-width: 85%; background: var(--you); color: #E9F7EC; border-radius: 16px; padding: 8px 13px; white-space: pre-wrap; user-select: text; }
+.msg-helper { display: grid; grid-template-columns: 28px 1fr; gap: 0 10px; max-width: 100%; }
 .msg-helper .tile { width: 28px; height: 28px; border-radius: 8px; grid-row: 1 / 3; }
 .msg-helper .meta { color: var(--text-3); font-size: 12px; }
 .msg-helper .meta b { color: var(--text); font-weight: 600; margin-right: 6px; }
@@ -282,7 +282,7 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 .problem { background: var(--red-bg); color: #F6B3A8; border-radius: 12px; padding: 9px 12px; user-select: text; }
 
 .composer { padding: 10px 28px 18px; flex: none; }
-.composer-inner { max-width: 760px; margin: 0 auto; display: flex; align-items: flex-end; gap: 8px; background: var(--raised); border-radius: 14px; padding: 6px 6px 6px 14px; border: 1px solid var(--line); }
+.composer-inner { max-width: 940px; margin: 0 auto; display: flex; align-items: flex-end; gap: 8px; background: var(--raised); border-radius: 14px; padding: 6px 6px 6px 14px; border: 1px solid var(--line); }
 .attach { width: 30px; height: 30px; margin-left: -8px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-3); display: grid; place-items: center; cursor: pointer; flex: none; }
 .attach:hover { background: var(--hover); color: var(--text); }
 .pane-body { --wails-drop-target: drop; }
@@ -528,7 +528,7 @@ select { -webkit-appearance: none; appearance: none; cursor: pointer; padding-ri
 /* The full conversation */
 .msg-helper.head { grid-template-columns: 28px 1fr; align-items: center; margin-bottom: -6px; }
 .msg-helper.head .tile { grid-row: auto; }
-.indent { margin-left: 38px; max-width: calc(86% - 38px); }
+.indent { margin-left: 38px; max-width: calc(100% - 38px); }
 .md { user-select: text; color: var(--text); line-height: 1.55; display: flex; flex-direction: column; gap: 8px; }
 .md p { margin: 0; }
 .md .h { font-weight: 600; margin-top: 4px; }
@@ -876,3 +876,28 @@ button.gp-hrow:hover { background: var(--hover); }
 .mac-hit { cursor: default; }
 .mac-hit:hover { background: none; }
 .mac-hit .btn { margin-top: 6px; font-size: 12px; padding: 4px 9px; }
+
+/* The helper's bar: one line of who and how it is, a quiet cluster of
+   gauges, and tabs that are words with a line under the open one. */
+.tabbar { gap: 6px; padding: 0 10px 0 16px; }
+.tabbar .who { background: none; padding: 0; gap: 7px; font-size: 14px; }
+.tabbar .who .where { font-size: 13px; }
+.tabbar .status { padding: 0 0 0 2px; font-size: 12.5px; }
+.tabbar .vitals { display: flex; align-items: center; height: 28px; border-radius: 8px; margin-right: 4px; }
+.tabbar .vitals > button { height: 28px; border: 0; border-radius: 8px; background: none; margin: 0; padding: 0 8px; }
+.tabbar .vitals > button:hover { background: var(--hover); }
+.tabbar .vitals > button + button { position: relative; }
+.tabbar .vitals > button + button::before { content: ''; position: absolute; left: 0; top: 7px; bottom: 7px; width: 1px; background: var(--line-2); }
+.tabbar .size { display: grid; grid-template-columns: auto auto; align-items: center; column-gap: 5px; row-gap: 3px; color: var(--text-3); font-size: 9.5px; line-height: 1; cursor: pointer; }
+.tabbar .size .u-bar { width: 30px; height: 3px; }
+.tabbar .usage { gap: 6px; color: var(--text-2); }
+.tabbar .usage .u-model { color: var(--text-3); }
+.tabbar .usage .u-bar { width: 30px; height: 3px; }
+.tabbar .usage.full { border: 0; color: var(--red); }
+.tabbar .seg { background: none; padding: 0; gap: 2px; height: 100%; align-items: stretch; }
+.tabbar .seg button { border-radius: 0; padding: 0 9px; border-bottom: 2px solid transparent; margin-bottom: -1px; color: var(--text-3); }
+.tabbar .seg button:hover:not(:disabled) { color: var(--text); background: none; }
+.tabbar .seg button[aria-pressed="true"] { background: none; color: var(--text); border-bottom-color: var(--leaf); }
+.tabbar .seg button:disabled { opacity: .4; cursor: default; }
+.tabbar .icon-btn { width: 30px; height: 30px; background: none; }
+.tabbar .icon-btn:hover { background: var(--hover); }
