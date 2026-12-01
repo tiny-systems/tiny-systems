@@ -73,12 +73,18 @@ function replay(node, cls = 'pop') {
 const seen = { rows: null, kinds: new Map(), msgs: null, msgsFor: '' };
 
 // Looping animations (sway, glow, shimmer, spinners) would restart on every
-// rebuild and jump; a negative delay from the wall clock keeps each one on
-// a single continuous cycle across rebuilds.
+// rebuild and jump. After a render, each looping animation is pinned to the
+// page's clock, so a rebuilt spinner carries on where the old one was.
+let phaseQueued = false;
 function syncPhase() {
-  const now = Date.now();
-  const st = document.documentElement.style;
-  for (const ms of [1000, 1800, 3200, 3600]) st.setProperty(`--ph-${ms}`, `-${now % ms}ms`);
+  if (phaseQueued) return;
+  phaseQueued = true;
+  queueMicrotask(() => {
+    phaseQueued = false;
+    for (const a of document.getAnimations?.() || []) {
+      if (a.effect?.getTiming?.().iterations === Infinity && a.startTime !== 0) a.startTime = 0;
+    }
+  });
 }
 
 function friendly(e) {

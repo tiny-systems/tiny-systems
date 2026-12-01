@@ -664,3 +664,15 @@ test('search finds what was said in every helper\'s conversation', async ({ page
   await expect(page.locator('#pane-body .findbar input')).toHaveValue('welcome');
   await expect(page.locator('#pane-body .find-count')).not.toHaveText('');
 });
+
+test('a spinner rebuilt on refresh carries on instead of starting over', async ({ page }) => {
+  await page.goto('/?select=s-basil');
+  const spin = page.locator('#pane-body .working .spin');
+  await expect(spin).toHaveCount(1);
+  const first = await spin.elementHandle();
+  // Wait for a refresh to rebuild the pane, then check the new spinner
+  // runs on the page clock like the old one did.
+  await expect.poll(async () => first.evaluate((n) => !n.isConnected), { timeout: 8000 }).toBe(true);
+  const starts = await spin.evaluate((n) => n.getAnimations().map((a) => a.startTime));
+  expect(starts).toEqual([0]);
+});

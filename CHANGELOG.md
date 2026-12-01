@@ -20,6 +20,11 @@
   helpers whose names match, **In conversations** lists the running helpers
   that said it (or were told it), with the words around it. Click one to
   open its chat with the matches highlighted.
+- **A helper stuck restarting says so.** A helper whose start kept
+  failing and retrying every few minutes (a handoff from the laptop that
+  never arrived, say) showed Working with an empty conversation forever.
+  It now shows Stuck, with the reason it gave.
+- Spinners no longer jump back every couple of seconds while you watch.
 
 ## 0.1.23
 
