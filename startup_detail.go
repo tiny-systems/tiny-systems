@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"strings"
 	"time"
@@ -20,6 +21,7 @@ func (a *App) Startup(t Target, session string) (fleet.Startup, error) {
 	err := a.withStore(t, func(ctx context.Context, c *fleet.Client) error {
 		s, err := c.Startup(ctx, session)
 		out = plainStartup(s)
+		withPullProgress(ctx, &out)
 		return err
 	})
 	return out, err
@@ -47,6 +49,32 @@ func plainStage(s string) string {
 		s = imageRef(w.image).ReplaceAllString(s, w.say)
 	}
 	return strings.Replace(s, "(about 1 GB the first time) (this takes a minute when it's new)", "(about 1 GB the first time)", 1)
+}
+
+// withPullProgress adds how much has arrived to a download running in a
+// VM on this Mac: "downloading the assistant: 412 MB of 1.1 GB".
+func withPullProgress(ctx context.Context, s *fleet.Startup) {
+	vm := pullVM(s.Node)
+	if vm == "" {
+		return
+	}
+	for i := range s.Steps {
+		st := &s.Steps[i]
+		if st.Key != "download" || st.State != fleet.StepNow {
+			continue
+		}
+		if done, total, ok := pullProgress(ctx, vm); ok {
+			st.Detail = pullDetail(st.Detail, done, total)
+		}
+	}
+}
+
+// pullDetail swaps the download line's guess at the size for what has
+// arrived of the real one.
+func pullDetail(detail string, done, total int64) string {
+	detail = strings.Replace(detail, " (about 1 GB the first time)", "", 1)
+	pct := done * 100 / max(total, 1)
+	return fmt.Sprintf("%s: %s of %s (%d%%)", detail, sizeSays(done), sizeSays(total), pct)
 }
 
 func imageRef(name string) *regexp.Regexp { return regexp.MustCompile(`\b` + name + `:[\w.\-]+`) }

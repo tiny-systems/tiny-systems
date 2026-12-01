@@ -2,6 +2,9 @@
 
 ## 0.1.25
 
+- **Download progress.** A helper starting in a garden on this Mac shows
+  how much of its software has arrived: "downloading the assistant: 412 MB
+  of 1.1 GB (37%)". Gardens on other machines still show the estimate.
 - **After this turn.** While a helper works, the message box has an
   **After this turn** button (or ⌥↩): your message waits until the helper
   finishes what it's doing, instead of reaching it after the current step.
