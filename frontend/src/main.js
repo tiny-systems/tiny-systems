@@ -1111,6 +1111,16 @@ function youEl(raw) {
     d.append(el('summary', '', 'Conversation summary, from when it was compacted'), Object.assign(mdEl(text), { className: 'md compacted-body' }));
     return d;
   }
+  // tiny copies an answer into the inbox as 'Answer to your question
+  // "q-…" (question): answer' for the agent. Shown as what it is: your
+  // answer, under the question it answers.
+  const ans = /^Answer to your question "q-[a-z0-9]+" \(([^]*?)\): ([^]*)$/.exec(text);
+  if (ans) {
+    const b = el('div', 'msg-you answered');
+    b.append(el('div', 'ans-q', ans[1].trim()), el('div', 'ans-a', ans[2].replace(/\nResult: [^]*$/, '')));
+    b.title = 'Your answer to its question';
+    return b;
+  }
   const b = el('div', 'msg-you', text);
   if (text.split('\n').length > 12 || text.length > 1200) {
     b.classList.add('long');

@@ -74,6 +74,14 @@ test('files show folder sizes and the total', async ({ page }) => {
   await expect(page.locator('.fl-row.dir', { hasText: 'emails' }).locator('.fl-size')).not.toHaveText('');
 });
 
+test('an answer you gave shows as your answer under its question', async ({ page }) => {
+  await page.goto('/?select=s-basil');
+  const a = page.locator('.msg-you.answered');
+  await expect(a.locator('.ans-a')).toHaveText('From the team');
+  await expect(a.locator('.ans-q')).toContainText('from the team or from you');
+  await expect(page.locator('#pane-body')).not.toContainText('q-b1');
+});
+
 test('sending a message', async ({ page }) => {
   await page.goto('/?select=s-basil');
   const box = page.getByPlaceholder('Message Basil');

@@ -56,6 +56,7 @@ var demoLogs = map[string]string{
 {"type":"user","uuid":"b3","timestamp":"T-12m","message":{"content":[{"type":"tool_result","tool_use_id":"bt1","content":"…"},{"type":"tool_result","tool_use_id":"bt2","content":"emails/reset-password.md\nemails/receipt.md"}]}}
 {"type":"assistant","uuid":"b4","timestamp":"T-10m","message":{"content":[{"type":"tool_use","id":"bt3","name":"Write","input":{"file_path":"/workspace/repo/emails/welcome.md","content":"# Welcome aboard\n\nHi {{first_name}},\n\nThanks for joining. Here's how to get going in five minutes:\n\n1. Open the getting-started guide\n2. Invite a teammate\n3. Reply to this email if anything's unclear"}}]}}
 {"type":"user","uuid":"b5","timestamp":"T-10m","message":{"content":[{"type":"tool_result","tool_use_id":"bt3","content":"File created."}]}}
+{"type":"user","uuid":"b5a","timestamp":"T-9m","message":{"content":"Answer to your question \"q-b1\" (Should it come from the team or from you personally?): From the team"}}
 {"type":"assistant","uuid":"b6","timestamp":"T-8m","effort":"high","message":{"id":"bm6","model":"claude-sonnet-5-5","usage":{"input_tokens":3,"cache_creation_input_tokens":900,"cache_read_input_tokens":40100,"output_tokens":2300},"content":[{"type":"text","text":"First draft is in` + "`emails/welcome.md`" + `. I'm tightening the second paragraph to stay under 120 words."}]}}
 `,
 }

@@ -12,6 +12,8 @@
 - **Images in Changes.** A changed PNG, JPEG, GIF, WebP, SVG, AVIF, BMP or ICO
   shows as a picture with its dimensions, instead of "a binary file" and a
   meaningless line count. Click it to open it full size.
+- Your answer to a helper's question reads as an answer ("Answered: the
+  question", then what you picked), not as tiny's raw message with an id.
 - **Folder sizes in Files.** Each folder shows its size, and the header the
   folder's total (the project's git history counted apart).
 
