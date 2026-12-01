@@ -32,6 +32,9 @@ type Message struct {
 	File string `json:"file,omitempty"`
 	// Action is what allowing a permission question does (see Asking).
 	Action *Action `json:"action,omitempty"`
+	// ID is your message's inbox id, so one still queued can be told
+	// apart (see Queue).
+	ID string `json:"id,omitempty"`
 }
 
 // Conversation returns a helper's history, oldest first.
@@ -68,7 +71,7 @@ func conversationFrom(se *agentsv1.Session, qs []agentsv1.Question) []Message {
 		if strings.HasPrefix(m.Text, "Answer to your question ") {
 			continue
 		}
-		out = append(out, Message{From: "you", Text: m.Text, At: inboxTime(m.ID, se.CreationTimestamp.Time)})
+		out = append(out, Message{From: "you", Text: m.Text, At: inboxTime(m.ID, se.CreationTimestamp.Time), ID: m.ID})
 	}
 	for _, q := range qs {
 		if q.Spec.Session.Name != se.Name {

@@ -169,6 +169,12 @@ github.com/stretchr/testify v1.11.1 h1:7s2iGBzp5EwR7/aIZr8ao5+dra3wiQyKjjFuvgVKu
 github.com/stretchr/testify v1.11.1/go.mod h1:wZwfW3scLgRK+23gO65QZefKpKQRnfz6sD981Nm4B6U=
 github.com/tiny-systems/tiny v0.19.28 h1:ZbWLanav4HpAAklCs+BZhjBb5UbXSQCMxTj5YT0065M=
 github.com/tiny-systems/tiny v0.19.28/go.mod h1:TFfK5Hev+oEwOR2VDOTCySc+ZGtAsUO24x2g6dMKtVM=
+github.com/tiny-systems/tiny v0.19.29-0.20261201100440-2883e8ab4b03 h1:KBD3ZgCpNPM8uWjxqzpazyaCakciiBsuNtaQemkyy1s=
+github.com/tiny-systems/tiny v0.19.29-0.20261201100440-2883e8ab4b03/go.mod h1:TFfK5Hev+oEwOR2VDOTCySc+ZGtAsUO24x2g6dMKtVM=
+github.com/tiny-systems/tiny v0.19.29-0.20261201100548-c2937b217d36 h1:8gyyKNlIvae4v2b8kAKpdCdne2aHKVO8hzYPDRckUR4=
+github.com/tiny-systems/tiny v0.19.29-0.20261201100548-c2937b217d36/go.mod h1:TFfK5Hev+oEwOR2VDOTCySc+ZGtAsUO24x2g6dMKtVM=
+github.com/tiny-systems/tiny v0.19.29-0.20261201101029-8c2b8d2c26ab h1:sGOS+goYAeb7l684NmzMIUbutyRegd/zWjkxsGzgy60=
+github.com/tiny-systems/tiny v0.19.29-0.20261201101029-8c2b8d2c26ab/go.mod h1:TFfK5Hev+oEwOR2VDOTCySc+ZGtAsUO24x2g6dMKtVM=
 github.com/tkrajina/go-reflector v0.5.8 h1:yPADHrwmUbMq4RGEyaOUpz2H90sRsETNVpjzo3DLVQQ=
 github.com/tkrajina/go-reflector v0.5.8/go.mod h1:ECbqLgccecY5kPmPmXg1MrHW585yMcDkVl6IvJe64T4=
 github.com/valyala/bytebufferpool v1.0.0 h1:GqA5TC/0021Y/b9FG4Oi9Mr3q7XYx6KllzawFIhcdPw=

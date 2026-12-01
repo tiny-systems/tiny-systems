@@ -42,7 +42,9 @@ picked.
   ⌘F searches the conversation; the search box above the list searches
   every running helper's conversations. A helper that finished its turn
   has **Keep working**; **Keep going on its own** (Claude Code) sends it
-  back each time it stops until it says it's done.
+  back each time it stops until it says it's done. While a helper works,
+  **After this turn** (⌥↩) holds a message until it finishes; queued
+  messages go one per turn and can be sent now or taken back.
   Rings beside each garden's name show how much of its Claude and ChatGPT
   plans is used, the 5-hour limit outside and the week inside; hover for
   when each resets.

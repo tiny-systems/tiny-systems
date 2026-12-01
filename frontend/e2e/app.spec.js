@@ -676,3 +676,31 @@ test('a spinner rebuilt on refresh carries on instead of starting over', async (
   const starts = await spin.evaluate((n) => n.getAnimations().map((a) => a.startTime));
   expect(starts).toEqual([0]);
 });
+
+test('a message can wait for the turn to end, then be sent now or taken back', async ({ page }) => {
+  await page.goto('/?select=s-basil');
+  const box = page.getByPlaceholder(/Message Basil/);
+  const later = page.locator('.composer .later');
+  await expect(later).toBeVisible();
+  await box.fill('then update the changelog');
+  await later.click();
+  await expect(page.locator('#toast')).toContainText('Queued');
+  const queue = page.locator('#pane-body .queue');
+  await expect(queue).toContainText('Goes when Basil finishes its turn');
+  await expect(queue.locator('.queue-item')).toHaveCount(1);
+  await expect(queue).toContainText('then update the changelog');
+  // Option-Enter queues too.
+  await box.fill('and tag a release');
+  await box.press('Alt+Enter');
+  await expect(queue.locator('.queue-item')).toHaveCount(2);
+  await expect(queue).toContainText('one per turn');
+  await queue.locator('.queue-item').nth(0).getByRole('button', { name: 'Send now' }).click();
+  await expect(queue.locator('.queue-item')).toHaveCount(1);
+  await queue.getByRole('button', { name: 'Take back' }).click();
+  await expect(page.locator('#pane-body .queue')).toHaveCount(0);
+});
+
+test('a helper that waits offers no queue', async ({ page }) => {
+  await page.goto('/?select=s-fern');
+  await expect(page.locator('.composer .later')).toBeHidden();
+});

@@ -128,6 +128,10 @@ export function Presets():Promise<Array<main.Preset>>;
 
 export function Pull(arg1:main.Target,arg2:string):Promise<main.Pulled>;
 
+export function Queue(arg1:main.Target,arg2:string):Promise<Array<main.Queued>>;
+
+export function QueueMessage(arg1:main.Target,arg2:string,arg3:string):Promise<boolean>;
+
 export function ReadShown(arg1:main.Target,arg2:string,arg3:string):Promise<main.ShownFile>;
 
 export function RemoveHost(arg1:main.Target,arg2:string):Promise<void>;
@@ -155,6 +159,8 @@ export function Seen(arg1:main.Target,arg2:string):Promise<void>;
 export function SendMany(arg1:Array<main.Recipient>,arg2:string):Promise<main.Sent>;
 
 export function SendMessage(arg1:main.Target,arg2:string,arg3:string):Promise<void>;
+
+export function SendQueuedNow(arg1:main.Target,arg2:string,arg3:string):Promise<void>;
 
 export function SetBadge(arg1:number):Promise<void>;
 
@@ -189,6 +195,8 @@ export function TermInput(arg1:string,arg2:string):Promise<void>;
 export function TermResize(arg1:string,arg2:number,arg3:number):Promise<void>;
 
 export function Transcript(arg1:main.Target,arg2:string,arg3:number):Promise<main.TranscriptView>;
+
+export function Unqueue(arg1:main.Target,arg2:string,arg3:string):Promise<void>;
 
 export function Updater():Promise<boolean>;
 

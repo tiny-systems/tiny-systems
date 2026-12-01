@@ -250,6 +250,14 @@ export function Pull(arg1, arg2) {
   return window['go']['main']['App']['Pull'](arg1, arg2);
 }
 
+export function Queue(arg1, arg2) {
+  return window['go']['main']['App']['Queue'](arg1, arg2);
+}
+
+export function QueueMessage(arg1, arg2, arg3) {
+  return window['go']['main']['App']['QueueMessage'](arg1, arg2, arg3);
+}
+
 export function ReadShown(arg1, arg2, arg3) {
   return window['go']['main']['App']['ReadShown'](arg1, arg2, arg3);
 }
@@ -304,6 +312,10 @@ export function SendMany(arg1, arg2) {
 
 export function SendMessage(arg1, arg2, arg3) {
   return window['go']['main']['App']['SendMessage'](arg1, arg2, arg3);
+}
+
+export function SendQueuedNow(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SendQueuedNow'](arg1, arg2, arg3);
 }
 
 export function SetBadge(arg1) {
@@ -372,6 +384,10 @@ export function TermResize(arg1, arg2, arg3) {
 
 export function Transcript(arg1, arg2, arg3) {
   return window['go']['main']['App']['Transcript'](arg1, arg2, arg3);
+}
+
+export function Unqueue(arg1, arg2, arg3) {
+  return window['go']['main']['App']['Unqueue'](arg1, arg2, arg3);
 }
 
 export function Updater() {

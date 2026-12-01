@@ -123,6 +123,8 @@ type App struct {
 	plans map[string]map[string]PlanReading
 	// demoKeep is the demo garden's keep going switches.
 	demoKeep map[string]bool
+	// demoQueue is the demo garden's queued messages.
+	demoQueue map[string][]Queued
 }
 
 func NewApp() *App {

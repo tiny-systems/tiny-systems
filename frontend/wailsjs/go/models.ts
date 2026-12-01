@@ -984,6 +984,7 @@ export namespace main {
 	    idle?: boolean;
 	    file?: string;
 	    action?: Action;
+	    id?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Message(source);
@@ -1001,6 +1002,7 @@ export namespace main {
 	        this.idle = source["idle"];
 	        this.file = source["file"];
 	        this.action = this.convertValues(source["action"], Action);
+	        this.id = source["id"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -1242,6 +1244,22 @@ export namespace main {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.dest = source["dest"];
 	        this.note = source["note"];
+	    }
+	}
+	export class Queued {
+	    id: string;
+	    text: string;
+	    at: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Queued(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.text = source["text"];
+	        this.at = source["at"];
 	    }
 	}
 	export class Recipient {

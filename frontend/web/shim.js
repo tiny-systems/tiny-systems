@@ -71,6 +71,7 @@
   // Terminals: a pretend session that answers in Claude Code's voice.
   const terms = new Map();
   const keeping = {};
+  const queued = {};
   const enc = new TextEncoder();
   const b64 = (s) => { let b = ''; for (const c of enc.encode(s)) b += String.fromCharCode(c); return btoa(b); };
   const dec = (s) => new TextDecoder().decode(Uint8Array.from(atob(s), (c) => c.charCodeAt(0)));
@@ -95,6 +96,10 @@
     KeepWorking: async (t, name) => { await ready; return null; },
     KeepGoing: async (t, name) => { await ready; return !!keeping[name]; },
     SetKeepGoing: async (t, name, on) => { await ready; keeping[name] = on; return null; },
+    QueueMessage: async (t, name, text) => { await ready; (queued[name] ||= []).push({ id: `m-${Date.now()}`, text, at: new Date().toISOString() }); return false; },
+    Queue: async (t, name) => { await ready; return clone(queued[name] || []); },
+    Unqueue: async (t, name, id) => { await ready; queued[name] = (queued[name] || []).filter((q) => q.id !== id); return null; },
+    SendQueuedNow: async (t, name, id) => { await ready; queued[name] = (queued[name] || []).filter((q) => q.id !== id); return null; },
     Search: async (t, q) => {
       await ready;
       const needle = q.trim().toLowerCase();

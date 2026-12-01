@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **After this turn.** While a helper works, the message box has an
+  **After this turn** button (or ⌥↩): your message waits until the helper
+  finishes what it's doing, instead of reaching it after the current step.
+  Queued messages show under the conversation and go one per turn, oldest
+  first; **Send now** sends one at once and × takes it back. The queue
+  lives in the helper's garden, so it goes on with this app closed. Needs
+  helpers started on tiny 0.19.29 or later.
+- A message sent while a helper works now says "Sent", not "Queued".
+
 ## 0.1.24
 
 - **How much of your plan is left.** Each garden's name in the list has a

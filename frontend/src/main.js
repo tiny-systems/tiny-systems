@@ -25,6 +25,7 @@ const state = {
   plans: {},           // garden key -> { at, list }: plan limits used
   search: { q: '', res: {}, asking: new Set() }, // conversations holding the search
   keep: { for: '', on: false, at: 0 }, // the selected helper's keep going switch
+  queue: { for: '', list: [] }, // the selected helper's messages waiting for its turn to end
   findNext: null,      // { for, q }: open the find bar on this when that helper shows
   query: '',
   sel: null,           // {key, name}
@@ -524,7 +525,47 @@ async function loadConvo() {
     loadTranscript(r),
     loadStartup(r),
     loadKeep(r),
+    loadQueue(r),
   ]);
+  // A queued message shows in the queue until it goes, not in the chat.
+  const waiting = new Set(state.queue.list.map((q) => q.id));
+  if (waiting.size) state.convo = state.convo.filter((m) => !waiting.has(m.id));
+}
+
+async function loadQueue(r) {
+  const id = `${r.key}/${r.name}`;
+  if (r.command) { state.queue = { for: id, list: [] }; return; }
+  try {
+    state.queue = { for: id, list: (await App.Queue(targetOf(r.key), r.name)) || [] };
+  } catch {
+    if (state.queue.for !== id) state.queue = { for: id, list: [] };
+  }
+}
+
+// queueEl lists the messages waiting for the helper's turn to end, each
+// with Send now and a way to take it back.
+function queueEl(r) {
+  const list = state.queue.for === `${r.key}/${r.name}` ? state.queue.list : [];
+  if (!list.length) return null;
+  const box = el('div', 'queue');
+  box.append(el('div', 'queue-head', list.length === 1
+    ? `Goes when ${helperName(r.name)} finishes its turn`
+    : `Go one per turn when ${helperName(r.name)} finishes`));
+  const t = targetOf(r.key);
+  for (const q of list) {
+    const row = el('div', 'queue-item');
+    row.append(el('span', 'queue-text', q.text));
+    const now = el('button', 'btn small ghost', 'Send now');
+    now.title = 'Send it at once; it reads it after the current step';
+    now.onclick = () => run('Sent', () => App.SendQueuedNow(t, r.name, q.id), now, 'Sending…');
+    const x = el('button', 'queue-x', '×');
+    x.setAttribute('aria-label', 'Take back');
+    x.title = 'Take it back';
+    x.onclick = () => run('Taken back', () => App.Unqueue(t, r.name, q.id), x);
+    row.append(now, x);
+    box.append(row);
+  }
+  return box;
 }
 
 // Keep going is a file in the helper, read again every 15 seconds at most.
@@ -1021,6 +1062,8 @@ function renderChat(inner, r) {
   if (!msgs.length && r.kind !== 'grow' && r.kind !== 'seed') out.push(el('div', 'day', 'No messages yet.'));
   const keep = keepEl(r);
   if (keep) out.push(keep);
+  const queued = queueEl(r);
+  if (queued) out.push(queued);
   const forId = `${r.key}/${r.name}`;
   const fresh = seen.msgsFor !== forId;
   const ids = new Set();
@@ -1241,7 +1284,7 @@ function renderFullChat(inner, r, tx) {
       const m = it.m;
       if (m.from === 'you') {
         out.push(Object.assign(el('div', 'msg-you queued'), { textContent: m.text }));
-        if (!r.paused) out.push(el('div', 'queued-note', 'Queued · it reads this when it finishes the current step'));
+        if (!r.paused) out.push(el('div', 'queued-note', 'Sent · it reads this after the current step'));
         helperOpen = false;
         continue;
       }
@@ -1279,6 +1322,8 @@ function renderFullChat(inner, r, tx) {
     w.append(el('span', 'spin'), r.stage ? cap(r.stage) : r.activity || 'Working…');
     out.push(w);
   }
+  const queued = queueEl(r);
+  if (queued) out.push(queued);
   if (r.kind === 'fail') out.push(stuckEl(r));
   if (r.paused) {
     const n = el('div', 'resting');
@@ -1560,6 +1605,12 @@ function composer(r) {
   send.setAttribute('aria-label', 'Send');
   send.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   send.disabled = true;
+  // While it works, a message can wait for the turn to end instead.
+  const working = r.kind === 'grow' && !r.paused && !r.command;
+  const later = el('button', 'later', 'After this turn');
+  later.title = 'Send when it finishes what it is doing (⌥↩)';
+  later.hidden = !working;
+  later.disabled = true;
 
   // Images pasted into the box wait here as thumbnails until Send.
   const pics = [];
@@ -1577,7 +1628,7 @@ function composer(r) {
     }));
     tray.hidden = !pics.length;
   };
-  const sync = () => { send.disabled = !ta.value.trim() && !pics.length; };
+  const sync = () => { send.disabled = !ta.value.trim() && !pics.length; later.disabled = send.disabled; };
   ta.addEventListener('paste', (e) => {
     const files = [...(e.clipboardData?.items || [])].filter((it) => it.kind === 'file' && it.type.startsWith('image/')).map((it) => it.getAsFile()).filter(Boolean);
     if (!files.length) return;
@@ -1614,11 +1665,12 @@ function composer(r) {
     ta.style.height = `${Math.min(ta.scrollHeight, 160)}px`;
     drawMenu();
   };
-  const go = async () => {
+  const go = async (queue = false) => {
     let v = ta.value.trim();
     if (!v && !pics.length) return;
     send.disabled = true;
-    const q = openQuestion();
+    later.disabled = true;
+    const q = queue ? null : openQuestion();
     try {
       if (pics.length) {
         const t = targetOf(r.key);
@@ -1627,7 +1679,12 @@ function composer(r) {
         v = `${v || 'Take a look at this.'}\n\n${paths.map((p) => `[Attached image: ${p}]`).join('\n')}`;
       }
       if (q) await App.Answer(targetOf(r.key), { name: q.question, session: r.name, text: q.text, idle: !!q.idle }, v);
-      else await App.SendMessage(targetOf(r.key), r.name, v);
+      else if (queue) {
+        const now = await App.QueueMessage(targetOf(r.key), r.name, v);
+        toast(now
+          ? `Sent at once: ${gardenName(targetOf(r.key))} runs an older tiny that can't hold a message for later.`
+          : `Queued. ${helperName(r.name)} gets it when it finishes its turn.`);
+      } else await App.SendMessage(targetOf(r.key), r.name, v);
       if (r.paused) toast(`Delivered. ${helperName(r.name)} reads it when you resume it.`);
       ta.value = '';
       ta.style.height = 'auto';
@@ -1640,13 +1697,15 @@ function composer(r) {
     }
     sync();
   };
-  send.onclick = go;
+  send.onclick = () => go();
+  later.onclick = () => go(true);
   ta.onkeydown = (e) => {
     if (!menu.hidden && shown.length) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); pick = (pick + (e.key === 'ArrowDown' ? 1 : shown.length - 1)) % shown.length; drawMenu(); return; }
       if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey && shown[pick][0].startsWith(ta.value.trim()) && shown[pick][0] !== ta.value.trim())) { e.preventDefault(); choose(pick); return; }
       if (e.key === 'Escape') { e.preventDefault(); menu.hidden = true; return; }
     }
+    if (e.key === 'Enter' && e.altKey && working) { e.preventDefault(); go(true); return; }
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); go(); }
   };
   ta.onblur = () => { setTimeout(() => { menu.hidden = true; }, 100); };
@@ -1670,7 +1729,7 @@ function composer(r) {
     };
     inner.append(stop);
   }
-  inner.append(send);
+  inner.append(later, send);
   c.append(menu, tray, inner);
   return c;
 }

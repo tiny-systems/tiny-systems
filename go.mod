@@ -5,7 +5,7 @@ go 1.26.0
 require (
 	github.com/SherClockHolmes/webpush-go v1.4.0
 	github.com/coder/websocket v1.8.12
-	github.com/tiny-systems/tiny v0.19.28
+	github.com/tiny-systems/tiny v0.19.29-0.20261201101029-8c2b8d2c26ab
 	github.com/wailsapp/wails/v2 v2.11.0
 	golang.org/x/crypto v0.59.0
 	k8s.io/client-go v0.36.0
