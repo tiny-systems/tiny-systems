@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.25
 
 - **After this turn.** While a helper works, the message box has an
   **After this turn** button (or ⌥↩): your message waits until the helper
