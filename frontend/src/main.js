@@ -1602,8 +1602,11 @@ function renderFullChat(inner, r, tx) {
     lastAt = at;
     return { at, e };
   });
-  for (const m of extra) items.push({ at: m.at, m });
-  items.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  // An open question goes last, beside the composer, whenever it was
+  // asked: the helper may have carried on (ask_human timing out) and
+  // buried the card under later work, leaving "Needs you" unexplained.
+  for (const m of extra) items.push({ at: m.at, m, pin: !!(m.question && m.open && !m.idle) });
+  items.sort((a, b) => (!!a.pin - !!b.pin) || (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
   const lastTodo = [...entries].reverse().find((e) => e.kind === 'todo');
 
   const out = [];
@@ -1625,7 +1628,7 @@ function renderFullChat(inner, r, tx) {
   };
   for (const it of items) {
     const day = it.at ? new Date(it.at).toDateString() : lastDay;
-    if (day !== lastDay && it.at) {
+    if (it.pin) { flushLook(); helperOpen = false; } else if (day !== lastDay && it.at) {
       flushLook();
       lastDay = day;
       const today = day === new Date().toDateString();

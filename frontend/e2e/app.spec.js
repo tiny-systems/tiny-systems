@@ -23,6 +23,13 @@ test('answering a question with an option', async ({ page }) => {
   await expect(page.locator('#pane-body')).toContainText('Got it', { timeout: 5000 });
 });
 
+test('an open question ends the chat even when asked long ago', async ({ page }) => {
+  await page.goto('/?select=s-fern');
+  await expect(page.locator('.ask-card')).toContainText('Pick one');
+  const last = page.locator('.chat-inner > .text.indent').last();
+  await expect(last.locator('.ask-card')).toHaveCount(1);
+});
+
 test('sending a message', async ({ page }) => {
   await page.goto('/?select=s-basil');
   const box = page.getByPlaceholder('Message Basil');
