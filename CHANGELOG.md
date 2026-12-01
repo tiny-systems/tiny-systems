@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.32
+
+- **Model and effort, named and changeable.** The memory pill's menu now opens
+  with the model and how hard it thinks ("Opus 5.5, high effort"), and
+  **Effort…** sets it: low, medium, high, xhigh or max, from the next turn.
+- **Size with sliders.** Change size… has a slider for processor and memory,
+  each stopping at the garden's biggest machine. Tick "Whatever the machine
+  has free" to leave it to the garden; untick to set your own.
+
 ## 0.1.30
 
 - Every conversation search finds on this Mac has **Copy to garden**, not only

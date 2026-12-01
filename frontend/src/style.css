@@ -955,3 +955,16 @@ button.gp-hrow:hover { background: var(--hover); }
 .group .plan-pct { font-size: 10.5px; font-weight: 600; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .group .plan.warn .plan-pct { color: var(--amber); }
 .group .plan.crit .plan-pct { color: var(--red); }
+
+/* Usage menu: the model and its effort, read first. */
+.menu-info.strong { color: var(--text); font-weight: 500; }
+
+/* Size dialog: the machine's size (ticked) or yours on a slider. */
+.size-pick { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--raised); }
+.size-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: var(--text-2); }
+.size-val { font-variant-numeric: tabular-nums; color: var(--text); font-weight: 500; }
+.size-pick.auto .size-val { color: var(--text-3); font-weight: 400; }
+.size-auto { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); cursor: pointer; }
+.size-auto input { accent-color: var(--leaf); width: 15px; height: 15px; margin: 0; }
+.size-pick input[type=range] { width: 100%; accent-color: var(--leaf); margin: 2px 0 0; }
+.size-pick input[type=range]:disabled { opacity: .35; }

@@ -30,6 +30,17 @@ test('an open question ends the chat even when asked long ago', async ({ page })
   await expect(last.locator('.ask-card')).toHaveCount(1);
 });
 
+test('the usage menu names the model and its effort, and changes the effort', async ({ page }) => {
+  await page.goto('/?select=s-basil');
+  await page.locator('.tabbar .usage').click();
+  const menu = page.locator('#menu');
+  await expect(menu).toContainText(/Sonnet 5\.5, high effort/);
+  await menu.getByRole('button', { name: /^Effort: high/ }).click();
+  await expect(menu).toContainText('✓ High');
+  await menu.getByRole('button', { name: /^Xhigh/ }).click();
+  await expect(page.locator('.toast').last()).toContainText(/xhigh effort|Not available/);
+});
+
 test('sending a message', async ({ page }) => {
   await page.goto('/?select=s-basil');
   const box = page.getByPlaceholder('Message Basil');
@@ -583,10 +594,16 @@ test('a helper shows CPU and memory of its size, and its size can be changed', a
   await size.click();
   const d = page.locator('#wizard');
   await expect(d).toContainText('Change Basil’s size');
-  await expect(d.locator('select[name=cpu]')).toHaveValue('2');
-  await expect(d.locator('select[name=memory]')).toHaveValue('4');
-  // Nothing bigger than the garden's machine (4 cores, 8 GB) is offered.
-  await expect(d.locator('select[name=cpu] option[value="8"]')).toHaveCount(0);
+  const cpu = d.locator('input[name=cpu]');
+  await expect(cpu).toHaveValue('2');
+  await expect(cpu).toBeEnabled();
+  await expect(d.locator('input[name=memory]')).toHaveValue('4');
+  // The slider stops at the garden's biggest machine (4 cores, 8 GB).
+  await expect(cpu).toHaveAttribute('max', '4');
+  // Ticking "whatever the machine has" hands the size back to the garden.
+  await d.locator('.size-pick').first().getByRole('checkbox').check();
+  await expect(cpu).toBeDisabled();
+  await expect(d.locator('.size-pick').first()).toContainText('Garden default');
   await expect(d).toContainText('restarts with the new size');
   await d.getByRole('button', { name: 'Change size' }).click();
   await expect(page.locator('.toast').last()).toContainText('Not available in the demo');

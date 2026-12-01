@@ -1232,22 +1232,37 @@ function sizeDialog(r) {
   const z = helperSize(r) || { cpuSize: 0, memSize: 0, maxCpu: 0, maxMem: 0 };
   const form = el('form');
   form.style.cssText = 'padding:0;display:flex;flex-direction:column;gap:13px';
-  const pick = (label, name, cur, choices, unit, max) => {
-    const l = el('label', 'field');
-    const sel = el('select');
-    sel.name = name;
-    sel.append(new Option('Garden default (what the machine has free)', ''));
-    for (const c of choices) if (!max || c <= max) sel.append(new Option(`${c} ${unit}`, String(c)));
-    if (cur && ![...sel.options].some((o) => Number(o.value) === cur)) sel.append(new Option(`${fmtNum(cur)} ${unit}`, String(cur)));
-    sel.value = cur ? String([...sel.options].find((o) => Number(o.value) === cur)?.value ?? '') : '';
-    l.append(label, sel);
-    return l;
+  // Each size is the machine's (ticked) or yours: untick and drag. The
+  // slider stops at the biggest machine, so it can't ask for a size no
+  // machine in the garden has.
+  const pick = (label, name, cur, max, step, says) => {
+    const box = el('div', 'size-pick');
+    const head = el('div', 'size-head');
+    const out = el('output', 'size-val');
+    head.append(el('span', '', label), out);
+    const slider = Object.assign(el('input'), { type: 'range', name, min: String(step), max: String(max), step: String(step) });
+    slider.setAttribute('aria-label', label);
+    const auto = Object.assign(el('input'), { type: 'checkbox', checked: !cur });
+    const tick = el('label', 'size-auto');
+    tick.append(auto, `Whatever the machine has free${max ? ` (up to ${says(max)})` : ''}`);
+    slider.value = String(cur ? Math.min(cur, max) : Math.min(max, Math.max(step, Math.floor(max / 2 / step) * step)));
+    const show = () => {
+      slider.disabled = auto.checked;
+      out.textContent = auto.checked ? 'Garden default' : says(Number(slider.value));
+      box.classList.toggle('auto', auto.checked);
+    };
+    slider.oninput = show;
+    auto.onchange = show;
+    show();
+    box.append(head, tick, slider);
+    return box;
   };
-  const row = el('div', 'row2');
-  row.append(pick('Processor', 'cpu', z.cpuSize, [1, 2, 4, 6, 8, 12, 16], 'cores', Math.floor(z.maxCpu)),
-    pick('Memory', 'memory', z.memSize, [2, 4, 8, 12, 16, 24, 32, 64], 'GB', Math.floor(z.maxMem)));
-  form.append(row);
-  if (z.maxCpu) form.append(el('p', 'hint', `The biggest machine in ${gardenName(targetOf(r.key))} has ${fmtNum(z.maxCpu)} cores and ${fmtGB(z.maxMem)}.`));
+  const cores = (n) => `${fmtNum(n)} ${n === 1 ? 'core' : 'cores'}`;
+  const gb = (n) => `${fmtNum(n)} GB`;
+  const maxCpu = Math.floor((z.maxCpu || 16) * 2) / 2;
+  const maxMem = Math.floor((z.maxMem || 64) * 2) / 2;
+  form.append(pick('Processor', 'cpu', z.cpuSize, maxCpu, maxCpu <= 4 ? 0.5 : 1, cores),
+    pick('Memory', 'memory', z.memSize, maxMem, maxMem <= 8 ? 0.5 : 1, gb));
   form.append(el('p', 'hint', `${helperName(r.name)} restarts with the new size, in about half a minute. Its files and conversation stay, and it carries on as it does after a rest.`));
   if (r.kind === 'grow' && !r.question) form.append(el('p', 'hint warn', `It’s in the middle of a turn: the restart interrupts it. Waiting until it finishes is safer.`));
   if (r.paused) form.append(el('p', 'hint', 'It’s resting: the new size applies when you resume it.'));
@@ -1259,6 +1274,7 @@ function sizeDialog(r) {
     const d = new FormData(form);
     go.disabled = true;
     try {
+      // A disabled slider isn't in the form: the garden's default.
       await App.Resize(targetOf(r.key), r.name, d.get('cpu') || '', d.get('memory') || '');
       $('#wizard').close();
       delete state.monitor[r.key];
@@ -1281,6 +1297,14 @@ function modelName(id) {
 }
 const kTokens = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
 
+const EFFORTS = [
+  ['low', 'quickest, for small edits'],
+  ['medium', 'everyday work'],
+  ['high', 'the usual default'],
+  ['xhigh', 'harder problems'],
+  ['max', 'slowest, thinks the longest'],
+];
+
 function usagePill(r) {
   const tx = state.trx;
   const u = tx.for === `${r.key}/${r.name}` ? tx.usage : null;
@@ -1301,10 +1325,12 @@ function usagePill(r) {
   const send = (cmd, done) => App.SendMessage(t, r.name, cmd).then(() => { toast(done); refresh(); }, (e) => toast(friendly(e), true));
   b.onclick = (e) => {
     e.stopPropagation();
-    const items = [
+    const items = [];
+    if (u.model) items.push([`${modelName(u.model)}${u.effort ? `, ${u.effort} effort` : ''}`, 'strong', null]);
+    items.push(
       [`${kTokens(u.context)} of ${kTokens(win)} in its memory${u.window ? '' : ' (window assumed)'}`, '', null],
       [`${kTokens(u.output)} tokens written so far`, '', null],
-    ];
+    );
     if (r.attachable) {
       const compact = tx.agent === 'gemini' ? '/compress' : '/compact';
       items.push(['Compact the conversation', '', () => send(compact, `${helperName(r.name)} will compact its conversation`)]);
@@ -1312,6 +1338,10 @@ function usagePill(r) {
         for (const [id, label] of [['sonnet', 'Sonnet'], ['opus', 'Opus']]) {
           if (!new RegExp(id).test(u.model || '')) items.push([`Switch to ${label}`, '', () => send(`/model ${id}`, `${helperName(r.name)} switches to ${label}`)]);
         }
+        // How hard it thinks: more effort is slower and spends more of the plan.
+        // Opened after this click has closed the first menu, or it closes this one too.
+        items.push([`Effort${u.effort ? `: ${u.effort}` : ''}…`, '', () => setTimeout(() => openMenu(b, EFFORTS.map(([lv, says]) =>
+          [`${lv === u.effort ? '✓ ' : ''}${lv[0].toUpperCase()}${lv.slice(1)} · ${says}`, '', lv === u.effort ? () => {} : () => send(`/effort ${lv}`, `${helperName(r.name)} works at ${lv} effort from its next turn`)])))]);
       }
     }
     openMenu(b, items);
@@ -1942,6 +1972,7 @@ const SLASH = {
     ['/clear', 'Start a fresh conversation'],
     ['/model sonnet', 'Switch to Sonnet'],
     ['/model opus', 'Switch to Opus'],
+    ['/effort high', 'Set how hard it thinks: low, medium, high, xhigh or max'],
     ['/review', 'Review the changes so far'],
     ['/init', 'Write a CLAUDE.md that explains the project'],
   ],
