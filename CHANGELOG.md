@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.30
 
 - Every conversation search finds on this Mac has **Copy to garden**, not only
   the newest dozen sessions.
