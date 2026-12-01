@@ -918,3 +918,12 @@ button.gp-hrow:hover { background: var(--hover); }
 .mcp-row .hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mcp-row .btn { flex: none; font-size: 12px; padding: 4px 9px; }
 .field-k { font-size: 12px; font-weight: 500; color: var(--text-2); margin-bottom: -6px; }
+
+/* Back to the end of a conversation, once you've scrolled up */
+.to-end-dock { position: sticky; bottom: 12px; height: 0; display: flex; justify-content: center; pointer-events: none; z-index: 3; }
+.to-end { pointer-events: auto; transform: translateY(-100%); display: inline-flex; align-items: center; gap: 6px; height: 32px; min-width: 32px; padding: 0 9px; border-radius: 16px; border: 1px solid var(--line-2); background: var(--raised); color: var(--text-2); cursor: pointer; box-shadow: 0 8px 22px -10px #000C; font: inherit; font-size: 12px; font-weight: 600; }
+.to-end:hover { color: var(--text); background: var(--hover); }
+.to-end[hidden] { display: none; }
+.to-end-new { display: none; }
+.to-end.news { color: var(--bg); background: var(--leaf); border-color: var(--leaf); padding: 0 12px; }
+.to-end.news .to-end-new { display: inline; }

@@ -937,10 +937,13 @@ function renderPane() {
   if (sameChat) {
     const chat = body.querySelector('.chat');
     const atEnd = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 60;
+    const before = chat.scrollHeight;
     body.querySelector('.tabbar').replaceWith(tabbar(r));
     renderChat(body.querySelector('.chat-inner'), r);
     if (state.find.open && state.find.q) applyFind(false);
     else if (atEnd) chat.scrollTop = chat.scrollHeight;
+    // Something arrived below while you read further up: say so.
+    if (!atEnd && chat.scrollHeight > before) chat.querySelector('.to-end')?.classList.add('news');
     return;
   }
   body.dataset.for = `${r.key}/${r.name}`;
@@ -977,12 +980,32 @@ function renderPane() {
   const inner = el('div', 'chat-inner');
   const card = copiedCard(r);
   if (card) chat.append(card);
-  chat.append(inner);
+  chat.append(inner, toEndEl(chat));
   renderChat(inner, r);
   parts.push(findBar(), chat, composer(r));
   body.replaceChildren(...parts);
   chat.scrollTop = chat.scrollHeight;
   if (state.find.open && state.find.q) applyFind(!!next);
+}
+
+// toEndEl is the button that appears once you scroll up from the end of a
+// conversation, and takes you back there in one click.
+function toEndEl(chat) {
+  const dock = el('div', 'to-end-dock');
+  const b = el('button', 'to-end');
+  b.type = 'button';
+  b.setAttribute('aria-label', 'Jump to the latest');
+  b.title = 'Jump to the latest';
+  b.innerHTML = '<span class="to-end-new">New messages</span><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  b.hidden = true;
+  b.onclick = () => chat.scrollTo({ top: chat.scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  chat.addEventListener('scroll', () => {
+    const away = chat.scrollHeight - chat.scrollTop - chat.clientHeight > 240;
+    b.hidden = !away;
+    if (!away) b.classList.remove('news');
+  }, { passive: true });
+  dock.append(b);
+  return dock;
 }
 
 function tabbar(r) {

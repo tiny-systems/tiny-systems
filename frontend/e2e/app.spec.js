@@ -799,3 +799,16 @@ test('a new helper can take MCP servers from this Mac along', async ({ page }) =
   await expect(field.locator('input:checked')).toHaveCount(0); // from git: none ticked
   await expect(field.locator('input:disabled')).toHaveCount(2);
 });
+
+test('scrolled up, one click goes back to the latest', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 420 });
+  await page.goto('/?select=s-fern');
+  const chat = page.locator('#pane-body .chat');
+  const btn = page.locator('.to-end');
+  await expect(btn).toBeHidden();
+  await chat.evaluate((c) => { c.scrollTop = 0; c.dispatchEvent(new Event('scroll')); });
+  await expect(btn).toBeVisible();
+  await btn.click();
+  await expect.poll(() => chat.evaluate((c) => c.scrollHeight - c.scrollTop - c.clientHeight)).toBeLessThan(5);
+  await expect(btn).toBeHidden();
+});
