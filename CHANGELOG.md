@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.27
 
 - **Reading up no longer jumps.** While a helper worked, new entries at
   the end pushed old ones off the top and what you were reading slid away.
