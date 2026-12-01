@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Voice input: the microphone button beside Send. Speech appears in the box as you talk, through macOS speech recognition (on the Mac where your language allows). Click again, Esc or Send stops.
 - Restart any helper: … → Restart…, or Restart… in Monitoring. A fresh container on the latest helper software; files and conversation stay.
 
 ## 0.1.32

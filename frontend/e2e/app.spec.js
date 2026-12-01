@@ -659,6 +659,18 @@ test('a helper shows CPU and memory of its size, and its size can be changed', a
   await expect(page.locator('.toast').last()).toContainText('Not available in the demo');
 });
 
+test('voice input types what is said into the message box', async ({ page }) => {
+  await page.goto('/?select=s-basil');
+  const box = page.locator('.composer textarea');
+  await box.fill('Please:');
+  const mic = page.locator('.composer .mic');
+  await mic.click();
+  await expect(mic).toHaveClass(/on/);
+  await expect(box).toHaveValue('Please: Make the welcome email shorter, people read it on a phone.');
+  await expect(mic).not.toHaveClass(/on/);
+  await expect(page.locator('.composer .send')).toBeEnabled();
+});
+
 test('any helper can be restarted from Monitoring, after a confirm', async ({ page }) => {
   await page.goto('/?select=s-basil');
   await page.locator('.tabbar .seg button', { hasText: 'Monitoring' }).click();

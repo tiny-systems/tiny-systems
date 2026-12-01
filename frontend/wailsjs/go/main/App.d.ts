@@ -123,6 +123,8 @@ export function OpenFile(arg1:main.Target,arg2:string,arg3:string):Promise<main.
 
 export function OpenPR(arg1:main.Target,arg2:string,arg3:string):Promise<main.PR>;
 
+export function OpenPrivacySettings(arg1:string):Promise<void>;
+
 export function OpenShell(arg1:main.Target,arg2:string,arg3:number,arg4:number):Promise<string>;
 
 export function OpenTerminal(arg1:main.Target,arg2:string,arg3:number,arg4:number):Promise<string>;
@@ -209,9 +211,13 @@ export function SignIn(arg1:main.Target,arg2:string):Promise<void>;
 
 export function SignInMCP(arg1:main.Target,arg2:string,arg3:string):Promise<void>;
 
+export function StartDictation():Promise<void>;
+
 export function StartVM(arg1:string):Promise<void>;
 
 export function Startup(arg1:main.Target,arg2:string):Promise<fleet.Startup>;
+
+export function StopDictation():Promise<void>;
 
 export function StopVM(arg1:string):Promise<void>;
 

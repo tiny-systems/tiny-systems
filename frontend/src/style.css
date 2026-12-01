@@ -290,6 +290,12 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 .pane-body.wails-drop-target-active .chat { background: linear-gradient(var(--leaf-bg), transparent 40%); }
 .composer textarea { flex: 1; border: 0; background: none; outline: none; resize: none; padding: 6px 0; max-height: 160px; color: var(--text); user-select: text; }
 .composer textarea::placeholder { color: var(--text-3); }
+.mic { width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-3); display: grid; place-items: center; cursor: pointer; flex: none; position: relative; }
+.mic:hover { background: var(--hover); color: var(--text); }
+.mic.on { color: var(--red); background: var(--red-bg); }
+.mic.on::after { content: ''; position: absolute; inset: 2px; border-radius: 50%; border: 1.5px solid var(--red); animation: mic-pulse 1.4s ease-out infinite; }
+@keyframes mic-pulse { from { transform: scale(.85); opacity: .9; } to { transform: scale(1.25); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .mic.on::after { animation: none; opacity: .6; } }
 .send { width: 30px; height: 30px; border-radius: 50%; padding: 0; border: 0; background: var(--text); color: var(--bg); display: grid; place-items: center; cursor: pointer; flex: none; }
 .send:disabled { background: var(--hover); color: var(--text-3); cursor: default; }
 

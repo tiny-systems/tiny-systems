@@ -2125,8 +2125,55 @@ const SLASH = {
   ],
 };
 
+// Voice input. Speech turns into text in the message box as it's heard,
+// after whatever was typed before. One dictation at a time, for the helper
+// whose box started it; the box is looked up fresh, since a refresh
+// redraws it.
+const dict = { on: false, for: '', base: '' };
+const dictBox = () => (dict.for && $(`.composer[data-for="${CSS.escape(dict.for)}"] textarea`)) || null;
+function drawMic() {
+  const b = dict.for && $(`.composer[data-for="${CSS.escape(dict.for)}"] .mic`);
+  document.querySelectorAll('.composer .mic.on').forEach((m) => { if (m !== b || !dict.on) m.classList.remove('on'); });
+  if (b && dict.on) b.classList.add('on');
+}
+function startDictation(r, ta) {
+  if (dict.on) stopDictation();
+  dict.on = true;
+  dict.for = `${r.key}/${r.name}`;
+  dict.base = ta.value && !/\s$/.test(ta.value) ? `${ta.value} ` : ta.value;
+  drawMic();
+  App.StartDictation();
+}
+function stopDictation() {
+  if (!dict.on) return;
+  dict.on = false;
+  drawMic();
+  App.StopDictation();
+}
+EventsOn('dictation', (d) => {
+  const ta = dictBox();
+  if (d.text && ta) {
+    ta.value = dict.base + d.text;
+    ta.oninput?.();
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+  }
+  if (!d.final) return;
+  dict.on = false;
+  drawMic();
+  if (!d.error) return;
+  if (d.error.startsWith('denied:')) {
+    const which = d.error.slice(7);
+    ask({
+      title: which === 'mic' ? 'Allow the microphone' : 'Allow speech recognition',
+      body: `Voice input needs ${which === 'mic' ? 'the microphone' : 'speech recognition'}, and macOS has it turned off for Tiny Systems. Turn it on in System Settings, then try again.`,
+      ok: 'Open System Settings', keep: 'Not now',
+    }).then((yes) => { if (yes) App.OpenPrivacySettings(which); });
+  } else toast(d.error, true);
+});
+
 function composer(r) {
   const c = el('div', 'composer');
+  c.dataset.for = `${r.key}/${r.name}`;
   const inner = el('div', 'composer-inner');
   const ta = el('textarea');
   ta.rows = 1;
@@ -2197,6 +2244,7 @@ function composer(r) {
     drawMenu();
   };
   const go = async (queue = false) => {
+    if (dict.on && dict.for === c.dataset.for) stopDictation();
     let v = ta.value.trim();
     if (!v && !pics.length) return;
     send.disabled = true;
@@ -2236,6 +2284,7 @@ function composer(r) {
       if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey && shown[pick][0].startsWith(ta.value.trim()) && shown[pick][0] !== ta.value.trim())) { e.preventDefault(); choose(pick); return; }
       if (e.key === 'Escape') { e.preventDefault(); menu.hidden = true; return; }
     }
+    if (e.key === 'Escape' && dict.on && dict.for === c.dataset.for) { e.preventDefault(); stopDictation(); return; }
     if (e.key === 'Tab' && !e.shiftKey && !ta.value && suggestionFor(r)) { e.preventDefault(); useSug(); return; }
     if (e.key === 'Enter' && e.altKey && working) { e.preventDefault(); go(true); return; }
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); go(); }
@@ -2261,7 +2310,15 @@ function composer(r) {
     };
     inner.append(stop);
   }
-  inner.append(later, send);
+  // Voice input: click to talk, click again (or Esc) to stop.
+  const mic = el('button', 'mic');
+  mic.type = 'button';
+  mic.setAttribute('aria-label', 'Voice input');
+  mic.title = 'Speak your message; click again or press Esc to stop. macOS turns it into text, on this Mac where your language allows.';
+  mic.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+  mic.onclick = () => { if (dict.on && dict.for === c.dataset.for) stopDictation(); else { startDictation(r, ta); ta.focus(); } };
+  if (dict.on && dict.for === c.dataset.for) mic.classList.add('on');
+  inner.append(mic, later, send);
   // What the helper suggests saying next: one click or Tab puts it in.
   const sug = suggestionFor(r);
   const chip = el('button', 'suggest');

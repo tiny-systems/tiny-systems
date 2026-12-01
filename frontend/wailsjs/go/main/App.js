@@ -238,6 +238,10 @@ export function OpenPR(arg1, arg2, arg3) {
   return window['go']['main']['App']['OpenPR'](arg1, arg2, arg3);
 }
 
+export function OpenPrivacySettings(arg1) {
+  return window['go']['main']['App']['OpenPrivacySettings'](arg1);
+}
+
 export function OpenShell(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['OpenShell'](arg1, arg2, arg3, arg4);
 }
@@ -410,12 +414,20 @@ export function SignInMCP(arg1, arg2, arg3) {
   return window['go']['main']['App']['SignInMCP'](arg1, arg2, arg3);
 }
 
+export function StartDictation() {
+  return window['go']['main']['App']['StartDictation']();
+}
+
 export function StartVM(arg1) {
   return window['go']['main']['App']['StartVM'](arg1);
 }
 
 export function Startup(arg1, arg2) {
   return window['go']['main']['App']['Startup'](arg1, arg2);
+}
+
+export function StopDictation() {
+  return window['go']['main']['App']['StopDictation']();
 }
 
 export function StopVM(arg1) {

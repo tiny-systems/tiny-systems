@@ -168,6 +168,23 @@
     SaveFile: async () => '',
     Resize: notInDemo,
     Restart: notInDemo,
+    // Voice input in the demo: a made-up sentence arrives word by word
+    // until Stop, as the Mac's recognizer sends it.
+    StartDictation: async () => {
+      const words = 'Make the welcome email shorter, people read it on a phone.'.split(' ');
+      let n = 0;
+      clearInterval(state.dictTimer);
+      state.dictTimer = setInterval(() => {
+        n++;
+        emit('dictation', { text: words.slice(0, n).join(' '), final: n >= words.length });
+        if (n >= words.length) clearInterval(state.dictTimer);
+      }, 120);
+    },
+    StopDictation: async () => {
+      clearInterval(state.dictTimer);
+      emit('dictation', { text: '', final: true });
+    },
+    OpenPrivacySettings: async () => {},
     MoveHelper: notInDemo,
     MoveToMac: notInDemo,
     DeleteGarden: notInDemo,

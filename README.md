@@ -33,7 +33,9 @@ picked.
   shows the whole conversation, read from the helper's own Claude Code or
   Codex session log: its replies, each step it took (commands, edits with
   a diff, reads, searches) with the result a click away, and its to-do
-  list. Paste an image into a message, press **Stop** to end what it's
+  list. Paste an image into a message, speak one with the microphone
+  button (macOS speech recognition, on the Mac where your language
+  allows), press **Stop** to end what it's
   doing (like Esc), and type `/` for slash commands such as `/compact`.
   The header shows how full its memory is (click to compact or switch
   model) and how much processor and memory it uses of the size it was

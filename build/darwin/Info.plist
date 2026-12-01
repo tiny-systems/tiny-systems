@@ -19,6 +19,10 @@
         <string>iconfile</string>
         <key>LSMinimumSystemVersion</key>
         <string>13.0</string>
+        <key>NSMicrophoneUsageDescription</key>
+        <string>Voice input: speak a message to a helper instead of typing it.</string>
+        <key>NSSpeechRecognitionUsageDescription</key>
+        <string>Voice input turns what you say into text, on this Mac when your language allows.</string>
         <key>NSHighResolutionCapable</key>
         <string>true</string>
         <key>SUFeedURL</key>
