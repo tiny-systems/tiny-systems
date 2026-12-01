@@ -1570,6 +1570,22 @@ export namespace sessions {
 		    return a;
 		}
 	}
+	export class FolderSize {
+	    total: number;
+	    git?: number;
+	    dirs: Record<string, number>;
+	
+	    static createFrom(source: any = {}) {
+	        return new FolderSize(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.total = source["total"];
+	        this.git = source["git"];
+	        this.dirs = source["dirs"];
+	    }
+	}
 	export class Refusal {
 	    host: string;
 	    count: number;
@@ -1734,6 +1750,7 @@ export namespace transcript {
 	
 	export class Usage {
 	    model?: string;
+	    effort?: string;
 	    context: number;
 	    window?: number;
 	    output: number;
@@ -1745,6 +1762,7 @@ export namespace transcript {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.model = source["model"];
+	        this.effort = source["effort"];
 	        this.context = source["context"];
 	        this.window = source["window"];
 	        this.output = source["output"];

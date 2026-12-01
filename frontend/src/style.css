@@ -974,3 +974,14 @@ button.gp-hrow:hover { background: var(--hover); }
 .search-clear:hover { background: var(--active); color: var(--text); }
 .search-clear:focus-visible { outline: 2px solid var(--leaf); outline-offset: 1px; }
 .search-clear[hidden] { display: none; }
+
+/* Files: the folder's total beside the crumbs. */
+.fl-total { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.fl-total .fl-git { color: var(--text-3); }
+
+/* Changes: an image is shown, not compared. */
+.ch-image { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 18px; }
+.ch-pic { padding: 0; border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; cursor: zoom-in; max-width: 100%;
+  background: repeating-conic-gradient(var(--raised) 0% 25%, var(--hover) 0% 50%) 0 0 / 16px 16px; }
+.ch-pic img { display: block; max-width: 100%; max-height: 70vh; object-fit: contain; }
+.ch-cap { font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }

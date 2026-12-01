@@ -156,8 +156,10 @@
     FilePatch: async (t, name, path) => { await ready; return { text: state.patches?.[path] || '', cut: false }; },
     Pull: notInDemo,
     Files: async (t, name, dir) => { await ready; return clone(state.files?.[dir] || []); },
+    FolderSizes: async (t, name, dir) => { await ready; return clone(state.sizes?.[dir] || { total: 0, dirs: {} }); },
     OpenFile: async (t, name, file) => {
       await ready;
+      if (state.images?.[file]) return clone(state.images[file]);
       const text = state.fileTexts?.[file];
       if (text == null) throw new Error(`no such file: ${file}`);
       const type = /\.md$/.test(file) ? 'text/markdown; charset=utf-8' : 'text/plain; charset=utf-8';

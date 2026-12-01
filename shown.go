@@ -114,6 +114,8 @@ func mimeOf(name string, data []byte) string {
 	switch strings.ToLower(path.Ext(name)) {
 	case ".svg":
 		return "image/svg+xml"
+	case ".avif":
+		return "image/avif"
 	case ".md", ".markdown":
 		return "text/markdown; charset=utf-8"
 	}

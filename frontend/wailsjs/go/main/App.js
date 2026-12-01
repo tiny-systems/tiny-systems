@@ -130,6 +130,10 @@ export function Folder(arg1) {
   return window['go']['main']['App']['Folder'](arg1);
 }
 
+export function FolderSizes(arg1, arg2, arg3) {
+  return window['go']['main']['App']['FolderSizes'](arg1, arg2, arg3);
+}
+
 export function ForgetPhone() {
   return window['go']['main']['App']['ForgetPhone']();
 }

@@ -63,11 +63,15 @@ index 7f8e9d0..0a1b2c3 100644
 `,
 }
 
+// demoBasilImage is the picture Basil made for the email: Changes shows
+// it as an image.
+const demoBasilImage = "emails/header.png"
+
 func demoChanges(session string) Changes {
 	if session == "s-basil" {
 		// Its chat says it wrote the email: Changes and Files agree.
 		n := strings.Count(demoFileText(demoBasilFile), "\n")
-		return Changes{Branch: "welcome-email", Added: n, Files: []FileChange{{Path: demoBasilFile, Added: n}},
+		return Changes{Branch: "welcome-email", Added: n, Files: []FileChange{{Path: demoBasilFile, Added: n}, {Path: demoBasilImage, Added: -1, Deleted: -1}},
 			Bundles: []string{"welcome-email.bundle"}}
 	}
 	if session != "s-fern" {

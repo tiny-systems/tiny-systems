@@ -9,6 +9,11 @@
   each stopping at the garden's biggest machine. Tick "Whatever the machine
   has free" to leave it to the garden; untick to set your own.
 - Search has a **×** to clear it (Esc works too).
+- **Images in Changes.** A changed PNG, JPEG, GIF, WebP, SVG, AVIF, BMP or ICO
+  shows as a picture with its dimensions, instead of "a binary file" and a
+  meaningless line count. Click it to open it full size.
+- **Folder sizes in Files.** Each folder shows its size, and the header the
+  folder's total (the project's git history counted apart).
 
 ## 0.1.30
 

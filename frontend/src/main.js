@@ -1884,7 +1884,7 @@ document.addEventListener('keydown', (e) => {
    chat's re-renders don't fetch again. */
 
 const shownCache = new Map();
-const isImage = (type) => /^image\/(png|jpeg|gif|webp|svg\+xml)/.test(type || '');
+const isImage = (type) => /^image\/(png|jpeg|gif|webp|svg\+xml|avif|bmp|x-icon|vnd\.microsoft\.icon)/.test(type || '');
 const fileName = (p) => p.split('/').pop();
 const sizeLabel = (n) => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
@@ -2286,6 +2286,8 @@ async function loadPatch(r, path, quiet = false) {
   const c = state.changes;
   const forId = c.for;
   c.sel = path;
+  // An image has no text to compare: it's shown as it is now instead.
+  if (IMAGE_FILE.test(path)) { redrawChanges(r); return; }
   if (!quiet) { c.patch = { loading: true }; redrawChanges(r); }
   let p;
   try { p = await App.FilePatch(targetOf(r.key), r.name, path); } catch (e) { p = { error: friendly(e) }; }
@@ -2337,7 +2339,8 @@ function changesEl(r) {
     if (i >= 0) name.append(el('span', 'ch-dir', f.path.slice(0, i + 1)));
     name.append(f.path.slice(i + 1));
     const size = el('span', 'ch-size');
-    if (f.added < 0) size.append('binary');
+    if (IMAGE_FILE.test(f.path)) size.append('image');
+    else if (f.added < 0) size.append('binary');
     else size.append(el('b', 'plus', `+${f.added}`), ' ', el('b', 'minus', `−${f.deleted}`));
     const dot = el('span', 'ch-dot' + (f.committed ? ' on' : ''));
     dot.title = f.committed ? 'Committed on its branch' : 'Not committed yet';
@@ -2346,9 +2349,46 @@ function changesEl(r) {
     b.onclick = () => loadPatch(r, f.path);
     list.append(b);
   }
-  body.append(list, patchEl(c.patch));
+  const img = files.find((f) => f.path === c.sel && IMAGE_FILE.test(f.path));
+  body.append(list, img ? imageChangeEl(r, img) : patchEl(c.patch));
   box.append(body);
   return box;
+}
+
+// Images in Changes show as pictures: the file as it is in the helper's
+// project now (a removed one can't be shown).
+const IMAGE_FILE = /\.(png|jpe?g|gif|webp|svg|avif|bmp|ico)$/i;
+const imageCache = new Map();
+
+function imageChangeEl(r, f) {
+  const view = el('div', 'ch-patch ch-image');
+  // The line count changes with the file, so a changed image reloads.
+  const k = `${r.key}/${r.name}|${f.path}|${f.added}|${f.deleted}`;
+  let c = imageCache.get(k);
+  if (!c) {
+    c = { state: 'loading' };
+    imageCache.set(k, c);
+    App.OpenFile(targetOf(r.key), r.name, `repo/${f.path}`).then((got) => {
+      const kind = got.type.split(';')[0];
+      Object.assign(c, isImage(kind) ? { state: 'ok', url: `data:${kind};base64,${got.data}`, size: got.size } : { state: 'error', error: 'This file isn’t an image it can show.' });
+    }, (e) => Object.assign(c, { state: 'error', error: friendly(e) })).then(() => {
+      if (state.changes.sel === f.path) redrawChanges(r);
+      if (c.state === 'error') imageCache.delete(k);
+    });
+  }
+  if (c.state === 'loading') { const w = el('div', 'ch-note'); w.append(el('span', 'spin'), 'Loading the image…'); view.append(w); return view; }
+  if (c.state === 'error') { view.append(el('div', 'ch-note bad', c.error)); return view; }
+  const pic = el('button', 'ch-pic');
+  pic.title = 'Open';
+  const im = el('img');
+  im.src = c.url;
+  im.alt = fileName(f.path);
+  const cap = el('div', 'ch-cap', `${bytesLabel(c.size)} · as it is now`);
+  im.onload = () => { cap.textContent = `${im.naturalWidth} × ${im.naturalHeight} · ${bytesLabel(c.size)} · as it is now`; };
+  pic.append(im);
+  pic.onclick = () => openViewer(r, `repo/${f.path}`, { url: c.url }, () => saveFile(r, `repo/${f.path}`));
+  view.append(pic, cap);
+  return view;
 }
 
 function patchEl(p) {
@@ -2408,7 +2448,14 @@ async function loadFiles(r, dir) {
   let error = '';
   try { list = await App.Files(targetOf(r.key), r.name, dir); } catch (e) { error = friendly(e); }
   if (state.files.for !== forId || state.files.dir !== dir) return;
-  Object.assign(f, { list, error, loading: false });
+  Object.assign(f, { list, error, loading: false, sizes: null });
+  redrawFiles(r);
+  if (!list?.length) return;
+  // Folder sizes and the total take a du pass: they fill in after.
+  let sizes = null;
+  try { sizes = await App.FolderSizes(targetOf(r.key), r.name, dir); } catch { sizes = null; }
+  if (state.files.for !== forId || state.files.dir !== dir) return;
+  f.sizes = sizes;
   redrawFiles(r);
 }
 
@@ -2462,6 +2509,15 @@ function filesEl(r) {
     crumbs.append(b);
   });
   head.append(crumbs);
+  if (f.list?.length) {
+    const total = el('span', 'fl-total');
+    if (f.sizes) {
+      total.append(`${bytesLabel(f.sizes.total)} in total`);
+      if (f.sizes.git) { total.append(el('span', 'fl-git', ` · history (.git) ${bytesLabel(f.sizes.git)}`)); }
+      total.title = 'Every file in this folder and the folders inside it';
+    } else if (!f.loading) total.append(el('span', 'spin'), 'Measuring…');
+    head.append(total);
+  }
   box.append(head);
   if (f.error) { box.append(el('div', 'ch-note bad', f.error)); return box; }
   if (!f.list) { const w = el('div', 'ch-note'); w.append(el('span', 'spin'), 'Reading the workspace…'); box.append(w); return box; }
@@ -2478,7 +2534,8 @@ function filesEl(r) {
     for (const [cls, label, tip] of fileTags(r, path, e.dir)) { const t = el('span', `fl-tag ${cls}`, label); t.title = tip; name.append(t); }
     name.title = e.dir ? `Open ${e.name}` : `Open ${e.name}`;
     name.onclick = () => (e.dir ? loadFiles(r, path) : openFile(r, path));
-    row.append(name, el('span', 'fl-size', e.dir ? '' : bytesLabel(e.size)), el('span', 'fl-at', e.modified ? ago(e.modified) : ''));
+    const dirSize = e.dir && f.sizes ? f.sizes.dirs?.[e.name] : undefined;
+    row.append(name, el('span', 'fl-size', e.dir ? (dirSize !== undefined ? bytesLabel(dirSize) : '') : bytesLabel(e.size)), el('span', 'fl-at', e.modified ? ago(e.modified) : ''));
     if (!e.dir) {
       const save = el('button', 'btn small ghost fl-save', 'Save…');
       save.title = `Save ${e.name} on this Mac`;

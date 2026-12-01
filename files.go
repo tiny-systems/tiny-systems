@@ -37,6 +37,25 @@ func (a *App) Files(t Target, session, dir string) ([]fleet.FileEntry, error) {
 	return list, err
 }
 
+// FolderSizes measures a folder of a helper's workspace: its total (a
+// project's .git apart) and each folder in it. du over a big tree takes
+// a while, so the window asks for this after the listing shows.
+func (a *App) FolderSizes(t Target, session, dir string) (fleet.FolderSize, error) {
+	if isDemo(t) {
+		return demoFolderSizes(dir), nil
+	}
+	store, row, err := a.findRow(t, session)
+	if err != nil {
+		return fleet.FolderSize{}, err
+	}
+	if row.Pod == "" || row.Phase != "Running" {
+		return fleet.FolderSize{}, errors.New("resume the helper to see its files")
+	}
+	ctx, cancel := context.WithTimeout(a.ctx, 30*time.Second)
+	defer cancel()
+	return store.FolderSizes(ctx, row.Pod, dir)
+}
+
 // readWorkspaceFile reads one file of a helper's workspace, under the
 // folders Files may list.
 func (a *App) readWorkspaceFile(t Target, session, file string) ([]byte, error) {
@@ -60,7 +79,9 @@ func (a *App) readWorkspaceFile(t Target, session, file string) ([]byte, error) 
 func (a *App) OpenFile(t Target, session, file string) (ShownFile, error) {
 	var data []byte
 	var err error
-	if isDemo(t) {
+	if isDemo(t) && strings.HasSuffix(file, ".png") {
+		data = drawDemoChart()
+	} else if isDemo(t) {
 		data = []byte(demoFileText(file))
 	} else if data, err = a.readWorkspaceFile(t, session, file); err != nil {
 		return ShownFile{}, err
@@ -136,7 +157,7 @@ func demoFiles(dir string) []fleet.FileEntry {
 	case "repo":
 		return []fleet.FileEntry{d("emails"), d("src"), f("package.json", 812), f("README.md", 2140)}
 	case "repo/emails":
-		return []fleet.FileEntry{f("welcome.md", 1290)}
+		return []fleet.FileEntry{f("header.png", 18342), f("welcome.md", 1290)}
 	case "repo/src":
 		return []fleet.FileEntry{f("send.js", 3304), f("templates.js", 1820)}
 	case "uploads":
@@ -153,4 +174,31 @@ func demoFileText(file string) string {
 		return "From the sales call on Tuesday:\n- new customers ask about onboarding first\n- keep it short, they read it on a phone\n"
 	}
 	return "// " + path.Base(file) + "\n"
+}
+
+// demoFolderSizes adds up the demo's listing, as du would.
+func demoFolderSizes(dir string) fleet.FolderSize {
+	var walk func(string) int64
+	walk = func(d string) int64 {
+		var n int64
+		for _, e := range demoFiles(d) {
+			if e.Dir {
+				n += walk(d + "/" + e.Name)
+			} else {
+				n += e.Size
+			}
+		}
+		return n
+	}
+	dir = strings.Trim(dir, "/")
+	fs := fleet.FolderSize{Total: walk(dir), Dirs: map[string]int64{}}
+	for _, e := range demoFiles(dir) {
+		if e.Dir {
+			fs.Dirs[e.Name] = walk(dir + "/" + e.Name)
+		}
+	}
+	if dir == "repo" {
+		fs.Git = 48211
+	}
+	return fs
 }

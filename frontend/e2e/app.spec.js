@@ -56,6 +56,24 @@ test('the × in search clears it and shows every helper again', async ({ page })
   await expect(page.locator('#search')).toHaveValue('');
 });
 
+test('an image in Changes shows as a picture', async ({ page }) => {
+  await page.goto('/?select=s-basil');
+  await page.getByRole('button', { name: 'Changes' }).click();
+  const row = page.locator('.ch-file', { hasText: 'header.png' });
+  await expect(row.locator('.ch-size')).toHaveText('image');
+  await row.click();
+  await expect(page.locator('.ch-image img')).toBeVisible();
+  await expect(page.locator('.ch-cap')).toContainText(/\d+ × \d+/);
+});
+
+test('files show folder sizes and the total', async ({ page }) => {
+  await page.goto('/?select=s-basil');
+  await page.locator('.tabbar .seg button', { hasText: 'Files' }).click();
+  await expect(page.locator('.fl-total')).toContainText('in total');
+  await expect(page.locator('.fl-total')).toContainText('.git');
+  await expect(page.locator('.fl-row.dir', { hasText: 'emails' }).locator('.fl-size')).not.toHaveText('');
+});
+
 test('sending a message', async ({ page }) => {
   await page.goto('/?select=s-basil');
   const box = page.getByPlaceholder('Message Basil');

@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/tiny-systems/tiny/pkg/fleet"
@@ -27,6 +28,10 @@ type webDemo struct {
 	// Files is the demo workspace by folder, FileTexts its files' text.
 	Files     map[string][]fleet.FileEntry `json:"files"`
 	FileTexts map[string]string            `json:"fileTexts"`
+	// Images are the workspace's pictures, ready to show; Sizes each
+	// folder's FolderSizes.
+	Images map[string]ShownFile        `json:"images"`
+	Sizes  map[string]fleet.FolderSize `json:"sizes"`
 }
 
 func buildWebDemo() webDemo {
@@ -45,11 +50,16 @@ func buildWebDemo() webDemo {
 		Plans:         demoPlans(),
 		Files:         map[string][]fleet.FileEntry{},
 		FileTexts:     map[string]string{},
+		Images:        map[string]ShownFile{},
+		Sizes:         map[string]fleet.FolderSize{},
 	}
 	for _, dir := range []string{"repo", "repo/emails", "repo/src", "uploads", "outbox"} {
 		d.Files[dir] = demoFiles(dir)
+		d.Sizes[dir] = demoFolderSizes(dir)
 		for _, e := range d.Files[dir] {
-			if !e.Dir {
+			if strings.HasSuffix(e.Name, ".png") {
+				d.Images[dir+"/"+e.Name], _ = a.OpenFile(demoTarget(), "s-basil", dir+"/"+e.Name)
+			} else if !e.Dir {
 				d.FileTexts[dir+"/"+e.Name] = demoFileText(dir + "/" + e.Name)
 			}
 		}

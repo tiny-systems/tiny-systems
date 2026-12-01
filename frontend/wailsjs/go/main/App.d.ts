@@ -69,6 +69,8 @@ export function Fleet(arg1:main.Target):Promise<main.Fleet>;
 
 export function Folder(arg1:string):Promise<main.FolderInfo>;
 
+export function FolderSizes(arg1:main.Target,arg2:string,arg3:string):Promise<sessions.FolderSize>;
+
 export function ForgetPhone():Promise<main.PhoneStatus>;
 
 export function GardenSettings(arg1:main.Target):Promise<main.GardenSettings>;
