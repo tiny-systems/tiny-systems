@@ -1019,3 +1019,7 @@ button.gp-hrow:hover { background: var(--hover); }
 .viewer-md { margin: 0; padding: 18px 24px; max-height: calc(92vh - 60px); width: min(760px, 90vw); overflow: auto; background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.6; user-select: text; }
 .shown-file.openable .shown-info { cursor: pointer; }
 .shown-file.openable .shown-info:hover b { text-decoration: underline; }
+
+/* A finished branch waiting in the outbox, under the conversation. */
+.outbox-card { display: grid; gap: 8px; margin: 14px 0 4px 30px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 12px; }
+.outbox-row { display: flex; align-items: center; gap: 12px; justify-content: space-between; color: var(--text-2); }

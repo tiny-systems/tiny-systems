@@ -565,6 +565,7 @@ async function loadConvo() {
     loadSchedules(r),
     loadSuggestion(r),
     loadPR(r),
+    loadOutbox(r),
   ]);
   // A queued message shows in the queue until it goes, not in the chat.
   const waiting = new Set(state.queue.list.map((q) => q.id));
@@ -610,6 +611,39 @@ async function loadPR(r, force = false) {
 }
 const prFor = (r) => (state.pr?.for === `${r.key}/${r.name}` ? state.pr.pr : null);
 
+// Finished branches waiting in a helper's outbox, read every 30 seconds at
+// most, so the chat can offer to send them (helpers can't push).
+async function loadOutbox(r, force = false) {
+  const id = `${r.key}/${r.name}`;
+  if (r.command || r.paused || r.phase !== 'Running') { state.outbox = { for: id, list: [], at: Date.now() }; return; }
+  if (!force && state.outbox?.for === id && Date.now() - state.outbox.at < 30000) return;
+  try {
+    const files = (await App.Files(targetOf(r.key), r.name, 'outbox')) || [];
+    state.outbox = { for: id, list: files.filter((f) => !f.dir && /\.bundle$/.test(f.name)).map((f) => f.name), at: Date.now() };
+  } catch {
+    if (state.outbox?.for !== id) state.outbox = { for: id, list: [], at: Date.now() };
+  }
+}
+
+// outboxEl is a card under the conversation for each finished branch that
+// hasn't gone to GitHub yet, with the button that sends it.
+function outboxEl(r) {
+  const o = state.outbox;
+  if (!o || o.for !== `${r.key}/${r.name}` || !o.list.length) return null;
+  const box = el('div', 'outbox-card');
+  const pr = prFor(r);
+  for (const name of o.list) {
+    const row = el('div', 'outbox-row');
+    row.append(el('span', '', `${name.replace(/\.bundle$/, '')} is finished and waiting to go to GitHub.`));
+    const b = el('button', 'btn small primary', pr && pr.state === 'OPEN' ? 'Update pull request' : 'Open pull request');
+    b.title = 'Push the branch with your GitHub sign-in on this Mac and open a pull request for it';
+    b.onclick = () => openPR(r, name, b);
+    row.append(b);
+    box.append(row);
+  }
+  return box;
+}
+
 async function openPR(r, bundle, btn) {
   const label = btn.textContent;
   btn.disabled = true;
@@ -618,7 +652,9 @@ async function openPR(r, bundle, btn) {
     const p = await App.OpenPR(targetOf(r.key), r.name, bundle);
     state.pr = { for: `${r.key}/${r.name}`, pr: p, at: Date.now() };
     toast(`Pull request #${p.number} is up`);
+    if (state.outbox?.for === `${r.key}/${r.name}`) state.outbox.list = state.outbox.list.filter((n) => n !== bundle);
     loadChanges(r);
+    refresh();
   } catch (e) { toast(friendly(e), true); btn.disabled = false; btn.textContent = label; }
 }
 
@@ -1553,6 +1589,8 @@ function renderChat(inner, r) {
   if (queued) out.push(queued);
   const sched = scheduleEl(r);
   if (sched) out.push(sched);
+  const outbox = outboxEl(r);
+  if (outbox) out.push(outbox);
   const pr = prEl(r);
   if (pr) out.push(pr);
   const forId = `${r.key}/${r.name}`;
@@ -1820,6 +1858,8 @@ function renderFullChat(inner, r, tx) {
   if (queued) out.push(queued);
   const sched = scheduleEl(r);
   if (sched) out.push(sched);
+  const outbox = outboxEl(r);
+  if (outbox) out.push(outbox);
   const pr = prEl(r);
   if (pr) out.push(pr);
   if (r.kind === 'fail') out.push(stuckEl(r));

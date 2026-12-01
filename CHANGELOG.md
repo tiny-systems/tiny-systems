@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A finished branch waiting in a helper's outbox shows as a card under the conversation, with Open pull request. Helpers no longer claim a pull request opens by itself (needs the next tiny release).
+- The chat keeps its scroll position while you type.
 - Voice input: the microphone button beside Send. Speech appears in the box as you talk, through macOS speech recognition (on the Mac where your language allows). Click again, Esc or Send stops.
 - Restart any helper: … → Restart…, or Restart… in Monitoring. A fresh container on the latest helper software; files and conversation stay.
 

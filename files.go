@@ -162,6 +162,8 @@ func demoFiles(dir string) []fleet.FileEntry {
 		return []fleet.FileEntry{f("send.js", 3304), f("templates.js", 1820)}
 	case "uploads":
 		return []fleet.FileEntry{f("notes-from-sales.txt", 1460)}
+	case "outbox":
+		return []fleet.FileEntry{f("welcome-email.bundle", 5120)}
 	}
 	return []fleet.FileEntry{}
 }

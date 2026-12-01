@@ -634,7 +634,7 @@ test('the Files tab browses the project and what was sent, with what changed tag
   await files.getByRole('button', { name: 'Sent to it' }).click();
   await expect(files).toContainText('notes-from-sales.txt');
   await files.getByRole('button', { name: 'Outbox' }).click();
-  await expect(files).toContainText('Nothing waiting in its outbox');
+  await expect(files).toContainText('welcome-email.bundle');
 });
 
 test('a helper shows CPU and memory of its size, and its size can be changed', async ({ page }) => {
@@ -912,6 +912,16 @@ test('scrolled up, one click goes back to the latest', async ({ page }) => {
   await btn.click();
   await expect.poll(() => chat.evaluate((c) => c.scrollHeight - c.scrollTop - c.clientHeight)).toBeLessThan(5);
   await expect(btn).toBeHidden();
+});
+
+test('a finished branch waiting in the outbox shows in the chat with its button', async ({ page }) => {
+  await page.goto('/?select=s-basil');
+  const card = page.locator('#pane-body .outbox-card');
+  await expect(card).toContainText('welcome-email is finished and waiting to go to GitHub');
+  await card.getByRole('button', { name: 'Open pull request' }).click();
+  await expect(page.locator('#toast')).toContainText('Pull request #42 is up');
+  await expect(card).toHaveCount(0);
+  await expect(page.locator('#pane-body .pr-card')).toContainText('#42');
 });
 
 test('a helper\'s finished branch becomes a pull request, and failed checks go back to it', async ({ page }) => {
