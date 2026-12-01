@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.28
+
+- Compaction summaries no longer show Claude Code's own notes to itself
+  (`<system-reminder>` blocks, the list of tools used) or the "This
+  session is being continued…" preamble; messages of yours drop those
+  notes too.
+
 ## 0.1.27
 
 - **Reading up no longer jumps.** While a helper worked, new entries at

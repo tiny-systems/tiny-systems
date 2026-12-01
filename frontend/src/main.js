@@ -1091,9 +1091,19 @@ function toEndEl(chat) {
 // lines.
 const COMPACTED = 'This session is being continued from a previous conversation';
 const openFolds = new Set();
-function youEl(text) {
-  const key = text.slice(0, 120);
-  if (text.startsWith(COMPACTED)) {
+// Claude Code's own notes to itself ride along in some messages; they
+// are not words anyone wrote.
+const unnoted = (t) => t.replace(/<(system-reminder|tools-used-before-summary|command-[\w-]+|local-command-[\w-]+)>[\s\S]*?<\/\1>/g, '').trim();
+function compactedText(t) {
+  return unnoted(t)
+    .replace(/^This session is being continued from a previous conversation[^\n]*\n*/, '')
+    .replace(/^Summary:\s*\n/, '')
+    .trim();
+}
+function youEl(raw) {
+  const key = raw.slice(0, 120);
+  const text = raw.startsWith(COMPACTED) ? compactedText(raw) : unnoted(raw) || raw;
+  if (raw.startsWith(COMPACTED)) {
     const d = el('details', 'compacted');
     d.open = openFolds.has(key);
     d.ontoggle = () => { if (d.open) openFolds.add(key); else openFolds.delete(key); };

@@ -838,6 +838,9 @@ test('a compaction summary is a folded note with its formatting drawn', async ({
   await expect(note.locator('.compacted-body')).toBeVisible();
   await expect(note.locator('.compacted-body')).not.toContainText('**');
   await expect(note.locator('.compacted-body')).toContainText('Primary request:');
+  await expect(note.locator('.compacted-body')).not.toContainText('system-reminder');
+  await expect(note.locator('.compacted-body')).not.toContainText('tools-used');
+  await expect(note.locator('.compacted-body')).not.toContainText('being continued');
 });
 
 test('reading up the conversation, a refresh keeps what you see in place', async ({ page }) => {
