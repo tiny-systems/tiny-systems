@@ -121,6 +121,8 @@ type App struct {
 	// plans are each garden's latest plan readings, by
 	// "context/namespace" and agent.
 	plans map[string]map[string]PlanReading
+	// demoKeep is the demo garden's keep going switches.
+	demoKeep map[string]bool
 }
 
 func NewApp() *App {

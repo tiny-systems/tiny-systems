@@ -183,6 +183,8 @@ github.com/tiny-systems/tiny v0.19.27 h1:HgU+XGrNioH7LDh0KRMBFegzP4JTcC3DU5uBwM3
 github.com/tiny-systems/tiny v0.19.27/go.mod h1:TFfK5Hev+oEwOR2VDOTCySc+ZGtAsUO24x2g6dMKtVM=
 github.com/tiny-systems/tiny v0.19.28-0.20261201070753-d52f8f8978e5 h1:3LpOzg/THNLxAFkB+X2koxMz8bbYlfh/Jz1giLLZaZY=
 github.com/tiny-systems/tiny v0.19.28-0.20261201070753-d52f8f8978e5/go.mod h1:TFfK5Hev+oEwOR2VDOTCySc+ZGtAsUO24x2g6dMKtVM=
+github.com/tiny-systems/tiny v0.19.28-0.20261201071721-c6b47a16f554 h1:P/BXj2DNyBesU7jGURWbHrVz6oRozl/9lPmUImJDyw4=
+github.com/tiny-systems/tiny v0.19.28-0.20261201071721-c6b47a16f554/go.mod h1:TFfK5Hev+oEwOR2VDOTCySc+ZGtAsUO24x2g6dMKtVM=
 github.com/tkrajina/go-reflector v0.5.8 h1:yPADHrwmUbMq4RGEyaOUpz2H90sRsETNVpjzo3DLVQQ=
 github.com/tkrajina/go-reflector v0.5.8/go.mod h1:ECbqLgccecY5kPmPmXg1MrHW585yMcDkVl6IvJe64T4=
 github.com/valyala/bytebufferpool v1.0.0 h1:GqA5TC/0021Y/b9FG4Oi9Mr3q7XYx6KllzawFIhcdPw=

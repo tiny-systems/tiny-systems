@@ -174,6 +174,14 @@ export function Interrupt(arg1, arg2) {
   return window['go']['main']['App']['Interrupt'](arg1, arg2);
 }
 
+export function KeepGoing(arg1, arg2) {
+  return window['go']['main']['App']['KeepGoing'](arg1, arg2);
+}
+
+export function KeepWorking(arg1, arg2) {
+  return window['go']['main']['App']['KeepWorking'](arg1, arg2);
+}
+
 export function Local() {
   return window['go']['main']['App']['Local']();
 }
@@ -282,6 +290,10 @@ export function SaveShown(arg1, arg2, arg3) {
   return window['go']['main']['App']['SaveShown'](arg1, arg2, arg3);
 }
 
+export function Search(arg1, arg2) {
+  return window['go']['main']['App']['Search'](arg1, arg2);
+}
+
 export function Seen(arg1, arg2) {
   return window['go']['main']['App']['Seen'](arg1, arg2);
 }
@@ -308,6 +320,10 @@ export function SetFederation(arg1, arg2) {
 
 export function SetGateway(arg1, arg2) {
   return window['go']['main']['App']['SetGateway'](arg1, arg2);
+}
+
+export function SetKeepGoing(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SetKeepGoing'](arg1, arg2, arg3);
 }
 
 export function SetPhone(arg1) {

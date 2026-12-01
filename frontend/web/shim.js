@@ -70,6 +70,7 @@
 
   // Terminals: a pretend session that answers in Claude Code's voice.
   const terms = new Map();
+  const keeping = {};
   const enc = new TextEncoder();
   const b64 = (s) => { let b = ''; for (const c of enc.encode(s)) b += String.fromCharCode(c); return btoa(b); };
   const dec = (s) => new TextDecoder().decode(Uint8Array.from(atob(s), (c) => c.charCodeAt(0)));
@@ -91,6 +92,28 @@
     Health: async () => { await ready; return clone(state.health); },
     Monitor: async () => { await ready; return clone(state.monitor); },
     Plans: async () => { await ready; return clone(state.plans || []); },
+    KeepWorking: async (t, name) => { await ready; return null; },
+    KeepGoing: async (t, name) => { await ready; return !!keeping[name]; },
+    SetKeepGoing: async (t, name, on) => { await ready; keeping[name] = on; return null; },
+    Search: async (t, q) => {
+      await ready;
+      const needle = q.trim().toLowerCase();
+      if (needle.length < 2) return [];
+      const cut = (text) => {
+        const flat = text.replace(/\s+/g, ' ').trim();
+        const i = flat.toLowerCase().indexOf(needle);
+        const start = Math.max(0, i - 60);
+        const end = Math.min(flat.length, start + 200);
+        return (start ? '…' : '') + flat.slice(start, end) + (end < flat.length ? '…' : '');
+      };
+      const out = [];
+      for (const [name, log] of Object.entries(state.transcripts || {})) {
+        const hits = log.entries.filter((e) => (e.kind === 'you' || e.kind === 'text') && (e.text || '').toLowerCase().includes(needle))
+          .map((e) => ({ kind: e.kind, at: e.at, text: cut(e.text) })).reverse();
+        if (hits.length) out.push({ session: name, hits });
+      }
+      return out.sort((a, b) => Date.parse(b.hits[0].at) - Date.parse(a.hits[0].at));
+    },
     CleanUp: async () => { await ready; const n = state.monitor.dead || 0; state.monitor.dead = 0; return n; },
     Local: async () => ({ lima: false, vms: [], hint: 'Get the app to add gardens.' }),
     Conversation: async (t, name) => { await ready; return clone(convo(name)); },

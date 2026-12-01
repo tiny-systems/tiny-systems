@@ -9,6 +9,17 @@
   resets. The numbers are what the helpers last heard from Claude or
   OpenAI, so a garden on an API key shows none. Needs helpers started on
   tiny 0.19.28 or later.
+- **Keep working.** A helper that finished its turn has a **Keep working**
+  button under its conversation: it goes back to its task without you
+  writing anything.
+- **Keep going on its own** (Claude Code helpers, also in **…**): each time
+  it stops, it's sent back to work, even with this app closed, until it
+  ends a reply with DONE. It stops by itself after 30 rounds without a word
+  from you, or 3 rounds in a row that change nothing.
+- **Search every conversation.** Type in the search box and, under the
+  helpers whose names match, **In conversations** lists the running helpers
+  that said it (or were told it), with the words around it. Click one to
+  open its chat with the matches highlighted.
 
 ## 0.1.23
 

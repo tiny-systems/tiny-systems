@@ -90,6 +90,10 @@ export function InstallLocal(arg1:main.LocalInstallRequest):Promise<void>;
 
 export function Interrupt(arg1:main.Target,arg2:string):Promise<void>;
 
+export function KeepGoing(arg1:main.Target,arg2:string):Promise<boolean>;
+
+export function KeepWorking(arg1:main.Target,arg2:string):Promise<void>;
+
 export function Local():Promise<main.LocalStatus>;
 
 export function MacSessions():Promise<Array<main.MacSession>>;
@@ -144,6 +148,8 @@ export function SaveSettings(arg1:main.Settings):Promise<void>;
 
 export function SaveShown(arg1:main.Target,arg2:string,arg3:string):Promise<string>;
 
+export function Search(arg1:main.Target,arg2:string):Promise<Array<main.HelperHits>>;
+
 export function Seen(arg1:main.Target,arg2:string):Promise<void>;
 
 export function SendMany(arg1:Array<main.Recipient>,arg2:string):Promise<main.Sent>;
@@ -157,6 +163,8 @@ export function SetEgressMode(arg1:main.Target,arg2:string):Promise<void>;
 export function SetFederation(arg1:main.Target,arg2:main.FederationInfo):Promise<void>;
 
 export function SetGateway(arg1:main.Target,arg2:boolean):Promise<void>;
+
+export function SetKeepGoing(arg1:main.Target,arg2:string,arg3:boolean):Promise<void>;
 
 export function SetPhone(arg1:boolean):Promise<main.PhoneStatus>;
 

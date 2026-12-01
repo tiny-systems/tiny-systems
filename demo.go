@@ -21,7 +21,7 @@ func demoFleet() Fleet {
 	exit0 := 0
 	rows := []Row{
 		{Name: "s-basil", Agent: "claude", Phase: "Running", Glyph: "●", Title: "Writing the welcome email for new customers", Activity: "Drafting the second paragraph, keeping it under 120 words", Age: "12m", Attach: true, CPU: "210m", Mem: "380Mi"},
-		{Name: "s-sorrel", Agent: "codex", Parent: "s-basil", Depth: 1, Phase: "Running", Glyph: "●", Title: "Checking every link in the welcome email", Activity: "Opening the getting-started guide link", Age: "6m", Attach: true},
+		{Name: "s-sorrel", Agent: "codex", Parent: "s-basil", Depth: 1, Phase: "Running", Glyph: "●", Title: "Checking every link in the welcome email", Activity: "Checked 4 of the 6 links; the pricing and help links are next", Age: "6m", Attach: true, Turn: "idle"},
 		{Name: "s-fern", Agent: "claude", Phase: "Running", Glyph: "✳", Title: "Fixing the checkout test that fails on Mondays", Age: "40m", Attach: true,
 			Question: &Asking{Name: "q-fern", Session: "s-fern", Text: "The test depends on the local time zone. Should I pin it to UTC, or make the test run in every time zone?", Options: []string{"Pin to UTC", "Every time zone"}}},
 		{Name: "s-rue", Agent: "gemini", Phase: "Running", Glyph: "✳", Title: "Building the new pricing page", Age: "25m", Attach: true,

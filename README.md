@@ -39,7 +39,10 @@ picked.
   model) and how much processor and memory it uses of the size it was
   given; click that, or **… → Change size…**, to give it more (its pod
   restarts in about half a minute, files and conversation kept).
-  ⌘F searches the conversation.
+  ⌘F searches the conversation; the search box above the list searches
+  every running helper's conversations. A helper that finished its turn
+  has **Keep working**; **Keep going on its own** (Claude Code) sends it
+  back each time it stops until it says it's done.
   Rings beside each garden's name show how much of its Claude and ChatGPT
   plans is used, the 5-hour limit outside and the week inside; hover for
   when each resets.

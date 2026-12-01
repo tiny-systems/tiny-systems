@@ -23,6 +23,9 @@ const state = {
   targets: [],
   fleets: {},          // garden key -> Fleet
   plans: {},           // garden key -> { at, list }: plan limits used
+  search: { q: '', res: {}, asking: new Set() }, // conversations holding the search
+  keep: { for: '', on: false, at: 0 }, // the selected helper's keep going switch
+  findNext: null,      // { for, q }: open the find bar on this when that helper shows
   query: '',
   sel: null,           // {key, name}
   mode: 'chat',        // chat | changes | files | terminal | shell
@@ -287,7 +290,9 @@ function renderList() {
       out.push(rowEl(r, kids[r.name] || 0));
     }
   }
-  if (!out.length) out.push(el('div', 'list-empty', q ? 'No helpers match.' : 'No helpers yet. Press + to start one.'));
+  const found = searchEls();
+  if (!out.length && !found.length) out.push(el('div', 'list-empty', q ? 'No helpers match.' : 'No helpers yet. Press + to start one.'));
+  out.push(...found);
   out.push(...macGroup(q));
   const first = seen.rows === null;
   const now = new Set();
@@ -301,6 +306,77 @@ function renderList() {
   }
   seen.rows = new Set([...(seen.rows || []), ...now]);
   box.replaceChildren(...out);
+}
+
+// searchConversations asks every garden that answers for helpers whose
+// conversations hold q; each garden's matches show as soon as it answers.
+function searchConversations(q) {
+  state.search = { q, res: {}, asking: new Set() };
+  if (q.length < 2) { renderList(); return; }
+  for (const t of state.targets) {
+    const key = keyOf(t);
+    if (!state.fleets[key] || state.fleets[key].error) continue;
+    state.search.asking.add(key);
+    App.Search(t, q).then((list) => {
+      if (state.search.q === q) state.search.res[key] = list || [];
+    }).catch(() => {}).finally(() => {
+      if (state.search.q !== q) return;
+      state.search.asking.delete(key);
+      renderList();
+    });
+  }
+  renderList();
+}
+
+// marked is text with each q in it marked.
+function marked(text, q) {
+  const span = el('span');
+  const low = text.toLowerCase();
+  const needle = q.toLowerCase();
+  let at = 0;
+  for (let i = low.indexOf(needle); i >= 0 && needle; i = low.indexOf(needle, at)) {
+    span.append(text.slice(at, i), el('mark', '', text.slice(i, i + q.length)));
+    at = i + q.length;
+  }
+  span.append(text.slice(at));
+  return span;
+}
+
+// searchEls are the conversation matches under the helper list.
+function searchEls() {
+  const s = state.search;
+  if (s.q.length < 2 || s.q !== state.query.trim()) return [];
+  const out = [];
+  const head = el('div', 'search-head');
+  head.append(el('span', '', 'In conversations'));
+  if (s.asking.size) head.append(el('span', 'spin'));
+  out.push(head);
+  let n = 0;
+  for (const t of state.targets) {
+    const key = keyOf(t);
+    for (const h of s.res[key] || []) {
+      n++;
+      const r = (state.fleets[key]?.rows || []).find((x) => x.name === h.session);
+      const b = el('button', 'hit');
+      const top = el('div', 'hit-top');
+      top.append(el('b', '', helperName(h.session)));
+      if (r) top.append(agentMark(r.agent));
+      if (state.targets.length > 1) top.append(el('span', 'chip', gardenName(t)));
+      top.append(el('span', 'time', ago(h.hits[0].at)));
+      b.append(top);
+      for (const hit of h.hits.slice(0, 2)) {
+        const line = el('div', 'hit-text' + (hit.kind === 'you' ? ' you' : ''));
+        // Replies are markdown; the code ticks and bold stars only get in the way here.
+        line.append(hit.kind === 'you' ? 'You: ' : '', marked(hit.kind === 'you' ? hit.text : hit.text.replace(/`|\*\*/g, ''), s.q));
+        b.append(line);
+      }
+      if (h.hits.length > 2) b.append(el('div', 'hit-more', `${h.hits.length - 2} more`));
+      b.onclick = () => { state.findNext = { for: `${key}/${h.session}`, q: s.q }; select(key, h.session); };
+      out.push(b);
+    }
+  }
+  if (!n && !s.asking.size) out.push(el('div', 'search-none', 'No running helper said that. Paused helpers are searched once they wake.'));
+  return out;
 }
 
 // needsYouFirst puts the helpers waiting on you at the top of a garden,
@@ -441,7 +517,68 @@ async function loadConvo() {
     })(),
     loadTranscript(r),
     loadStartup(r),
+    loadKeep(r),
   ]);
+}
+
+// Keep going is a file in the helper, read again every 15 seconds at most.
+const keepable = (r) => (r.agent || 'claude') === 'claude' && r.phase === 'Running' && !r.command;
+async function loadKeep(r) {
+  const id = `${r.key}/${r.name}`;
+  if (!keepable(r)) { state.keep = { for: id, on: false, at: Date.now() }; return; }
+  if (state.keep.for === id && Date.now() - state.keep.at < 15000) return;
+  try {
+    state.keep = { for: id, on: await App.KeepGoing(targetOf(r.key), r.name), at: Date.now() };
+  } catch {
+    state.keep = { for: id, on: false, at: Date.now() };
+  }
+}
+const keepingOn = (r) => state.keep.for === `${r.key}/${r.name}` && state.keep.on;
+
+async function setKeep(r, on) {
+  try {
+    await App.SetKeepGoing(targetOf(r.key), r.name, on);
+    state.keep = { for: `${r.key}/${r.name}`, on, at: Date.now() };
+    // Switched on while it waits: start it now rather than at its next stop.
+    if (on && r.kind === 'wait') await App.KeepWorking(targetOf(r.key), r.name);
+    toast(on ? `${helperName(r.name)} keeps going until it says it's done` : `${helperName(r.name)} stops when it finishes a turn`);
+    renderPane();
+  } catch (e) { toast(friendly(e), true); }
+}
+
+async function keepWorking(r) {
+  try {
+    await App.KeepWorking(targetOf(r.key), r.name);
+    toast(`${helperName(r.name)} is back at it`);
+    refresh();
+  } catch (e) { toast(friendly(e), true); }
+}
+
+// The foot of a conversation: Keep working when the helper stopped, and
+// a line while it keeps going on its own.
+function keepEl(r) {
+  const on = keepingOn(r);
+  const stopped = r.kind === 'wait' || !!r.question?.idle;
+  if (!on && !stopped) return null;
+  const box = el('div', 'keep');
+  if (on) {
+    box.append(el('span', 'keep-on', "Keeps going on its own until it says it's done"));
+    const off = el('button', 'btn small', 'Stop keeping going');
+    off.onclick = () => setKeep(r, false);
+    box.append(off);
+  } else {
+    const go = el('button', 'btn small', 'Keep working');
+    go.title = 'Send it back to its task without writing anything';
+    go.onclick = () => keepWorking(r);
+    box.append(go);
+    if (keepable(r)) {
+      const auto = el('button', 'btn small ghost', 'Keep going on its own');
+      auto.title = 'Each time it stops, send it back, until it says the task is done (at most 30 times)';
+      auto.onclick = () => setKeep(r, true);
+      box.append(auto);
+    }
+  }
+  return box;
 }
 
 async function loadStartup(r) {
@@ -582,6 +719,9 @@ function renderPane() {
     return;
   }
   if (switched) state.find = { open: false, q: '', i: 0 };
+  // Opened from a search: the find bar comes up on what was searched.
+  const next = state.findNext;
+  if (next?.for === `${r.key}/${r.name}`) { state.find = { open: true, q: next.q, i: 0 }; state.findNext = null; }
   const chat = el('div', 'chat' + (switched ? ' enter' : ''));
   const inner = el('div', 'chat-inner');
   const card = copiedCard(r);
@@ -591,7 +731,7 @@ function renderPane() {
   parts.push(findBar(), chat, composer(r));
   body.replaceChildren(...parts);
   chat.scrollTop = chat.scrollHeight;
-  if (state.find.open && state.find.q) applyFind(false);
+  if (state.find.open && state.find.q) applyFind(!!next);
 }
 
 function tabbar(r) {
@@ -791,6 +931,7 @@ function helperMenu(r) {
   }
   if (!r.command && r.kind === 'fail') items.push(['Start again', '', () => restart(r)]);
   if (!r.command) items.push(['Change size…', '', () => sizeDialog(r)]);
+  if (keepable(r)) items.push([keepingOn(r) ? 'Stop keeping going' : 'Keep going on its own', '', () => setKeep(r, !keepingOn(r))]);
   items.push(['Send to another helper…', '', () => deliverDialog(r)]);
   if (!r.command && otherGardens(r.key).length) items.push(['Copy to another garden…', '', () => copyDialog(r)]);
   if (!r.command) items.push(['Copy to this Mac…', '', () => copyHome(r)]);
@@ -872,6 +1013,8 @@ function renderChat(inner, r) {
   }
   if (r.kind === 'seed') out.push(startupEl(r));
   if (!msgs.length && r.kind !== 'grow' && r.kind !== 'seed') out.push(el('div', 'day', 'No messages yet.'));
+  const keep = keepEl(r);
+  if (keep) out.push(keep);
   const forId = `${r.key}/${r.name}`;
   const fresh = seen.msgsFor !== forId;
   const ids = new Set();
@@ -1122,6 +1265,8 @@ function renderFullChat(inner, r, tx) {
     }
   }
   flushLook();
+  const keep = keepEl(r);
+  if (keep) out.push(keep);
   if (r.kind === 'seed') out.push(startupEl(r));
   if (r.kind === 'grow' && !r.question) {
     const w = el('div', 'working');
@@ -3218,7 +3363,13 @@ function renderBadge() {
 
 /* Filters and search */
 
-$('#search').oninput = (e) => { state.query = e.target.value; renderList(); };
+let searchTimer = 0;
+$('#search').oninput = (e) => {
+  state.query = e.target.value;
+  renderList();
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => searchConversations(state.query.trim()), 400);
+};
 
 /* Notifications */
 

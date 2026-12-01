@@ -824,3 +824,27 @@ button.gp-hrow:hover { background: var(--hover); }
    its mark beside its name. */
 #new-dialog { width: min(580px, 92vw); }
 .agents button .agent-mark { grid-row: 1 / 3; margin: 0; }
+
+/* Keep working, at the foot of a conversation */
+.keep { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 4px 30px; }
+.keep .btn { font-size: 12px; padding: 5px 10px; }
+.keep-on { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--leaf); }
+.keep-on::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--leaf); animation: breathe 2s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .keep-on::before { animation: none; } }
+
+/* Conversation matches under the helper list */
+.search-head { display: flex; align-items: center; gap: 8px; padding: 14px 14px 6px; font-size: 11.5px; font-weight: 600; color: var(--text-3); }
+.search-head .spin { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--line-2); border-top-color: var(--leaf); animation: spin 1s linear infinite; }
+.hit { display: block; width: calc(100% - 12px); margin: 0 6px 2px; padding: 8px 10px; border: 0; border-radius: 9px; background: none; color: var(--text-2); text-align: left; cursor: pointer; font: inherit; }
+.hit:hover { background: var(--hover); }
+.hit:focus-visible { outline: 2px solid var(--leaf); outline-offset: -2px; }
+.hit-top { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; }
+.hit-top b { color: var(--text); font-weight: 600; }
+.hit-top .chip { font-size: 11px; color: var(--text-3); background: var(--raised); border-radius: 5px; padding: 0 5px; }
+.hit-top .time { margin-left: auto; font-size: 11px; color: var(--text-3); }
+.hit-text { font-size: 12.5px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.hit-text.you { color: var(--text-3); }
+.hit-text mark { background: var(--amber-bg); color: var(--amber); border-radius: 3px; padding: 0 1px; }
+.hit-more { font-size: 11.5px; color: var(--text-3); margin-top: 2px; }
+.search-none { padding: 4px 14px 12px; font-size: 12.5px; color: var(--text-3); }

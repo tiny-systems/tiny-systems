@@ -635,3 +635,32 @@ test('each garden shows how much of its plans is used', async ({ page }) => {
   await expect(rings.first()).toHaveAttribute('title', /^Claude plan: 62% of the 5-hour limit used, resets .*; 31% of the week used/);
   await expect(rings.nth(1)).toHaveAttribute('title', /^ChatGPT plan: 18% of the 5-hour limit used/);
 });
+
+test('a helper that stopped can be sent back to work, or keep going on its own', async ({ page }) => {
+  await page.goto('/?select=s-sorrel');
+  await page.locator('.keep .btn', { hasText: 'Keep working' }).click();
+  await expect(page.locator('#toast')).toContainText('is back at it');
+  // Codex has no stop hook to keep it going.
+  await expect(page.locator('.keep .btn', { hasText: 'Keep going on its own' })).toHaveCount(0);
+
+  await page.goto('/?select=s-basil');
+  await page.locator('[aria-label="More"]').first().click();
+  await page.locator('#menu button', { hasText: 'Keep going on its own' }).click();
+  await expect(page.locator('.keep-on')).toContainText("Keeps going on its own until it says it's done");
+  await page.locator('.keep .btn', { hasText: 'Stop keeping going' }).click();
+  await expect(page.locator('.keep-on')).toHaveCount(0);
+});
+
+test('search finds what was said in every helper\'s conversation', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#search').fill('welcome');
+  const hits = page.locator('.hit');
+  await expect(hits.first()).toBeVisible();
+  await expect(page.locator('.search-head')).toContainText('In conversations');
+  await expect(hits.first().locator('mark').first()).toHaveText(/welcome/i);
+  const who = (await hits.first().locator('.hit-top b').textContent()).trim();
+  await hits.first().click();
+  await expect(page.locator('.tabbar')).toContainText(who);
+  await expect(page.locator('#pane-body .findbar input')).toHaveValue('welcome');
+  await expect(page.locator('#pane-body .find-count')).not.toHaveText('');
+});
