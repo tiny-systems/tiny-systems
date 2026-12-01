@@ -659,6 +659,17 @@ test('a helper shows CPU and memory of its size, and its size can be changed', a
   await expect(page.locator('.toast').last()).toContainText('Not available in the demo');
 });
 
+test('any helper can be restarted from Monitoring, after a confirm', async ({ page }) => {
+  await page.goto('/?select=s-basil');
+  await page.locator('.tabbar .seg button', { hasText: 'Monitoring' }).click();
+  await page.locator('.monitor').getByRole('button', { name: 'Restart…' }).click();
+  const d = page.locator('#confirm-dialog');
+  await expect(d).toContainText('Restart Basil?');
+  await expect(d).toContainText('files and conversation stay');
+  await d.getByRole('button', { name: 'Restart', exact: true }).click();
+  await expect(page.locator('.toast').last()).toContainText('Not available in the demo');
+});
+
 test('a helper that stopped on a refused site offers to allow it and start again', async ({ page }) => {
   await page.goto('/?select=s-ivy');
   const stuck = page.locator('#pane-body .problem.stuck');

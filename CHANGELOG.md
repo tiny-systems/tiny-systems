@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Restart any helper: … → Restart…, or Restart… in Monitoring. A fresh container on the latest helper software; files and conversation stay.
+
 ## 0.1.32
 
 - **Monitoring tab.** Everything a helper uses moved out of the header into

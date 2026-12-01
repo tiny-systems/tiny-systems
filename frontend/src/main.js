@@ -1279,7 +1279,7 @@ function monitorEl(r) {
       meter('Processor', z.cpu, z.cpuOf, `${fmtCores(z.cpu)} of ${fmtNum(z.cpuOf)} cores${z.cpuSize ? '' : ' (its machine’s)'}`),
       meter('Memory', z.mem, z.memOf, `${fmtGB(z.mem)} of ${fmtGB(z.memOf)}${z.memSize ? '' : ' (its machine’s)'}`));
   }
-  if (!r.command) sized.append(actionsRow(wbtn('Change size…', 'ghost small', () => sizeDialog(r))));
+  if (!r.command) sized.append(actionsRow(wbtn('Change size…', 'ghost small', () => sizeDialog(r)), wbtn('Restart…', 'ghost small', () => confirmRestart(r))));
 
   const tx = state.trx;
   const u = tx.for === `${r.key}/${r.name}` ? tx.usage : null;
@@ -1464,7 +1464,7 @@ function helperMenu(r) {
     if (r.paused) items.push(['Resume', '', () => run(`${helperName(r.name)} is waking up`, () => App.Resume(t, r.name))]);
     else if (r.kind !== 'done') items.push(['Pause', '', () => run(`${helperName(r.name)} paused`, () => App.Pause(t, r.name))]);
   }
-  if (!r.command && r.kind === 'fail') items.push(['Start again', '', () => restart(r)]);
+  if (!r.command) items.push([r.kind === 'fail' ? 'Start again' : 'Restart…', '', () => (r.kind === 'fail' ? restart(r) : confirmRestart(r))]);
   if (!r.command) items.push(['Change size…', '', () => sizeDialog(r)]);
   if (!r.command && r.phase !== 'Done') items.push(['Schedule a message…', '', () => scheduleDialog(r)]);
   if (!r.command && r.phase !== 'Done') items.push(['MCP servers…', '', () => mcpDialog(r)]);
@@ -1883,6 +1883,15 @@ function stuckEl(r) {
   }
   box.append(acts);
   return box;
+}
+
+// Restart on demand: a fresh container on today's helper image, for a
+// helper that's stuck or should pick up a new release.
+async function confirmRestart(r) {
+  const busy = r.kind === 'grow' && !r.question;
+  const body = `${helperName(r.name)} gets a fresh container on the latest helper software, in about half a minute. Its files and conversation stay.` +
+    (busy ? ' It’s in the middle of a turn: restarting interrupts it.' : '');
+  if (await ask({ title: `Restart ${helperName(r.name)}?`, body, ok: 'Restart', keep: 'Cancel' })) restart(r);
 }
 
 function restart(r, btn) {
