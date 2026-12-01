@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Every conversation search finds on this Mac has **Copy to garden**, not only
+  the newest dozen sessions.
+
 ## 0.1.29
 
 - **Plan rings say what they are.** Each ring beside a garden's name now

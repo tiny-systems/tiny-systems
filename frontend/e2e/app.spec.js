@@ -747,6 +747,7 @@ test('search also finds conversations on this Mac', async ({ page }) => {
   await expect(hit).toHaveCount(1);
   await expect(hit).toContainText('This Mac');
   await expect(hit.locator('mark')).toHaveText('colour');
+  await expect(hit.getByRole('button', { name: 'Copy to garden' })).toBeVisible();
   await page.locator('#search').fill('zzqx nothing');
   await expect(page.locator('.search-none')).toContainText('no conversation on this Mac');
 });

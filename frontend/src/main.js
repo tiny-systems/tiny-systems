@@ -410,13 +410,12 @@ function searchEls() {
     }
     if (m.hits.length > 2) b.append(el('div', 'hit-more', `${m.hits.length - 2} more`));
     b.title = m.dir;
-    const known = macSessions.find((x) => x.dir === m.dir && (x.agent || 'claude') === (m.agent || 'claude'));
-    if (known) {
-      const mv = el('button', 'btn small', 'Copy to garden');
-      mv.type = 'button';
-      mv.onclick = () => copyToGarden(known);
-      b.append(mv);
-    }
+    // Any match can go, not only the newest sessions listed under On this
+    // Mac: copying reads the folder afresh (and says so if it's gone).
+    const mv = el('button', 'btn small', 'Copy to garden');
+    mv.type = 'button';
+    mv.onclick = () => copyToGarden({ dir: m.dir, agent: m.agent || 'claude' });
+    b.append(mv);
     out.push(b);
   }
   if (!n && !s.asking.size) out.push(el('div', 'search-none', 'Nobody said that: no running helper, and no conversation on this Mac from the last 90 days.'));
