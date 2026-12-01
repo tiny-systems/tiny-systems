@@ -968,6 +968,22 @@ export namespace main {
 		    return a;
 		}
 	}
+	export class MacMCP {
+	    name: string;
+	    url?: string;
+	    kind: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new MacMCP(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.url = source["url"];
+	        this.kind = source["kind"];
+	    }
+	}
 	export class MacSession {
 	    agent: string;
 	    dir: string;
@@ -1107,6 +1123,7 @@ export namespace main {
 	    sandbox: string;
 	    dir: string;
 	    continue: boolean;
+	    mcp: string[];
 	
 	    static createFrom(source: any = {}) {
 	        return new NewSessionRequest(source);
@@ -1124,6 +1141,7 @@ export namespace main {
 	        this.sandbox = source["sandbox"];
 	        this.dir = source["dir"];
 	        this.continue = source["continue"];
+	        this.mcp = source["mcp"];
 	    }
 	}
 	export class Patch {
@@ -1713,6 +1731,24 @@ export namespace transcript {
 
 export namespace v1alpha1 {
 	
+	export class MCPServer {
+	    name: string;
+	    url?: string;
+	    command?: string;
+	    args?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new MCPServer(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.url = source["url"];
+	        this.command = source["command"];
+	        this.args = source["args"];
+	    }
+	}
 	export class Schedule {
 	    id: string;
 	    text: string;

@@ -7,6 +7,12 @@
   this Mac from the last 90 days that said it, with **Copy to garden**.
   The app keeps a small index of just the messages (not tool output) in
   its cache folder, so searching is instant after the first read.
+- **MCP servers from this Mac.** New helper lists the MCP servers Claude
+  Code uses here; ones a helper can reach are ticked when you send a
+  folder. Servers that send a key from your settings, or run as a program
+  on this Mac, are shown but stay here. **… → MCP servers…** adds or drops
+  servers on a helper (it restarts), and **Sign in** opens a server's
+  sign-in page in your browser and saves the sign-in in the helper.
 - **Message several helpers** has a megaphone.
 - **A calmer helper bar.** Name, assistant and state on one plain line;
   processor, memory and how full its memory is in one quiet cluster; tabs

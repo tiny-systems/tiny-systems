@@ -762,3 +762,40 @@ test('a waiting helper\'s suggested next message goes in with Tab or a click', a
   await chip.click();
   await expect(box).toHaveValue('Check the pricing and help links next');
 });
+
+test('a helper\'s MCP servers: add from this Mac, sign in, drop', async ({ page }) => {
+  await page.goto('/?select=s-basil');
+  await page.locator('[aria-label="More"]').click();
+  await page.locator('#menu button', { hasText: 'MCP servers…' }).click();
+  const form = page.locator('#wizard form');
+  await expect(form).toContainText('only tiny’s own tools');
+  await expect(form.locator('.mcp-row.off')).toHaveCount(2); // a key, and a program on this Mac
+  await expect(form).toContainText('runs as a program on this Mac');
+  await form.locator('label', { hasText: 'higgsfield' }).locator('input').check();
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(page.locator('#toast')).toContainText('restarts with its MCP servers');
+
+  await page.locator('[aria-label="More"]').click();
+  await page.locator('#menu button', { hasText: 'MCP servers…' }).click();
+  const row = form.locator('.mcp-row.has', { hasText: 'higgsfield' });
+  await expect(row).toBeVisible();
+  await row.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.locator('#toast')).toContainText('Signed in to higgsfield');
+
+  await page.locator('[aria-label="More"]').click();
+  await page.locator('#menu button', { hasText: 'MCP servers…' }).click();
+  await form.locator('.mcp-row.has input').uncheck();
+  await form.getByRole('button', { name: 'Save' }).click();
+  await page.locator('[aria-label="More"]').click();
+  await page.locator('#menu button', { hasText: 'MCP servers…' }).click();
+  await expect(form).toContainText('only tiny’s own tools');
+});
+
+test('a new helper can take MCP servers from this Mac along', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#new-btn').click();
+  const field = page.locator('#new-mcp-field');
+  await expect(field).toBeVisible();
+  await expect(field.locator('input:checked')).toHaveCount(0); // from git: none ticked
+  await expect(field.locator('input:disabled')).toHaveCount(2);
+});

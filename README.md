@@ -46,6 +46,8 @@ picked.
   back each time it stops until it says it's done. While a helper works,
   **After this turn** (⌥↩) holds a message until it finishes; queued
   messages go one per turn and can be sent now or taken back.
+  **… → MCP servers…** gives a helper MCP servers from this Mac (New helper
+  offers them too) and signs it in to them through your browser.
   **… → Schedule a message…** sends a helper the same message every day,
   on weekdays, once a week or every few hours, from the garden itself.
   Rings beside each garden's name show how much of its Claude and ChatGPT

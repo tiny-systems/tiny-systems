@@ -166,6 +166,10 @@ export function Health(arg1) {
   return window['go']['main']['App']['Health'](arg1);
 }
 
+export function HelperMCP(arg1, arg2) {
+  return window['go']['main']['App']['HelperMCP'](arg1, arg2);
+}
+
 export function Install(arg1) {
   return window['go']['main']['App']['Install'](arg1);
 }
@@ -188,6 +192,10 @@ export function KeepWorking(arg1, arg2) {
 
 export function Local() {
   return window['go']['main']['App']['Local']();
+}
+
+export function MacMCPServers(arg1) {
+  return window['go']['main']['App']['MacMCPServers'](arg1);
 }
 
 export function MacSessions() {
@@ -354,6 +362,10 @@ export function SetGateway(arg1, arg2) {
   return window['go']['main']['App']['SetGateway'](arg1, arg2);
 }
 
+export function SetHelperMCP(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['SetHelperMCP'](arg1, arg2, arg3, arg4);
+}
+
 export function SetKeepGoing(arg1, arg2, arg3) {
   return window['go']['main']['App']['SetKeepGoing'](arg1, arg2, arg3);
 }
@@ -376,6 +388,10 @@ export function SetSandbox(arg1, arg2) {
 
 export function SignIn(arg1, arg2) {
   return window['go']['main']['App']['SignIn'](arg1, arg2);
+}
+
+export function SignInMCP(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SignInMCP'](arg1, arg2, arg3);
 }
 
 export function StartVM(arg1) {

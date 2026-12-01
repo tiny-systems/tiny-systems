@@ -908,3 +908,13 @@ button.gp-hrow:hover { background: var(--hover); }
 .suggest-k { flex: none; font-size: 11px; font-weight: 600; color: var(--leaf); }
 .suggest-t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .suggest kbd { flex: none; font: 10.5px var(--mono); color: var(--text-3); border: 1px solid var(--line-2); border-radius: 4px; padding: 1px 5px; }
+
+/* MCP servers: from this Mac, and a helper's own */
+.mcp-pick { display: grid; gap: 6px; }
+.mcp-row { display: flex; align-items: center; gap: 8px; }
+.mcp-row.off { opacity: .55; }
+.mcp-row .check, .mcp-pick > .check { flex: 1; min-width: 0; }
+.mcp-row b { font-weight: 600; color: var(--text); }
+.mcp-row .hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mcp-row .btn { flex: none; font-size: 12px; padding: 4px 9px; }
+.field-k { font-size: 12px; font-weight: 500; color: var(--text-2); margin-bottom: -6px; }

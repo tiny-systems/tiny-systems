@@ -127,6 +127,8 @@ type App struct {
 	demoQueue map[string][]Queued
 	// demoSchedules is the demo garden's recurring messages.
 	demoSchedules map[string][]agentsv1.Schedule
+	// demoMCP is the demo garden's helpers' MCP servers.
+	demoMCP map[string][]agentsv1.MCPServer
 }
 
 func NewApp() *App {
@@ -362,6 +364,9 @@ type NewSessionRequest struct {
 	// Continue also sends Dir's latest Claude Code conversation, and the
 	// helper picks it up where it left off (tiny handoff).
 	Continue bool `json:"continue"`
+	// MCP names MCP servers from this Mac (MacMCPServers) the helper gets
+	// too; only ones it can reach go.
+	MCP []string `json:"mcp"`
 }
 
 // NewSession starts a session and returns its name. With a Dir, the
@@ -397,7 +402,7 @@ func (a *App) NewSession(t Target, req NewSessionRequest) (string, error) {
 		se, err := s.Create(ctx, fleet.CreateOpts{
 			Task: req.Task, Repo: req.Repo, Agent: req.Agent, Model: req.Model, Image: req.Image,
 			CPU: strings.TrimSpace(req.CPU), Memory: memoryQuantity(req.Memory), RuntimeClass: req.Sandbox,
-			Handoff: req.Dir != "",
+			Handoff: req.Dir != "", MCPServers: webMCP(a.MacMCPServers(req.Dir), req.MCP),
 		})
 		if err == nil {
 			name, store = se.Name, s

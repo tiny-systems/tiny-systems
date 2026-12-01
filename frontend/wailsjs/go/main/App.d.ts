@@ -87,6 +87,8 @@ export function GetSettings():Promise<main.Settings>;
 
 export function Health(arg1:main.Target):Promise<fleet.Health>;
 
+export function HelperMCP(arg1:main.Target,arg2:string):Promise<Array<v1alpha1.MCPServer>>;
+
 export function Install(arg1:main.InstallRequest):Promise<void>;
 
 export function InstallLocal(arg1:main.LocalInstallRequest):Promise<void>;
@@ -98,6 +100,8 @@ export function KeepGoing(arg1:main.Target,arg2:string):Promise<boolean>;
 export function KeepWorking(arg1:main.Target,arg2:string):Promise<void>;
 
 export function Local():Promise<main.LocalStatus>;
+
+export function MacMCPServers(arg1:string):Promise<Array<main.MacMCP>>;
 
 export function MacSessions():Promise<Array<main.MacSession>>;
 
@@ -181,6 +185,8 @@ export function SetFederation(arg1:main.Target,arg2:main.FederationInfo):Promise
 
 export function SetGateway(arg1:main.Target,arg2:boolean):Promise<void>;
 
+export function SetHelperMCP(arg1:main.Target,arg2:string,arg3:Array<string>,arg4:Array<string>):Promise<void>;
+
 export function SetKeepGoing(arg1:main.Target,arg2:string,arg3:boolean):Promise<void>;
 
 export function SetPhone(arg1:boolean):Promise<main.PhoneStatus>;
@@ -192,6 +198,8 @@ export function SetPhoneWiFi(arg1:boolean):Promise<main.PhoneStatus>;
 export function SetSandbox(arg1:main.Target,arg2:boolean):Promise<void>;
 
 export function SignIn(arg1:main.Target,arg2:string):Promise<void>;
+
+export function SignInMCP(arg1:main.Target,arg2:string,arg3:string):Promise<void>;
 
 export function StartVM(arg1:string):Promise<void>;
 

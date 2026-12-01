@@ -1186,6 +1186,7 @@ function helperMenu(r) {
   if (!r.command && r.kind === 'fail') items.push(['Start again', '', () => restart(r)]);
   if (!r.command) items.push(['Change size…', '', () => sizeDialog(r)]);
   if (!r.command && r.phase !== 'Done') items.push(['Schedule a message…', '', () => scheduleDialog(r)]);
+  if (!r.command && r.phase !== 'Done') items.push(['MCP servers…', '', () => mcpDialog(r)]);
   if (keepable(r)) items.push([keepingOn(r) ? 'Stop keeping going' : 'Keep going on its own', '', () => setKeep(r, !keepingOn(r))]);
   items.push(['Send to another helper…', '', () => deliverDialog(r)]);
   if (!r.command && otherGardens(r.key).length) items.push(['Copy to another garden…', '', () => copyDialog(r)]);
@@ -3686,6 +3687,7 @@ function openNew(target) {
   setSource('git');
   newFolder = null;
   showFolder();
+  showMCP();
   loadPresets();
   setAgent(lastAgent(sel.value));
   openModal($('#new-dialog'));
@@ -3778,8 +3780,103 @@ function setSource(v) {
   $('#new-repo').hidden = v !== 'git';
   $('#new-folder').hidden = v !== 'folder';
   $('#new-form').dataset.source = v;
+  showMCP();
 }
 for (const b of document.querySelectorAll('#new-source button')) b.onclick = () => setSource(b.dataset.source);
+// The MCP servers Claude Code uses on this Mac, as checkboxes. Ones a
+// helper can reach are ticked when a folder is sent along; ones that send
+// a key, or run as a program here, can't go and say why.
+const MCP_WHY = { key: 'sends a key from your settings, which stays on this Mac', local: 'runs as a program on this Mac' };
+async function showMCP() {
+  const box = $('#new-mcp');
+  let list = [];
+  try { list = (await App.MacMCPServers(newFolder?.path || '')) || []; } catch {}
+  $('#new-mcp-field').hidden = !list.length;
+  const ticked = $('#new-form').dataset.source === 'folder';
+  // Filling the list isn't something you entered: keep "unchanged" true.
+  const d = $('#new-dialog');
+  const clean = d._snap != null && fieldsOf(d) === d._snap;
+  box.replaceChildren(...list.map((m) => mcpCheck(m, ticked)));
+  if (clean) d._snap = fieldsOf(d);
+}
+function mcpCheck(m, ticked) {
+  const l = el('label', 'check mcp-row' + (m.kind === 'web' ? '' : ' off'));
+  const c = el('input');
+  c.type = 'checkbox';
+  c.value = m.name;
+  c.disabled = m.kind !== 'web';
+  c.checked = ticked && m.kind === 'web';
+  const words = el('span');
+  words.append(el('b', '', m.name), el('span', 'hint', m.kind === 'web' ? ` ${m.url.replace(/^https?:\/\//, '')}` : ` ${MCP_WHY[m.kind]}`));
+  l.append(c, words);
+  l.title = m.kind === 'web' ? 'If it needs you to sign in, the helper asks; sign in from its … menu' : MCP_WHY[m.kind];
+  return l;
+}
+// mcpDialog shows a helper's MCP servers: keep or drop each, sign in to
+// one, and add more from this Mac. Saving restarts the helper.
+async function mcpDialog(r) {
+  const t = targetOf(r.key);
+  let have = [], mac = [];
+  try { [have, mac] = await Promise.all([App.HelperMCP(t, r.name), App.MacMCPServers('')]); } catch (e) { toast(friendly(e), true); return; }
+  have = have || [];
+  const names = new Set(have.map((m) => m.name));
+  const form = el('form');
+  form.style.cssText = 'padding:0;display:flex;flex-direction:column;gap:13px';
+  const mine = el('div', 'mcp-pick');
+  if (!have.length) mine.append(el('p', 'hint', `${helperName(r.name)} has only tiny’s own tools.`));
+  for (const m of have) {
+    const row = el('div', 'mcp-row has');
+    const l = el('label', 'check');
+    const c = el('input');
+    c.type = 'checkbox'; c.checked = true; c.value = m.name; c.name = 'keep';
+    const words = el('span');
+    words.append(el('b', '', m.name), el('span', 'hint', ` ${(m.url || m.command || '').replace(/^https?:\/\//, '')}`));
+    l.append(c, words);
+    row.append(l);
+    if (m.url && (r.agent || 'claude') === 'claude' && r.phase === 'Running' && !r.paused) {
+      const sign = el('button', 'btn small ghost', 'Sign in');
+      sign.type = 'button';
+      sign.title = 'Sign in in your browser; the sign-in is saved in the helper';
+      sign.onclick = async () => {
+        sign.disabled = true;
+        sign.textContent = 'Finish in your browser…';
+        try {
+          await App.SignInMCP(t, r.name, m.name);
+          dismiss($('#wizard'));
+          toast(`Signed in to ${m.name}. ${helperName(r.name)} restarts to use it.`);
+          refresh();
+        } catch (e) { toast(friendly(e), true); sign.disabled = false; sign.textContent = 'Sign in'; }
+      };
+      row.append(sign);
+    }
+    mine.append(row);
+  }
+  form.append(el('div', 'field-k', 'It has'), mine);
+  const extra = mac.filter((m) => !names.has(m.name));
+  const add = el('div', 'mcp-pick');
+  for (const m of extra) add.append(mcpCheck(m, false));
+  if (extra.length) form.append(el('div', 'field-k', 'Add from this Mac'), add);
+  form.append(el('p', 'hint', `Saving restarts ${helperName(r.name)} with these servers, in about half a minute; files and conversation stay. A server that asks you to sign in has a Sign in button here once it’s added.`));
+  const go = el('button', 'btn primary', 'Save');
+  go.type = 'submit';
+  form.append(actionsRow(wbtn('Cancel', 'ghost', () => dismiss($('#wizard'))), go));
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const keep = [...mine.querySelectorAll('input[name="keep"]:checked')].map((c) => c.value);
+    const more = pickedMCP(add);
+    go.disabled = true;
+    try {
+      await App.SetHelperMCP(t, r.name, keep, more);
+      $('#wizard').close();
+      toast(`${helperName(r.name)} restarts with its MCP servers`);
+      refresh();
+    } catch (err) { toast(friendly(err), true); go.disabled = false; }
+  };
+  wizard(el('h2', '', `${helperName(r.name)}’s MCP servers`), form);
+}
+
+const pickedMCP = (box) => [...box.querySelectorAll('input:checked')].map((c) => c.value);
+
 function showFolder() {
   const f = newFolder;
   $('#new-folder-name').textContent = f ? f.path.replace(/^\/Users\/[^/]+/, '~') : 'No folder chosen';
@@ -3802,6 +3899,7 @@ $('#new-folder-pick').onclick = async () => {
     if (!p) return;
     newFolder = await App.Folder(p);
     showFolder();
+    showMCP();
   } catch (e) { toast(friendly(e), true); }
 };
 $('#new-cancel').onclick = () => dismiss($('#new-dialog'));
@@ -3815,7 +3913,7 @@ $('#new-form').onsubmit = async (e) => {
   rememberAgent(d.garden, d.agent || '');
   try {
     const task = (d.task || '').trim();
-    const name = await App.NewSession(t, { task, repo: fromMac ? '' : d.repo, dir: fromMac ? newFolder.path : '', continue: fromMac && $('#new-continue').checked, agent: d.agent, model: d.model, image: d.image, cpu: d.cpu || '', memory: d.memory || '', sandbox: d.sandbox || '' });
+    const name = await App.NewSession(t, { task, repo: fromMac ? '' : d.repo, dir: fromMac ? newFolder.path : '', continue: fromMac && $('#new-continue').checked, mcp: pickedMCP($('#new-mcp')), agent: d.agent, model: d.model, image: d.image, cpu: d.cpu || '', memory: d.memory || '', sandbox: d.sandbox || '' });
     toast(`${helperName(name)} started`);
     setView('helpers');
     await refresh();
