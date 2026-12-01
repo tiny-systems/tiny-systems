@@ -3847,10 +3847,20 @@ function renderBadge() {
 let searchTimer = 0;
 $('#search').oninput = (e) => {
   state.query = e.target.value;
+  $('#search-clear').hidden = !state.query;
   renderList();
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => searchConversations(state.query.trim()), 400);
 };
+// × (or Esc in the field) empties the search and shows every helper again.
+function clearSearch() {
+  const box = $('#search');
+  box.value = '';
+  box.dispatchEvent(new Event('input'));
+  box.focus();
+}
+$('#search-clear').onclick = (e) => { e.preventDefault(); clearSearch(); };
+$('#search').addEventListener('keydown', (e) => { if (e.key === 'Escape' && e.target.value) { e.stopPropagation(); clearSearch(); } });
 
 /* Notifications */
 

@@ -968,3 +968,9 @@ button.gp-hrow:hover { background: var(--hover); }
 .size-auto input { accent-color: var(--leaf); width: 15px; height: 15px; margin: 0; }
 .size-pick input[type=range] { width: 100%; accent-color: var(--leaf); margin: 2px 0 0; }
 .size-pick input[type=range]:disabled { opacity: .35; }
+
+/* × in the search field: shown once there's something to clear. */
+.search-clear { flex: none; width: 20px; height: 20px; margin-right: -4px; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--hover); color: var(--text-2); font-size: 15px; line-height: 1; cursor: pointer; padding: 0; }
+.search-clear:hover { background: var(--active); color: var(--text); }
+.search-clear:focus-visible { outline: 2px solid var(--leaf); outline-offset: 1px; }
+.search-clear[hidden] { display: none; }

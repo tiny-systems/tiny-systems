@@ -8,6 +8,7 @@
 - **Size with sliders.** Change size… has a slider for processor and memory,
   each stopping at the garden's biggest machine. Tick "Whatever the machine
   has free" to leave it to the garden; untick to set your own.
+- Search has a **×** to clear it (Esc works too).
 
 ## 0.1.30
 

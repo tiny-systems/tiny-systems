@@ -41,6 +41,21 @@ test('the usage menu names the model and its effort, and changes the effort', as
   await expect(page.locator('.toast').last()).toContainText(/xhigh effort|Not available/);
 });
 
+test('the × in search clears it and shows every helper again', async ({ page }) => {
+  await page.goto('/');
+  const x = page.locator('#search-clear');
+  await expect(x).toBeHidden();
+  await page.locator('#search').fill('welcome');
+  await expect(x).toBeVisible();
+  await x.click();
+  await expect(page.locator('#search')).toHaveValue('');
+  await expect(x).toBeHidden();
+  await expect(page.locator('#rows .row')).toHaveCount(8);
+  await page.locator('#search').fill('fern');
+  await page.locator('#search').press('Escape');
+  await expect(page.locator('#search')).toHaveValue('');
+});
+
 test('sending a message', async ({ page }) => {
   await page.goto('/?select=s-basil');
   const box = page.getByPlaceholder('Message Basil');
