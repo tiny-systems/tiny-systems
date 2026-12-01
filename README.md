@@ -40,7 +40,8 @@ picked.
   given; click that, or **… → Change size…**, to give it more (its pod
   restarts in about half a minute, files and conversation kept).
   ⌘F searches the conversation; the search box above the list searches
-  every running helper's conversations. A helper that finished its turn
+  every running helper's conversations, and this Mac's Claude Code and Codex
+  conversations from the last 90 days. A helper that finished its turn
   has **Keep working**; **Keep going on its own** (Claude Code) sends it
   back each time it stops until it says it's done. While a helper works,
   **After this turn** (⌥↩) holds a message until it finishes; queued

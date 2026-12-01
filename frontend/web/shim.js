@@ -108,6 +108,7 @@
     AddSchedule: async (t, name, sc) => { await ready; (schedules[name] ||= []).push({ ...sc, id: `s${Date.now()}` }); return null; },
     RemoveSchedule: async (t, name, id) => { await ready; schedules[name] = (schedules[name] || []).filter((x) => x.id !== id); return null; },
     PauseSchedule: async (t, name, id, paused) => { await ready; for (const x of schedules[name] || []) if (x.id === id) x.paused = paused; return null; },
+    SearchMac: async (q) => { await ready; return /colour|color/i.test(q) ? [{ dir: '/Users/you/Work/shop', name: 'shop', agent: 'claude', hits: [{ kind: 'you', at: new Date(Date.now() - 3600e3).toISOString(), text: 'Fix the checkout button colour on mobile' }] }] : []; },
     Queue: async (t, name) => { await ready; return clone(queued[name] || []); },
     Unqueue: async (t, name, id) => { await ready; queued[name] = (queued[name] || []).filter((q) => q.id !== id); return null; },
     SendQueuedNow: async (t, name, id) => { await ready; queued[name] = (queued[name] || []).filter((q) => q.id !== id); return null; },

@@ -163,6 +163,8 @@ export function Schedules(arg1:main.Target,arg2:string):Promise<Array<main.Sched
 
 export function Search(arg1:main.Target,arg2:string):Promise<Array<main.HelperHits>>;
 
+export function SearchMac(arg1:string):Promise<Array<main.MacHits>>;
+
 export function Seen(arg1:main.Target,arg2:string):Promise<void>;
 
 export function SendMany(arg1:Array<main.Recipient>,arg2:string):Promise<main.Sent>;

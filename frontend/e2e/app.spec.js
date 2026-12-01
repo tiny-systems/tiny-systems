@@ -736,3 +736,14 @@ test('a helper can be given a message on a schedule, paused and deleted', async 
   await box.getByRole('button', { name: 'Delete schedule' }).click();
   await expect(page.locator('#pane-body .sched')).toHaveCount(0);
 });
+
+test('search also finds conversations on this Mac', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#search').fill('colour');
+  const hit = page.locator('.mac-hit');
+  await expect(hit).toHaveCount(1);
+  await expect(hit).toContainText('This Mac');
+  await expect(hit.locator('mark')).toHaveText('colour');
+  await page.locator('#search').fill('zzqx nothing');
+  await expect(page.locator('.search-none')).toContainText('no conversation on this Mac');
+});

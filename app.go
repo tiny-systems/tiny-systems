@@ -140,6 +140,9 @@ func (a *App) startup(ctx context.Context) {
 	includeDefaultKubeconfig()
 	installReopen()
 	startUpdater(loadSettings())
+	if !demoOn() {
+		go warmMacIndex()
+	}
 	if c := loadPhone(); c.On && !demoOn() {
 		if err := a.startPhone(&c); err != nil {
 			log.Printf("phone page: %v", err)

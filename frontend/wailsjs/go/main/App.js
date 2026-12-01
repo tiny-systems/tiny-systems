@@ -318,6 +318,10 @@ export function Search(arg1, arg2) {
   return window['go']['main']['App']['Search'](arg1, arg2);
 }
 
+export function SearchMac(arg1) {
+  return window['go']['main']['App']['SearchMac'](arg1);
+}
+
 export function Seen(arg1, arg2) {
   return window['go']['main']['App']['Seen'](arg1, arg2);
 }

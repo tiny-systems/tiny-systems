@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **Search finds conversations on this Mac too.** Under the helpers'
+  matches, the search box lists the Claude Code and Codex conversations on
+  this Mac from the last 90 days that said it, with **Copy to garden**.
+  The app keeps a small index of just the messages (not tool output) in
+  its cache folder, so searching is instant after the first read.
+- **Message several helpers** has a megaphone.
+
 ## 0.1.25
 
 - **Download progress.** A helper starting in a garden on this Mac shows

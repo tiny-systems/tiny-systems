@@ -319,8 +319,16 @@ function renderList() {
 // searchConversations asks every garden that answers for helpers whose
 // conversations hold q; each garden's matches show as soon as it answers.
 function searchConversations(q) {
-  state.search = { q, res: {}, asking: new Set() };
+  state.search = { q, res: {}, asking: new Set(), mac: [] };
   if (q.length < 2) { renderList(); return; }
+  state.search.asking.add('mac');
+  App.SearchMac(q).then((list) => {
+    if (state.search.q === q) state.search.mac = list || [];
+  }).catch(() => {}).finally(() => {
+    if (state.search.q !== q) return;
+    state.search.asking.delete('mac');
+    renderList();
+  });
   for (const t of state.targets) {
     const key = keyOf(t);
     if (!state.fleets[key] || state.fleets[key].error) continue;
@@ -350,6 +358,9 @@ function marked(text, q) {
   return span;
 }
 
+// Replies are markdown; the code ticks and bold stars only get in the way here.
+const plainHit = (t) => t.replace(/`|\*\*/g, '');
+
 // searchEls are the conversation matches under the helper list.
 function searchEls() {
   const s = state.search;
@@ -375,7 +386,7 @@ function searchEls() {
       for (const hit of h.hits.slice(0, 2)) {
         const line = el('div', 'hit-text' + (hit.kind === 'you' ? ' you' : ''));
         // Replies are markdown; the code ticks and bold stars only get in the way here.
-        line.append(hit.kind === 'you' ? 'You: ' : '', marked(hit.kind === 'you' ? hit.text : hit.text.replace(/`|\*\*/g, ''), s.q));
+        line.append(hit.kind === 'you' ? 'You: ' : '', marked(hit.kind === 'you' ? hit.text : plainHit(hit.text), s.q));
         b.append(line);
       }
       if (h.hits.length > 2) b.append(el('div', 'hit-more', `${h.hits.length - 2} more`));
@@ -383,7 +394,29 @@ function searchEls() {
       out.push(b);
     }
   }
-  if (!n && !s.asking.size) out.push(el('div', 'search-none', 'No running helper said that. Paused helpers are searched once they wake.'));
+  for (const m of s.mac || []) {
+    n++;
+    const b = el('div', 'hit mac-hit');
+    const top = el('div', 'hit-top');
+    top.append(el('b', '', m.name), agentMark(m.agent || 'claude'), el('span', 'chip', 'This Mac'), el('span', 'time', ago(m.hits[0].at)));
+    b.append(top);
+    for (const hit of m.hits.slice(0, 2)) {
+      const line = el('div', 'hit-text' + (hit.kind === 'you' ? ' you' : ''));
+      line.append(hit.kind === 'you' ? 'You: ' : '', marked(hit.kind === 'you' ? hit.text : plainHit(hit.text), s.q));
+      b.append(line);
+    }
+    if (m.hits.length > 2) b.append(el('div', 'hit-more', `${m.hits.length - 2} more`));
+    b.title = m.dir;
+    const known = macSessions.find((x) => x.dir === m.dir && (x.agent || 'claude') === (m.agent || 'claude'));
+    if (known) {
+      const mv = el('button', 'btn small', 'Copy to garden');
+      mv.type = 'button';
+      mv.onclick = () => copyToGarden(known);
+      b.append(mv);
+    }
+    out.push(b);
+  }
+  if (!n && !s.asking.size) out.push(el('div', 'search-none', 'Nobody said that: no running helper, and no conversation on this Mac from the last 90 days.'));
   return out;
 }
 
