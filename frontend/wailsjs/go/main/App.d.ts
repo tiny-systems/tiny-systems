@@ -89,6 +89,8 @@ export function Health(arg1:main.Target):Promise<fleet.Health>;
 
 export function HelperMCP(arg1:main.Target,arg2:string):Promise<Array<v1alpha1.MCPServer>>;
 
+export function HelperPR(arg1:main.Target,arg2:string):Promise<main.PR>;
+
 export function Install(arg1:main.InstallRequest):Promise<void>;
 
 export function InstallLocal(arg1:main.LocalInstallRequest):Promise<void>;
@@ -116,6 +118,8 @@ export function NewSession(arg1:main.Target,arg2:main.NewSessionRequest):Promise
 export function Notify(arg1:string,arg2:string):Promise<void>;
 
 export function OpenFile(arg1:main.Target,arg2:string,arg3:string):Promise<main.ShownFile>;
+
+export function OpenPR(arg1:main.Target,arg2:string,arg3:string):Promise<main.PR>;
 
 export function OpenShell(arg1:main.Target,arg2:string,arg3:number,arg4:number):Promise<string>;
 
@@ -170,6 +174,8 @@ export function Search(arg1:main.Target,arg2:string):Promise<Array<main.HelperHi
 export function SearchMac(arg1:string):Promise<Array<main.MacHits>>;
 
 export function Seen(arg1:main.Target,arg2:string):Promise<void>;
+
+export function SendCIFailures(arg1:main.Target,arg2:string):Promise<void>;
 
 export function SendMany(arg1:Array<main.Recipient>,arg2:string):Promise<main.Sent>;
 

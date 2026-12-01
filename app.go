@@ -129,6 +129,8 @@ type App struct {
 	demoSchedules map[string][]agentsv1.Schedule
 	// demoMCP is the demo garden's helpers' MCP servers.
 	demoMCP map[string][]agentsv1.MCPServer
+	// demoPR is the demo garden's helpers' pull requests.
+	demoPR map[string]PR
 }
 
 func NewApp() *App {

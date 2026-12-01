@@ -563,6 +563,7 @@ async function loadConvo() {
     loadQueue(r),
     loadSchedules(r),
     loadSuggestion(r),
+    loadPR(r),
   ]);
   // A queued message shows in the queue until it goes, not in the chat.
   const waiting = new Set(state.queue.list.map((q) => q.id));
@@ -593,6 +594,61 @@ async function loadSuggestion(r) {
   }
 }
 const suggestionFor = (r) => (state.sug.for === `${r.key}/${r.name}` ? state.sug.text : '');
+
+// A helper's pull request and its checks, read through gh on this Mac
+// every minute at most.
+async function loadPR(r, force = false) {
+  const id = `${r.key}/${r.name}`;
+  if (r.command) { state.pr = { for: id, pr: null, at: Date.now() }; return; }
+  if (!force && state.pr?.for === id && Date.now() - state.pr.at < 60000) return;
+  try {
+    state.pr = { for: id, pr: (await App.HelperPR(targetOf(r.key), r.name)) || null, at: Date.now() };
+  } catch {
+    if (state.pr?.for !== id) state.pr = { for: id, pr: null, at: Date.now() };
+  }
+}
+const prFor = (r) => (state.pr?.for === `${r.key}/${r.name}` ? state.pr.pr : null);
+
+async function openPR(r, bundle, btn) {
+  const label = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Sending to GitHub…';
+  try {
+    const p = await App.OpenPR(targetOf(r.key), r.name, bundle);
+    state.pr = { for: `${r.key}/${r.name}`, pr: p, at: Date.now() };
+    toast(`Pull request #${p.number} is up`);
+    loadChanges(r);
+  } catch (e) { toast(friendly(e), true); btn.disabled = false; btn.textContent = label; }
+}
+
+// prEl is the helper's pull request under its conversation: state, checks,
+// and one click to hand failures back to it.
+function prEl(r) {
+  const p = prFor(r);
+  if (!p) return null;
+  const box = el('div', 'pr-card' + (p.failing?.length ? ' bad' : ''));
+  const top = el('div', 'pr-top');
+  const link = el('a', 'pr-link', `#${p.number} ${p.title}`);
+  link.href = p.url;
+  link.onclick = (e) => { e.preventDefault(); BrowserOpenURL(p.url); };
+  const st = { OPEN: 'Open', MERGED: 'Merged', CLOSED: 'Closed' }[p.state] || p.state;
+  top.append(el('span', 'pr-state ' + (p.state || '').toLowerCase(), st), link);
+  box.append(top);
+  const checks = el('div', 'pr-checks');
+  const bits = [];
+  if (p.failing?.length) bits.push(`${p.failing.length} failing: ${p.failing.join(', ')}`);
+  if (p.pending) bits.push(`${p.pending} running`);
+  if (p.passed) bits.push(`${p.passed} passed`);
+  checks.append(bits.length ? bits.join(' · ') : 'No checks');
+  box.append(checks);
+  if (p.failing?.length && p.state === 'OPEN') {
+    const fix = el('button', 'btn small', `Send failures to ${helperName(r.name)}`);
+    fix.title = 'Sends the failed checks and the end of their logs, so it can fix them';
+    fix.onclick = () => run(`${helperName(r.name)} has the failures`, () => App.SendCIFailures(targetOf(r.key), r.name), fix, 'Sending…');
+    box.append(fix);
+  }
+  return box;
+}
 
 // Schedules change only when you change them: read again every 30 seconds.
 async function loadSchedules(r, force = false) {
@@ -1298,6 +1354,8 @@ function renderChat(inner, r) {
   if (queued) out.push(queued);
   const sched = scheduleEl(r);
   if (sched) out.push(sched);
+  const pr = prEl(r);
+  if (pr) out.push(pr);
   const forId = `${r.key}/${r.name}`;
   const fresh = seen.msgsFor !== forId;
   const ids = new Set();
@@ -1560,6 +1618,8 @@ function renderFullChat(inner, r, tx) {
   if (queued) out.push(queued);
   const sched = scheduleEl(r);
   if (sched) out.push(sched);
+  const pr = prEl(r);
+  if (pr) out.push(pr);
   if (r.kind === 'fail') out.push(stuckEl(r));
   if (r.paused) {
     const n = el('div', 'resting');
@@ -2153,7 +2213,16 @@ function changesEl(r) {
     sum.append(`${files.length} file${files.length === 1 ? '' : 's'} `, el('b', 'plus', `+${d.added}`), ' ', el('b', 'minus', `−${d.deleted}`));
     head.append(sum);
   }
-  if ((d?.bundles || []).length) head.append(el('span', 'ch-out', `${d.bundles.length} finished bundle${d.bundles.length === 1 ? '' : 's'} waiting to be pushed`));
+  if ((d?.bundles || []).length) {
+    const pr = prFor(r);
+    head.append(el('span', 'ch-out', `${d.bundles.length} finished branch${d.bundles.length === 1 ? '' : 'es'} waiting to go to GitHub`));
+    for (const name of d.bundles) {
+      const b = el('button', 'btn small', pr && pr.state === 'OPEN' ? 'Update pull request' : 'Open pull request');
+      b.title = `Push ${name.replace(/\.bundle$/, '')} with your GitHub sign-in on this Mac and open a pull request for it`;
+      b.onclick = () => openPR(r, name, b);
+      head.append(b);
+    }
+  }
   box.append(head);
 
   const note = c.error || d?.note || (!d ? '' : !files.length ? 'Nothing changed yet.' : '');

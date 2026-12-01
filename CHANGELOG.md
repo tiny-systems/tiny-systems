@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **Pull requests from a helper's work.** A helper can't push (it holds no
+  git credentials); it leaves a finished branch in its outbox. Changes now
+  has **Open pull request** beside it: this Mac pushes the branch with your
+  own GitHub sign-in (`gh`), opens the pull request, and keeps the link on
+  the helper. The pull request shows under the conversation with its
+  checks; when some fail, **Send failures to …** hands the helper the
+  failed checks and the end of their logs. Its next bundle updates the
+  same pull request.
+
 ## 0.1.26
 
 - **Search finds conversations on this Mac too.** Under the helpers'

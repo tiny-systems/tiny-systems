@@ -67,7 +67,8 @@ func demoChanges(session string) Changes {
 	if session == "s-basil" {
 		// Its chat says it wrote the email: Changes and Files agree.
 		n := strings.Count(demoFileText(demoBasilFile), "\n")
-		return Changes{Branch: "welcome-email", Added: n, Files: []FileChange{{Path: demoBasilFile, Added: n}}}
+		return Changes{Branch: "welcome-email", Added: n, Files: []FileChange{{Path: demoBasilFile, Added: n}},
+			Bundles: []string{"welcome-email.bundle"}}
 	}
 	if session != "s-fern" {
 		for _, r := range demoFleet().Rows {

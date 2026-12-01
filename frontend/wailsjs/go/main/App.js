@@ -170,6 +170,10 @@ export function HelperMCP(arg1, arg2) {
   return window['go']['main']['App']['HelperMCP'](arg1, arg2);
 }
 
+export function HelperPR(arg1, arg2) {
+  return window['go']['main']['App']['HelperPR'](arg1, arg2);
+}
+
 export function Install(arg1) {
   return window['go']['main']['App']['Install'](arg1);
 }
@@ -224,6 +228,10 @@ export function Notify(arg1, arg2) {
 
 export function OpenFile(arg1, arg2, arg3) {
   return window['go']['main']['App']['OpenFile'](arg1, arg2, arg3);
+}
+
+export function OpenPR(arg1, arg2, arg3) {
+  return window['go']['main']['App']['OpenPR'](arg1, arg2, arg3);
 }
 
 export function OpenShell(arg1, arg2, arg3, arg4) {
@@ -332,6 +340,10 @@ export function SearchMac(arg1) {
 
 export function Seen(arg1, arg2) {
   return window['go']['main']['App']['Seen'](arg1, arg2);
+}
+
+export function SendCIFailures(arg1, arg2) {
+  return window['go']['main']['App']['SendCIFailures'](arg1, arg2);
 }
 
 export function SendMany(arg1, arg2) {

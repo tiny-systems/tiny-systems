@@ -1144,6 +1144,30 @@ export namespace main {
 	        this.mcp = source["mcp"];
 	    }
 	}
+	export class PR {
+	    url: string;
+	    number: number;
+	    title: string;
+	    state: string;
+	    passed: number;
+	    pending: number;
+	    failing?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new PR(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.url = source["url"];
+	        this.number = source["number"];
+	        this.title = source["title"];
+	        this.state = source["state"];
+	        this.passed = source["passed"];
+	        this.pending = source["pending"];
+	        this.failing = source["failing"];
+	    }
+	}
 	export class Patch {
 	    text: string;
 	    cut: boolean;

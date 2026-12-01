@@ -927,3 +927,16 @@ button.gp-hrow:hover { background: var(--hover); }
 .to-end-new { display: none; }
 .to-end.news { color: var(--bg); background: var(--leaf); border-color: var(--leaf); padding: 0 12px; }
 .to-end.news .to-end-new { display: inline; }
+
+/* A helper's pull request, under its conversation */
+.pr-card { display: grid; gap: 6px; justify-items: start; margin: 14px 0 4px 30px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.pr-card.bad { border-color: #EF746155; }
+.pr-top { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+.pr-state { flex: none; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 9px; background: var(--raised); color: var(--text-2); }
+.pr-state.open { color: var(--leaf); }
+.pr-state.merged { color: var(--petal); }
+.pr-link { color: var(--text); font-weight: 600; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pr-link:hover { text-decoration: underline; text-underline-offset: 2px; }
+.pr-checks { font-size: 12.5px; color: var(--text-3); }
+.pr-card.bad .pr-checks { color: var(--red); }
+.pr-card .btn { font-size: 12px; padding: 4px 9px; }

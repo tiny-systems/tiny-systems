@@ -46,6 +46,10 @@ picked.
   back each time it stops until it says it's done. While a helper works,
   **After this turn** (⌥↩) holds a message until it finishes; queued
   messages go one per turn and can be sent now or taken back.
+  A finished branch in a helper's outbox becomes a pull request from
+  **Changes → Open pull request**, pushed with your `gh` sign-in; its checks
+  show under the conversation, and failures go back to the helper in one
+  click.
   **… → MCP servers…** gives a helper MCP servers from this Mac (New helper
   offers them too) and signs it in to them through your browser.
   **… → Schedule a message…** sends a helper the same message every day,

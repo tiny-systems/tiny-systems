@@ -812,3 +812,18 @@ test('scrolled up, one click goes back to the latest', async ({ page }) => {
   await expect.poll(() => chat.evaluate((c) => c.scrollHeight - c.scrollTop - c.clientHeight)).toBeLessThan(5);
   await expect(btn).toBeHidden();
 });
+
+test('a helper\'s finished branch becomes a pull request, and failed checks go back to it', async ({ page }) => {
+  await page.goto('/?select=s-basil');
+  await page.locator('.tabbar .seg button', { hasText: 'Changes' }).click();
+  await expect(page.locator('.ch-out')).toContainText('1 finished branch waiting to go to GitHub');
+  await page.getByRole('button', { name: 'Open pull request' }).click();
+  await expect(page.locator('#toast')).toContainText('Pull request #42 is up');
+  await expect(page.getByRole('button', { name: 'Update pull request' })).toBeVisible();
+  await page.locator('.tabbar .seg button', { hasText: 'Chat' }).click();
+  const card = page.locator('#pane-body .pr-card');
+  await expect(card).toContainText('#42 Welcome email for new customers');
+  await expect(card).toContainText('1 failing: lint · 3 passed');
+  await card.getByRole('button', { name: 'Send failures to Basil' }).click();
+  await expect(page.locator('#toast')).toContainText('Basil has the failures');
+});
