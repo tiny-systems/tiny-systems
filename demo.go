@@ -65,6 +65,7 @@ func demoConversation(session string) []Message {
 		return []Message{
 			{From: "you", Text: "Write the welcome email for new customers. Friendly, short, and link the getting-started guide.", At: at(12 * time.Minute)},
 			{From: "helper", Question: "q-b1", Text: "Should it come from the team or from you personally?", Options: []string{"From the team", "From me"}, Answer: "From the team", At: at(9 * time.Minute)},
+			{From: "helper", File: demoBasilShown, Text: "The first draft, from the team.", At: at(7 * time.Minute)},
 			{From: "you", Text: "Mention the free onboarding call too.", At: at(4 * time.Minute)},
 		}
 	default:

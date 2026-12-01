@@ -81,6 +81,15 @@ test('an answer you gave shows as your answer under its question', async ({ page
   await expect(page.locator('#pane-body')).not.toContainText('q-b1');
 });
 
+test('a Markdown file it showed opens rendered', async ({ page }) => {
+  await page.goto('/?select=s-basil');
+  const chip = page.locator('.shown-file', { hasText: 'welcome.md' });
+  await chip.getByRole('button', { name: 'Open' }).click();
+  const md = page.locator('#viewer-md');
+  await expect(md).toBeVisible();
+  await expect(md.locator('.h').first()).toHaveText('Welcome aboard');
+});
+
 test('sending a message', async ({ page }) => {
   await page.goto('/?select=s-basil');
   const box = page.getByPlaceholder('Message Basil');
@@ -620,7 +629,7 @@ test('the Files tab browses the project and what was sent, with what changed tag
   await files.getByRole('button', { name: /emails/ }).click();
   await expect(files.locator('.fl-crumbs')).toContainText('Project/emails');
   await files.getByRole('button', { name: /welcome\.md/ }).click();
-  await expect(page.locator('#viewer-text')).toContainText('Welcome aboard');
+  await expect(page.locator('#viewer-md')).toContainText('Welcome aboard');
   await page.locator('#viewer-close').click();
   await files.getByRole('button', { name: 'Sent to it' }).click();
   await expect(files).toContainText('notes-from-sales.txt');
@@ -706,14 +715,14 @@ test('each garden shows how much of its plans is used', async ({ page }) => {
 
 test('a helper that stopped can be sent back to work, or keep going on its own', async ({ page }) => {
   await page.goto('/?select=s-sorrel');
-  await page.locator('.keep .btn', { hasText: 'Keep working' }).click();
+  await page.locator('.keep .btn', { hasText: 'Continue once' }).click();
   await expect(page.locator('#toast')).toContainText('is back at it');
   // Codex has no stop hook to keep it going.
-  await expect(page.locator('.keep .btn', { hasText: 'Keep going on its own' })).toHaveCount(0);
+  await expect(page.locator('.keep .btn', { hasText: 'Don’t stop until done' })).toHaveCount(0);
 
   await page.goto('/?select=s-basil');
   await page.locator('[aria-label="More"]').first().click();
-  await page.locator('#menu button', { hasText: 'Keep going on its own' }).click();
+  await page.locator('#menu button', { hasText: 'Don’t stop until done' }).click();
   await expect(page.locator('.keep-on')).toContainText("Keeps going on its own until it says it's done");
   await page.locator('.keep .btn', { hasText: 'Stop keeping going' }).click();
   await expect(page.locator('.keep-on')).toHaveCount(0);

@@ -1008,3 +1008,8 @@ button.gp-hrow:hover { background: var(--hover); }
 .mon-effort { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .mon-effort .mon-k { width: 140px; }
 .seg.small button { padding: 3px 9px; font-size: 12px; }
+
+/* Viewer: Markdown rendered, at reading width. */
+.viewer-md { margin: 0; padding: 18px 24px; max-height: calc(92vh - 60px); width: min(760px, 90vw); overflow: auto; background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.6; user-select: text; }
+.shown-file.openable .shown-info { cursor: pointer; }
+.shown-file.openable .shown-info:hover b { text-decoration: underline; }

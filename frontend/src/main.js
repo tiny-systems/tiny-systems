@@ -864,10 +864,20 @@ async function keepWorking(r) {
 
 // The foot of a conversation: Keep working when the helper stopped, and
 // a line while it keeps going on its own.
+// It ended its turn saying the work is done, or that it waits on you:
+// sending it back would only make it say so again.
+const SAYS_DONE = /\b(idle until|waiting (?:for|on) (?:you|your)|until you (?:send|tell|pick|decide|reply)|needs your (?:call|decision|input|pick)|your call|let me know|tell me (?:which|what|if)|all done|nothing (?:left|more) to do|task (?:is )?(?:done|complete))/i;
+function lastSaid(r) {
+  if (state.trx.for !== `${r.key}/${r.name}`) return r.message || '';
+  const t = [...state.trx.entries].reverse().find((e) => e.kind === 'text' || e.kind === 'you');
+  return t?.kind === 'text' ? t.text : '';
+}
+
 function keepEl(r) {
   const on = keepingOn(r);
   const stopped = r.kind === 'wait' || !!r.question?.idle;
   if (!on && !stopped) return null;
+  if (!on && SAYS_DONE.test(lastSaid(r))) return null;
   const box = el('div', 'keep');
   if (on) {
     box.append(el('span', 'keep-on', "Keeps going on its own until it says it's done"));
@@ -875,13 +885,13 @@ function keepEl(r) {
     off.onclick = () => setKeep(r, false);
     box.append(off);
   } else {
-    const go = el('button', 'btn small', 'Keep working');
-    go.title = 'Send it back to its task without writing anything';
+    const go = el('button', 'btn small', 'Continue once');
+    go.title = 'Send it back to its task for one more turn, without writing anything';
     go.onclick = () => keepWorking(r);
     box.append(go);
     if (keepable(r)) {
-      const auto = el('button', 'btn small ghost', 'Keep going on its own');
-      auto.title = 'Each time it stops, send it back, until it says the task is done (at most 30 times)';
+      const auto = el('button', 'btn small ghost', 'Don’t stop until done');
+      auto.title = 'From now on, each time it stops, send it back, until it says the task is done (at most 30 times)';
       auto.onclick = () => setKeep(r, true);
       box.append(auto);
     }
@@ -1458,7 +1468,7 @@ function helperMenu(r) {
   if (!r.command) items.push(['Change size…', '', () => sizeDialog(r)]);
   if (!r.command && r.phase !== 'Done') items.push(['Schedule a message…', '', () => scheduleDialog(r)]);
   if (!r.command && r.phase !== 'Done') items.push(['MCP servers…', '', () => mcpDialog(r)]);
-  if (keepable(r)) items.push([keepingOn(r) ? 'Stop keeping going' : 'Keep going on its own', '', () => setKeep(r, !keepingOn(r))]);
+  if (keepable(r)) items.push([keepingOn(r) ? 'Stop keeping going' : 'Don’t stop until done', '', () => setKeep(r, !keepingOn(r))]);
   items.push(['Send to another helper…', '', () => deliverDialog(r)]);
   if (!r.command && otherGardens(r.key).length) items.push(['Copy to another garden…', '', () => copyDialog(r)]);
   if (!r.command) items.push(['Copy to this Mac…', '', () => copyHome(r)]);
@@ -2004,6 +2014,12 @@ function loadShown(r, file) {
   return c;
 }
 
+// textOfData decodes a data: URL's base64 body as UTF-8.
+function textOfData(url) {
+  const b64 = url.slice(url.indexOf(',') + 1);
+  return new TextDecoder().decode(Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0)));
+}
+
 function saveShown(r, file) {
   App.SaveShown(targetOf(r.key), r.name, file).then((dest) => { if (dest) toast(`Saved to ${dest.replace(/^\/Users\/[^/]+/, '~')}`); }, (e) => toast(friendly(e), true));
 }
@@ -2035,6 +2051,14 @@ function shownEl(r, file) {
     again.onclick = () => { shownCache.delete(`${k}|failed`); box.replaceWith(shownEl(r, file)); };
     chip.append(again);
   } else if (c.state === 'ok') {
+    // Text and Markdown open in the viewer; anything else only saves.
+    if (isText(c.type) || /\.(md|markdown|txt|csv|log)$/i.test(file)) {
+      const open = el('button', 'btn ghost', 'Open');
+      open.onclick = () => openViewer(r, file, { text: textOfData(c.url) });
+      chip.append(open);
+      chip.classList.add('openable');
+      info.onclick = open.onclick;
+    }
     const save = el('button', 'btn ghost', 'Save…');
     save.onclick = () => saveShown(r, file);
     chip.append(save);
@@ -2049,9 +2073,14 @@ function openViewer(r, file, c, save = () => saveShown(r, file)) {
   $('#viewer-name').textContent = fileName(file);
   const img = $('#viewer-img');
   const txt = $('#viewer-text');
+  const md = $('#viewer-md');
+  // Markdown reads rendered; other text as it is.
+  const asMd = c.text != null && /\.(md|markdown)$/i.test(file);
   img.hidden = c.text != null;
-  txt.hidden = c.text == null;
-  if (c.text != null) { txt.textContent = c.text; img.removeAttribute('src'); } else { img.src = c.url; img.alt = fileName(file); }
+  txt.hidden = c.text == null || asMd;
+  md.hidden = !asMd;
+  md.replaceChildren(...(asMd ? mdEl(c.text).childNodes : []));
+  if (c.text != null) { txt.textContent = asMd ? '' : c.text; img.removeAttribute('src'); } else { img.src = c.url; img.alt = fileName(file); }
   $('#viewer-save').onclick = save;
   openModal(d);
 }

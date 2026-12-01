@@ -69,6 +69,7 @@ func buildWebDemo() webDemo {
 	}
 	d.Patches[demoBasilFile] = demoPatch("s-basil", demoBasilFile).Text
 	d.Shown[demoChart], _ = demoShown(demoChart)
+	d.Shown[demoBasilShown], _ = demoShown(demoBasilShown)
 	d.Health, _ = a.Health(demoTarget())
 	d.GardenSet, _ = a.GardenSettings(demoTarget())
 	for _, r := range f.Rows {

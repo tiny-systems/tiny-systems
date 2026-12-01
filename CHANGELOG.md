@@ -20,6 +20,12 @@
 - **Images in Changes.** A changed PNG, JPEG, GIF, WebP, SVG, AVIF, BMP or ICO
   shows as a picture with its dimensions, instead of "a binary file" and a
   meaningless line count. Click it to open it full size.
+- **Markdown and text files open.** A file a helper shows you in the chat
+  has **Open** beside Save… when it's text; Markdown opens rendered, in
+  Files too.
+- The two buttons under a stopped helper say what they do: **Continue once**
+  and **Don't stop until done**. Neither shows when it just said it's
+  finished or waiting on you.
 - Your answer to a helper's question reads as an answer ("Answered: the
   question", then what you picked), not as tiny's raw message with an id.
 - **Folder sizes in Files.** Each folder shows its size, and the header the

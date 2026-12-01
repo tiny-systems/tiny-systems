@@ -13,8 +13,16 @@ import (
 // runs by weekday, where only Monday fails.
 const demoChart = "/workspace/notes/runs-by-weekday.png"
 
+// demoBasilShown is the draft Basil shows: a Markdown file that opens
+// rendered.
+const demoBasilShown = "/workspace/repo/emails/welcome.md"
+
 // demoShown serves the demo garden's shown files.
 func demoShown(file string) (ShownFile, error) {
+	if file == demoBasilShown {
+		text := demoFileText(file)
+		return ShownFile{Name: "welcome.md", Type: "text/markdown; charset=utf-8", Data: base64.StdEncoding.EncodeToString([]byte(text)), Size: len(text)}, nil
+	}
 	if file != demoChart {
 		return ShownFile{}, fmt.Errorf("no such file in the demo: %s", file)
 	}
