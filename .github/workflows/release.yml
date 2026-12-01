@@ -156,12 +156,29 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "Tiny Systems $GITHUB_REF_NAME" --generate-notes
+          R=(-R "$GITHUB_REPOSITORY")
+          # Draft first: a published release becomes "latest" at once, and
+          # Macs follow latest/download/appcast.xml to a DMG still uploading.
+          gh release view "$GITHUB_REF_NAME" "${R[@]}" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" "${R[@]}" --draft --title "Tiny Systems $GITHUB_REF_NAME" --generate-notes
           # Also as Tiny-Systems.dmg, so the website can link to
           # releases/latest/download/Tiny-Systems.dmg and never go stale.
           cp "build/bin/Tiny-Systems-$VERSION.dmg" build/bin/Tiny-Systems.dmg
           (cd build/bin && shasum -a 256 "Tiny-Systems-$VERSION.dmg" Tiny-Systems.dmg > SHA256SUMS)
-          gh release upload "$GITHUB_REF_NAME" "build/bin/Tiny-Systems-$VERSION.dmg" build/bin/Tiny-Systems.dmg build/bin/SHA256SUMS build/bin/appcast.xml -R "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$GITHUB_REF_NAME" "build/bin/Tiny-Systems-$VERSION.dmg" build/bin/Tiny-Systems.dmg build/bin/SHA256SUMS "${R[@]}" --clobber
+          gh release edit "$GITHUB_REF_NAME" "${R[@]}" --draft=false
+          # The updater downloads this exact URL; GitHub has served a 500 for
+          # a freshly uploaded asset before. Re-upload until it answers.
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/Tiny-Systems-$VERSION.dmg"
+          for i in 1 2 3 4 5; do
+            code=$(curl -sL -r 0-99 -o /dev/null -w '%{http_code}' "$url" || true)
+            [ "$code" = 206 ] || [ "$code" = 200 ] && break
+            echo "download answered $code, re-uploading"
+            sleep 10
+            gh release upload "$GITHUB_REF_NAME" "build/bin/Tiny-Systems-$VERSION.dmg" "${R[@]}" --clobber
+          done
+          [ "$code" = 206 ] || [ "$code" = 200 ] || { echo "DMG not downloadable, appcast withheld"; exit 1; }
+          # Last: only now do running apps learn about the update.
+          gh release upload "$GITHUB_REF_NAME" build/bin/appcast.xml "${R[@]}" --clobber
 
       - name: Clean up
         if: always()
