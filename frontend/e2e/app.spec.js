@@ -827,3 +827,34 @@ test('a helper\'s finished branch becomes a pull request, and failed checks go b
   await card.getByRole('button', { name: 'Send failures to Basil' }).click();
   await expect(page.locator('#toast')).toContainText('Basil has the failures');
 });
+
+test('a compaction summary is a folded note with its formatting drawn', async ({ page }) => {
+  await page.goto('/?select=s-fern');
+  const note = page.locator('#pane-body details.compacted');
+  await expect(note).toHaveCount(1);
+  await expect(note.locator('summary')).toHaveText('Conversation summary, from when it was compacted');
+  await expect(page.locator('#pane-body .msg-you', { hasText: 'being continued' })).toHaveCount(0);
+  await note.locator('summary').click();
+  await expect(note.locator('.compacted-body')).toBeVisible();
+  await expect(note.locator('.compacted-body')).not.toContainText('**');
+  await expect(note.locator('.compacted-body')).toContainText('Primary request:');
+});
+
+test('reading up the conversation, a refresh keeps what you see in place', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 420 });
+  await page.goto('/?select=s-fern');
+  const chat = page.locator('#pane-body .chat');
+  await expect(page.locator('#pane-body .md.indent').first()).toBeVisible();
+  // Scroll to an entry in the middle, then grow the content above it, as a
+  // refresh would, and let the app's next refresh run.
+  const before = await chat.evaluate((c) => {
+    const target = [...c.querySelectorAll('.chat-inner > *')][4];
+    c.scrollTop = target.offsetTop - 40;
+    c.dispatchEvent(new Event('scroll'));
+    return target.getBoundingClientRect().top;
+  });
+  await page.evaluate(() => { document.querySelector('.chat-inner').prepend(Object.assign(document.createElement('div'), { style: 'height:300px' })); });
+  await page.waitForTimeout(4500);
+  const after = await chat.evaluate((c) => [...c.querySelectorAll('.chat-inner > *')][4].getBoundingClientRect().top);
+  expect(Math.abs(after - before)).toBeLessThan(6);
+});

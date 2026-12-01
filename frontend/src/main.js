@@ -994,10 +994,12 @@ function renderPane() {
     const chat = body.querySelector('.chat');
     const atEnd = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 60;
     const before = chat.scrollHeight;
+    const anchor = atEnd ? null : scrollAnchor(chat);
     body.querySelector('.tabbar').replaceWith(tabbar(r));
     renderChat(body.querySelector('.chat-inner'), r);
     if (state.find.open && state.find.q) applyFind(false);
     else if (atEnd) chat.scrollTop = chat.scrollHeight;
+    else if (anchor) keepAnchor(chat, anchor);
     // Something arrived below while you read further up: say so.
     if (!atEnd && chat.scrollHeight > before) chat.querySelector('.to-end')?.classList.add('news');
     return;
@@ -1044,6 +1046,25 @@ function renderPane() {
   if (state.find.open && state.find.q) applyFind(!!next);
 }
 
+// While you read up the conversation, a refresh can add or drop entries
+// above what you're looking at (the log shows its latest stretch). The
+// first entry in view is remembered by its text and kept where it was.
+function scrollAnchor(chat) {
+  const top = chat.getBoundingClientRect().top;
+  for (const n of chat.querySelector('.chat-inner')?.children || []) {
+    const r = n.getBoundingClientRect();
+    if (r.bottom > top + 4) return { sig: anchorSig(n), off: r.top - top };
+  }
+  return null;
+}
+const anchorSig = (n) => `${n.className}|${(n.textContent || '').slice(0, 160)}`;
+function keepAnchor(chat, a) {
+  const top = chat.getBoundingClientRect().top;
+  for (const n of chat.querySelector('.chat-inner')?.children || []) {
+    if (anchorSig(n) === a.sig) { chat.scrollTop += n.getBoundingClientRect().top - top - a.off; return; }
+  }
+}
+
 // toEndEl is the button that appears once you scroll up from the end of a
 // conversation, and takes you back there in one click.
 function toEndEl(chat) {
@@ -1062,6 +1083,38 @@ function toEndEl(chat) {
   }, { passive: true });
   dock.append(b);
   return dock;
+}
+
+// youEl is one of your messages. The summary Claude Code writes when it
+// compacts a conversation arrives as a message from you: it shows as a
+// folded note, its markdown drawn. A long message folds after a dozen
+// lines.
+const COMPACTED = 'This session is being continued from a previous conversation';
+const openFolds = new Set();
+function youEl(text) {
+  const key = text.slice(0, 120);
+  if (text.startsWith(COMPACTED)) {
+    const d = el('details', 'compacted');
+    d.open = openFolds.has(key);
+    d.ontoggle = () => { if (d.open) openFolds.add(key); else openFolds.delete(key); };
+    d.append(el('summary', '', 'Conversation summary, from when it was compacted'), Object.assign(mdEl(text), { className: 'md compacted-body' }));
+    return d;
+  }
+  const b = el('div', 'msg-you', text);
+  if (text.split('\n').length > 12 || text.length > 1200) {
+    b.classList.add('long');
+    if (openFolds.has(key)) b.classList.add('open');
+    const more = el('button', 'msg-more', b.classList.contains('open') ? 'Show less' : 'Show all');
+    more.onclick = () => {
+      const open = b.classList.toggle('open');
+      if (open) openFolds.add(key); else openFolds.delete(key);
+      more.textContent = open ? 'Show less' : 'Show all';
+    };
+    const wrap = el('div', 'msg-you-wrap');
+    wrap.append(b, more);
+    return wrap;
+  }
+  return b;
 }
 
 function tabbar(r) {
@@ -1290,7 +1343,7 @@ function renderChat(inner, r) {
       out.push(el('div', 'day', `${today ? 'Today' : new Date(m.at).toLocaleDateString([], { month: 'short', day: 'numeric' })} ${clock(m.at)}`));
     }
     const mid = `${m.at}|${m.from}|${m.question || m.file || ''}|${m.open ? 1 : 0}|${(m.text || '').slice(0, 60)}`;
-    if (m.from === 'you') { out.push(Object.assign(el('div', 'msg-you', m.text), { _mid: mid })); continue; }
+    if (m.from === 'you') { out.push(Object.assign(youEl(m.text), { _mid: mid })); continue; }
     const h = el('div', 'msg-helper');
     const meta = el('div', 'meta');
     meta.append(el('b', '', helperName(r.name)), clock(m.at));
@@ -1598,7 +1651,7 @@ function renderFullChat(inner, r, tx) {
       continue;
     }
     switch (e.kind) {
-      case 'you': out.push(el('div', 'msg-you', e.text)); helperOpen = false; break;
+      case 'you': out.push(youEl(e.text)); helperOpen = false; break;
       case 'text': helperHead(it.at); out.push(Object.assign(mdEl(e.text), { className: 'md indent' })); break;
       case 'tool': helperHead(it.at); out.push(stepEl(e)); break;
       case 'todo': helperHead(it.at); out.push(todoEl(e, e === lastTodo)); break;

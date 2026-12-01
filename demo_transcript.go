@@ -37,6 +37,7 @@ var demoAgo = regexp.MustCompile(`"timestamp":"T-(\d+)m"`)
 
 var demoLogs = map[string]string{
 	"s-fern": `
+{"type":"user","uuid":"f0","timestamp":"T-41m","message":{"content":"This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.\n\n1. **Primary request:** fix the flaky checkout test.\n2. **Done so far:** reproduced it locally; it passes on every day but Monday.\n3. **Next:** find where the delivery date is built."}}
 {"type":"user","uuid":"f1","timestamp":"T-40m","message":{"content":"Fix the checkout test that fails on Mondays"}}
 {"type":"assistant","uuid":"f2","timestamp":"T-39m","message":{"content":[{"type":"text","text":"I'll reproduce it first, then look at how the test builds its dates."},{"type":"tool_use","id":"ft1","name":"Bash","input":{"command":"npm test -- checkout.spec.ts","description":"Run the checkout test"}}]}}
 {"type":"user","uuid":"f3","timestamp":"T-39m","message":{"content":[{"type":"tool_result","tool_use_id":"ft1","content":"PASS  checkout.spec.ts (14 tests)\n\nTests: 14 passed","is_error":false}]}}

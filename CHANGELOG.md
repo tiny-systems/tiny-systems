@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Reading up no longer jumps.** While a helper worked, new entries at
+  the end pushed old ones off the top and what you were reading slid away.
+  The entry you're looking at now stays put.
+- **Compaction summaries fold.** The summary Claude Code writes when it
+  compacts a conversation showed as a huge message from you with raw
+  formatting; it's now a folded note, formatted. Long messages of yours
+  fold after a dozen lines with **Show all**.
 - **Pull requests from a helper's work.** A helper can't push (it holds no
   git credentials); it leaves a finished branch in its outbox. Changes now
   has **Open pull request** beside it: this Mac pushes the branch with your
