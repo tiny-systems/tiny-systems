@@ -1025,6 +1025,11 @@ function renderPane() {
     if (state.changes.for !== `${r.key}/${r.name}`) loadChanges(r);
     return;
   }
+  if (state.mode === 'monitor') {
+    parts.push(monitorEl(r));
+    body.replaceChildren(...parts);
+    return;
+  }
   if (state.mode === 'files') {
     parts.push(filesEl(r));
     body.replaceChildren(...parts);
@@ -1158,6 +1163,7 @@ function tabbar(r) {
     ['files', 'Files', 'Its project folder and the files you sent it'],
     ['terminal', 'Assistant', `${agentName} itself, live: its own screen, where you can type to it directly`],
     ['shell', 'Shell', 'A plain command line in its project folder, beside the assistant. Doesn’t disturb it.'],
+    ['monitor', 'Monitoring', 'Processor, memory, its model’s memory and effort, and the plan'],
   ]) {
     const b = el('button', '', label);
     b.setAttribute('aria-pressed', String(state.mode === m));
@@ -1185,11 +1191,9 @@ function tabbar(r) {
   find.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m15 15 4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
   find.onclick = openFind;
   find.hidden = state.mode !== 'chat';
-  const size = sizeStrip(r);
-  // How hard it works and how full its memory is sit together, quietly.
-  const vitals = el('div', 'vitals');
-  vitals.append(...(size ? [size] : []), ...(use ? [use] : []));
-  bar.append(who, st, el('div', 'fill'), ...(vitals.childElementCount ? [vitals] : []), find, seg, more);
+  // Resources live in Monitoring; the bar keeps only a warning when its
+  // model's memory is nearly full, since that needs acting on.
+  bar.append(who, st, el('div', 'fill'), ...(use?.classList.contains('full') ? [use] : []), find, seg, more);
   return bar;
 }
 
@@ -1234,6 +1238,90 @@ function sizeStrip(r) {
   b.setAttribute('aria-label', 'Size: ' + b.title.replace(/\n/g, '. '));
   b.onclick = () => sizeDialog(r);
   return b;
+}
+
+/* Monitoring: everything the helper uses, in one tab. Its size (processor
+   and memory, against what it was given or its machine's), its model's
+   memory with the model and effort, and the garden's plan. Redrawn on each
+   refresh; nothing here is typed into. */
+function monitorEl(r) {
+  const box = el('div', 'monitor');
+  const card = (title, ...kids) => { const c = el('section', 'mon-card'); c.append(el('h3', '', title), ...kids); box.append(c); return c; };
+  const meter = (label, used, of, says) => {
+    const pct = of > 0 ? Math.min(100, Math.round((used / of) * 100)) : 0;
+    const row = el('div', 'mon-meter' + (pct >= 90 ? ' full' : pct >= 75 ? ' warn' : ''));
+    const bar = el('span', 'mon-bar');
+    const i = el('i');
+    i.style.width = `${pct}%`;
+    bar.append(i);
+    row.append(el('span', 'mon-k', label), bar, el('span', 'mon-v', says));
+    return row;
+  };
+  const t = targetOf(r.key);
+  const send = (cmd, done) => App.SendMessage(t, r.name, cmd).then(() => { toast(done); refresh(); }, (e) => toast(friendly(e), true));
+
+  const z = helperSize(r);
+  const sized = card('Processor and memory');
+  if (r.paused) sized.append(el('p', 'hint', 'It’s resting: nothing running to measure.'));
+  else if (!z || z.cpu < 0) sized.append(el('p', 'hint', state.monitor[r.key]?.err || 'Measuring…'));
+  else {
+    sized.append(
+      meter('Processor', z.cpu, z.cpuOf, `${fmtCores(z.cpu)} of ${fmtNum(z.cpuOf)} cores${z.cpuSize ? '' : ' (its machine’s)'}`),
+      meter('Memory', z.mem, z.memOf, `${fmtGB(z.mem)} of ${fmtGB(z.memOf)}${z.memSize ? '' : ' (its machine’s)'}`));
+  }
+  if (!r.command) sized.append(actionsRow(wbtn('Change size…', 'ghost small', () => sizeDialog(r))));
+
+  const tx = state.trx;
+  const u = tx.for === `${r.key}/${r.name}` ? tx.usage : null;
+  const mind = card('Its model');
+  if (!u || !u.context) mind.append(el('p', 'hint', 'Nothing measured yet: it shows once the assistant has answered.'));
+  else {
+    const win = u.window || ((tx.agent === 'gemini' || u.context > 200000) ? 1000000 : 200000);
+    if (u.model) mind.append(el('div', 'mon-model', modelName(u.model)));
+    mind.append(meter('Memory', u.context, win, `${kTokens(u.context)} of ${kTokens(win)}${u.window ? '' : ' (window assumed)'}`),
+      el('p', 'hint', `${kTokens(u.output)} tokens written so far. When its memory fills, compacting keeps a summary and frees room.`));
+    const claude = (tx.agent || 'claude') === 'claude';
+    if (r.attachable && claude) {
+      // Effort: how hard it thinks, from the next turn.
+      const eff = el('div', 'mon-effort');
+      eff.append(el('span', 'mon-k', 'Effort'));
+      const seg = el('div', 'seg small');
+      for (const [lv, says] of EFFORTS) {
+        const b = el('button', '', lv);
+        b.type = 'button';
+        b.title = says;
+        b.setAttribute('aria-pressed', String(lv === u.effort));
+        b.onclick = () => { if (lv !== u.effort) send(`/effort ${lv}`, `${helperName(r.name)} works at ${lv} effort from its next turn`); };
+        seg.append(b);
+      }
+      eff.append(seg);
+      mind.append(eff);
+    }
+    if (r.attachable) {
+      const acts = [wbtn('Compact the conversation', 'ghost small', () => send(tx.agent === 'gemini' ? '/compress' : '/compact', `${helperName(r.name)} will compact its conversation`))];
+      if (claude) {
+        for (const [id, label] of [['sonnet', 'Sonnet'], ['opus', 'Opus']]) {
+          if (!new RegExp(id).test(u.model || '')) acts.push(wbtn(`Switch to ${label}`, 'ghost small', () => send(`/model ${id}`, `${helperName(r.name)} switches to ${label}`)));
+        }
+      }
+      mind.append(actionsRow(...acts));
+    }
+  }
+
+  const plans = state.plans[r.key]?.list || [];
+  if (plans.length) {
+    const plan = card(`${gardenName(t)}’s plans`);
+    const now = Date.now();
+    for (const p of plans) {
+      const name = { claude: 'Claude', codex: 'ChatGPT' }[p.agent] || p.agent;
+      for (const w of [...(p.windows || [])].sort((a, b) => a.minutes - b.minutes)) {
+        const used = w.resetsAt && Date.parse(w.resetsAt) < now ? 0 : Math.max(0, Math.min(100, w.used));
+        plan.append(meter(`${name}, ${windowName(w.minutes)}`, used, 100, `${Math.round(used)}% used${w.resetsAt && used ? `, ${whenReset(w.resetsAt)}` : ''}`));
+      }
+    }
+    plan.append(el('p', 'hint', 'Shared by every helper in the garden on the same account.'));
+  }
+  return box;
 }
 
 // sizeDialog changes how much CPU and memory a helper gets. Its pod

@@ -30,14 +30,13 @@ test('an open question ends the chat even when asked long ago', async ({ page })
   await expect(last.locator('.ask-card')).toHaveCount(1);
 });
 
-test('the usage menu names the model and its effort, and changes the effort', async ({ page }) => {
+test('monitoring names the model and its effort, and changes the effort', async ({ page }) => {
   await page.goto('/?select=s-basil');
-  await page.locator('.tabbar .usage').click();
-  const menu = page.locator('#menu');
-  await expect(menu).toContainText(/Sonnet 5\.5, high effort/);
-  await menu.getByRole('button', { name: /^Effort: high/ }).click();
-  await expect(menu).toContainText('✓ High');
-  await menu.getByRole('button', { name: /^Xhigh/ }).click();
+  await page.locator('.tabbar .seg button', { hasText: 'Monitoring' }).click();
+  const m = page.locator('.monitor');
+  await expect(m.locator('.mon-model')).toHaveText('Sonnet 5.5');
+  await expect(m.locator('.mon-effort button[aria-pressed=true]')).toHaveText('high');
+  await m.locator('.mon-effort button', { hasText: 'xhigh' }).click();
   await expect(page.locator('.toast').last()).toContainText(/xhigh effort|Not available/);
 });
 
@@ -340,14 +339,16 @@ test('the message box suggests slash commands, takes a pasted image and can stop
   await expect(page.locator('.composer .stop')).toBeVisible();
 });
 
-test('the header shows how full its memory is, with compact and model switch', async ({ page }) => {
+test('monitoring shows how full its memory is, with compact and model switch', async ({ page }) => {
   await page.goto('/?select=s-fern');
-  const pill = page.locator('.usage');
-  await expect(pill).toContainText('Opus 5.5');
-  await expect(pill).toContainText('64%');
-  await pill.click();
-  await expect(page.locator('#menu')).toContainText('128k of 200k');
-  await expect(page.locator('#menu')).toContainText('Compact the conversation');
+  // Not nearly full: nothing about it in the header.
+  await expect(page.locator('.tabbar .usage')).toHaveCount(0);
+  await page.locator('.tabbar .seg button', { hasText: 'Monitoring' }).click();
+  const m = page.locator('.monitor');
+  await expect(m).toContainText('Opus 5.5');
+  await expect(m).toContainText('128k of 200k');
+  await expect(m.getByRole('button', { name: 'Compact the conversation' })).toBeVisible();
+  await expect(m.getByRole('button', { name: 'Switch to Sonnet' })).toBeVisible();
 });
 
 test('search finds words in the conversation, step output included', async ({ page }) => {
@@ -629,10 +630,9 @@ test('the Files tab browses the project and what was sent, with what changed tag
 
 test('a helper shows CPU and memory of its size, and its size can be changed', async ({ page }) => {
   await page.goto('/?select=s-basil');
-  const size = page.locator('.tabbar .size');
-  await expect(size).toBeVisible();
-  await expect(size).toHaveAttribute('title', /of 2 cores/);
-  await size.click();
+  await page.locator('.tabbar .seg button', { hasText: 'Monitoring' }).click();
+  await expect(page.locator('.monitor')).toContainText(/of 2 cores/);
+  await page.locator('.monitor').getByRole('button', { name: 'Change size…' }).click();
   const d = page.locator('#wizard');
   await expect(d).toContainText('Change Basil’s size');
   const cpu = d.locator('input[name=cpu]');

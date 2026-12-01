@@ -990,3 +990,21 @@ button.gp-hrow:hover { background: var(--hover); }
 .msg-you.answered { display: flex; flex-direction: column; gap: 4px; }
 .msg-you.answered .ans-q { font-size: 12px; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .msg-you.answered .ans-q::before { content: 'Answered: '; color: var(--text-3); }
+
+/* Monitoring: what a helper uses, in cards. */
+.monitor { flex: 1; overflow: auto; padding: 20px; display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; align-content: start; }
+.mon-card { display: flex; flex-direction: column; gap: 12px; padding: 16px 18px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--panel); min-width: 0; }
+.mon-card h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--text); }
+.mon-card .hint { margin: 0; }
+.mon-card .actions { justify-content: flex-start; margin: 0; flex-wrap: wrap; }
+.mon-model { font-size: 18px; font-weight: 600; color: var(--text); letter-spacing: -.01em; }
+.mon-meter { display: grid; grid-template-columns: 140px minmax(60px, 1fr); grid-template-rows: auto auto; column-gap: 12px; row-gap: 3px; align-items: center; }
+.mon-meter .mon-bar { height: 6px; border-radius: 3px; background: var(--hover); overflow: hidden; }
+.mon-meter .mon-bar i { display: block; height: 100%; background: var(--leaf); border-radius: 3px; }
+.mon-meter.warn .mon-bar i { background: var(--amber); }
+.mon-meter.full .mon-bar i { background: var(--red); }
+.mon-meter .mon-v { grid-column: 2; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.mon-k { font-size: 12.5px; color: var(--text-2); }
+.mon-effort { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.mon-effort .mon-k { width: 140px; }
+.seg.small button { padding: 3px 9px; font-size: 12px; }

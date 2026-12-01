@@ -2,9 +2,17 @@
 
 ## 0.1.32
 
-- **Model and effort, named and changeable.** The memory pill's menu now opens
-  with the model and how hard it thinks ("Opus 5.5, high effort"), and
-  **Effort…** sets it: low, medium, high, xhigh or max, from the next turn.
+- **Monitoring tab.** Everything a helper uses moved out of the header into
+  its own last tab: processor and memory against its size (with Change
+  size…), its model, how full the model's memory is, its effort (low to max,
+  one click, from the next turn), Compact and the model switch, and the
+  garden's plans. The header keeps the memory pill only when it's nearly
+  full.
+- **Model and effort, named and changeable**, also from the memory pill's
+  menu ("Opus 5.5, high effort", then **Effort…**).
+- A helper that starts working without a new message (a background task
+  finishing) no longer reads "Waiting" with a stop button and Keep going
+  while it works. Needs tiny v0.19.33's agent image.
 - **Size with sliders.** Change size… has a slider for processor and memory,
   each stopping at the garden's biggest machine. Tick "Whatever the machine
   has free" to leave it to the garden; untick to set your own.
