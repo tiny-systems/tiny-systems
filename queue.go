@@ -27,7 +27,7 @@ func (a *App) QueueMessage(t Target, session, text string) (sentNow bool, err er
 		if a.demoQueue == nil {
 			a.demoQueue = map[string][]Queued{}
 		}
-		id := fmt.Sprintf("m-%d", time.Now().UnixNano())
+		id := fmt.Sprintf("m-%d", demoIDs.Add(1))
 		a.demoQueue[session] = append(a.demoQueue[session], Queued{ID: id, Text: text, At: time.Now().UTC().Format(time.RFC3339)})
 		return false, nil
 	}

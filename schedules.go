@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	agentsv1 "github.com/tiny-systems/tiny/api/v1alpha1"
@@ -55,7 +56,7 @@ func (a *App) AddSchedule(t Target, session string, sc agentsv1.Schedule) error 
 		if a.demoSchedules == nil {
 			a.demoSchedules = map[string][]agentsv1.Schedule{}
 		}
-		sc.ID = fmt.Sprintf("s%d", time.Now().UnixNano())
+		sc.ID = fmt.Sprintf("s%d", demoIDs.Add(1))
 		a.demoSchedules[session] = append(a.demoSchedules[session], sc)
 		return nil
 	}
@@ -118,3 +119,8 @@ func nextDaily(sc agentsv1.Schedule, t time.Time) (time.Time, bool) {
 	}
 	return time.Time{}, false
 }
+
+// demoIDs numbers the demo's queued messages and schedules. The clock
+// isn't enough: two made in the same microsecond shared an ID, and
+// removing one removed both.
+var demoIDs atomic.Int64
