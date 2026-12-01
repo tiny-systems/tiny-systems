@@ -215,7 +215,9 @@ function planRing(p) {
   };
   if (wins[0]) arc(8, wins[0].used, 'short');
   if (wins.length > 1) arc(4.5, wins[wins.length - 1].used, 'long');
-  b.append(agentMark(p.agent, 11), svg);
+  // The number says it's a meter, not a label on the garden: the fuller of
+  // the two limits, which is the one that stops work first.
+  b.append(agentMark(p.agent, 11), svg, el('span', 'plan-pct', `${Math.round(top)}%`));
   // The limits belong to the account, not the assistant: Codex runs on a
   // ChatGPT plan.
   const name = { claude: 'Claude', codex: 'ChatGPT' }[p.agent] || p.agent;

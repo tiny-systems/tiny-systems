@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.29
+
+- **Plan rings say what they are.** Each ring beside a garden's name now
+  carries its number ("✳ 62%") in a small pill: how much of that plan
+  (Claude, or ChatGPT for Codex) the garden's helpers have used, the
+  fuller of the 5-hour and weekly limits. A garden shows one per plan its
+  helpers use; it isn't tied to one assistant.
+
 ## 0.1.28
 
 - Compaction summaries no longer show Claude Code's own notes to itself

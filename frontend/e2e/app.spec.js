@@ -545,7 +545,7 @@ test('after a copy, the new helper shows what arrived until dismissed', async ({
 
 test('the sandbox label explains itself on hover', async ({ page }) => {
   await page.goto('/');
-  await page.locator('.group', { hasText: 'Garden' }).first().click();
+  await page.locator('.group', { hasText: 'Garden' }).first().locator('.gn').click();
   const fact = page.locator('.fact', { hasText: /sandboxed/i }).first();
   await expect(fact).toHaveAttribute('title', /kernel/);
 });
@@ -634,6 +634,9 @@ test('each garden shows how much of its plans is used', async ({ page }) => {
   await expect(rings).toHaveCount(2);
   await expect(rings.first()).toHaveAttribute('title', /^Claude plan: 62% of the 5-hour limit used, resets .*; 31% of the week used/);
   await expect(rings.nth(1)).toHaveAttribute('title', /^ChatGPT plan: 18% of the 5-hour limit used/);
+  // The fuller limit, as a number, so it reads as a meter.
+  await expect(rings.first().locator('.plan-pct')).toHaveText('62%');
+  await expect(rings.nth(1).locator('.plan-pct')).toHaveText('44%');
 });
 
 test('a helper that stopped can be sent back to work, or keep going on its own', async ({ page }) => {
