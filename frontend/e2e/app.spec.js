@@ -962,3 +962,26 @@ test('reading up the conversation, a refresh keeps what you see in place', async
   const after = await chat.evaluate((c) => [...c.querySelectorAll('.chat-inner > *')][4].getBoundingClientRect().top);
   expect(Math.abs(after - before)).toBeLessThan(6);
 });
+
+test('typing in the box while reading up, a refresh keeps what you see in place', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 420 });
+  await page.goto('/?select=s-fern');
+  const chat = page.locator('#pane-body .chat');
+  await expect(page.locator('#pane-body .md.indent').first()).toBeVisible();
+  await page.locator('.composer textarea').click();
+  await page.keyboard.type('did you push');
+  const before = await chat.evaluate((c) => {
+    const target = [...c.querySelectorAll('.chat-inner > *')][4];
+    c.scrollTop = target.offsetTop - 40;
+    c.dispatchEvent(new Event('scroll'));
+    return target.getBoundingClientRect().top;
+  });
+  await page.evaluate(() => { document.querySelector('.chat-inner').prepend(Object.assign(document.createElement('div'), { style: 'height:300px' })); });
+  await page.waitForTimeout(4500);
+  await page.keyboard.type(' the changes?');
+  await page.keyboard.press('Shift+Enter');
+  await page.keyboard.type('and the branch');
+  const after = await chat.evaluate((c) => [...c.querySelectorAll('.chat-inner > *')][4].getBoundingClientRect().top);
+  expect(Math.abs(after - before)).toBeLessThan(6);
+  await expect(page.locator('.composer textarea')).toBeFocused();
+});

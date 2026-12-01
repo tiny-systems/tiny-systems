@@ -991,22 +991,19 @@ function renderPane() {
     body.replaceChildren(e);
     return;
   }
-  // Keep typing undisturbed.
-  if (document.activeElement?.closest('#pane-body .composer') && body.dataset.for === `${r.key}/${r.name}` && state.mode === 'chat') {
-    renderChat(body.querySelector('.chat-inner'), r);
-    return;
-  }
   const switched = body.dataset.for !== `${r.key}/${r.name}`;
-  // Same helper, same state, chat open: update the conversation in place,
-  // keeping where you've scrolled to (following the end only if you were
-  // at it) and what you've expanded.
-  const sameChat = !switched && state.mode === 'chat' && body.dataset.kind === r.kind && body.querySelector('.chat-inner');
+  // While you type, the composer stays as it is (only the conversation is
+  // redrawn). Otherwise, same helper, same state, chat open: update the
+  // conversation in place. Either way keep where you've scrolled to
+  // (following the end only if you were at it) and what you've expanded.
+  const typing = !switched && state.mode === 'chat' && document.activeElement?.closest('#pane-body .composer') && body.querySelector('.chat-inner');
+  const sameChat = typing || (!switched && state.mode === 'chat' && body.dataset.kind === r.kind && body.querySelector('.chat-inner'));
   if (sameChat) {
     const chat = body.querySelector('.chat');
     const atEnd = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 60;
     const before = chat.scrollHeight;
     const anchor = atEnd ? null : scrollAnchor(chat);
-    body.querySelector('.tabbar').replaceWith(tabbar(r));
+    if (!typing) body.querySelector('.tabbar').replaceWith(tabbar(r));
     renderChat(body.querySelector('.chat-inner'), r);
     if (state.find.open && state.find.q) applyFind(false);
     else if (atEnd) chat.scrollTop = chat.scrollHeight;
@@ -2239,8 +2236,14 @@ function composer(r) {
   ta.oninput = () => {
     sync();
     if (chip) chip.hidden = !suggestionFor(r) || !!ta.value;
+    // Growing the box to fit briefly collapses it, which would drag the
+    // conversation's scroll position up: put it back where it was.
+    const chat = c.parentElement?.querySelector('.chat');
+    const top = chat?.scrollTop ?? 0;
+    const atEnd = chat ? chat.scrollHeight - top - chat.clientHeight < 60 : false;
     ta.style.height = 'auto';
     ta.style.height = `${Math.min(ta.scrollHeight, 160)}px`;
+    if (chat) chat.scrollTop = atEnd ? chat.scrollHeight : top;
     drawMenu();
   };
   const go = async (queue = false) => {
