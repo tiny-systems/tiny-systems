@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.24
 
 - **How much of your plan is left.** Each garden's name in the list has a
   small ring per plan its helpers use: Claude, and ChatGPT for Codex. The
