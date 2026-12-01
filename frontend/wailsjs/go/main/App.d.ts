@@ -118,6 +118,8 @@ export function PickFolder(arg1:string):Promise<string>;
 
 export function PickUpload(arg1:main.Target,arg2:string):Promise<Array<string>>;
 
+export function Plans(arg1:main.Target):Promise<Array<main.PlanReading>>;
+
 export function Presets():Promise<Array<main.Preset>>;
 
 export function Pull(arg1:main.Target,arg2:string):Promise<main.Pulled>;

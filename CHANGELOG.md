@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **How much of your plan is left.** Each garden's name in the list has a
+  small ring per plan its helpers use: Claude, and ChatGPT for Codex. The
+  outer arc is the 5-hour limit and the inner one the week; they turn
+  amber at 75% and red at 90%. Hover for the percentages and when each
+  resets. The numbers are what the helpers last heard from Claude or
+  OpenAI, so a garden on an API key shows none. Needs helpers started on
+  tiny 0.19.28 or later.
+
 ## 0.1.23
 
 - **New helper** is a little wider, and each assistant shows its mark

@@ -22,6 +22,7 @@ const state = {
   monitor: {},         // garden key -> { m: fleet.Monitor, at } or { err, at }
   targets: [],
   fleets: {},          // garden key -> Fleet
+  plans: {},           // garden key -> { at, list }: plan limits used
   query: '',
   sel: null,           // {key, name}
   mode: 'chat',        // chat | changes | files | terminal | shell
@@ -138,6 +139,7 @@ function refresh() {
     if (!state.fleets[key] || state.fleets[key].error) renderList(); // show it's being asked
     try {
       state.fleets[key] = await App.Fleet(t);
+      loadPlans(t);
     } catch (e) {
       state.fleets[key] = { error: String(e?.message || e), rows: [] };
     } finally {
@@ -145,6 +147,71 @@ function refresh() {
     }
     await shown(key);
   }));
+}
+
+// Plan limits are read from the helpers themselves, so once a minute is
+// plenty; a garden being asked isn't asked again on top.
+function loadPlans(t) {
+  const key = keyOf(t);
+  const was = state.plans[key];
+  if (was && Date.now() - was.at < 60000) return;
+  state.plans[key] = { at: Date.now(), list: was?.list || [] };
+  App.Plans(t).then((list) => {
+    state.plans[key] = { at: Date.now(), list: list || [] };
+    renderList();
+  }).catch(() => {});
+}
+
+const WEEK = 7 * 24 * 60;
+function windowName(m) {
+  if (m === 300) return 'the 5-hour limit';
+  if (m === WEEK) return 'the week';
+  return m >= 1440 ? `${Math.round(m / 1440)} days` : `${Math.round(m / 60)} hours`;
+}
+function whenReset(iso) {
+  const d = new Date(iso);
+  if (isNaN(d)) return '';
+  const day = d.toDateString() === new Date().toDateString() ? '' : d.toLocaleDateString([], { weekday: 'short' }) + ' ';
+  return `resets ${day}${clock(iso)}`;
+}
+
+// planRing is one plan's limits beside a garden's name: the outer arc is
+// the shortest window (5 hours), the inner one the longest (the week). A
+// window whose reset has passed counts as unused again.
+function planRing(p) {
+  const now = Date.now();
+  const wins = [...(p.windows || [])].sort((a, b) => a.minutes - b.minutes)
+    .map((w) => ({ ...w, used: w.resetsAt && Date.parse(w.resetsAt) < now ? 0 : Math.max(0, Math.min(100, w.used)) }));
+  const top = Math.max(...wins.map((w) => w.used));
+  const b = el('span', 'plan' + (top >= 90 ? ' crit' : top >= 75 ? ' warn' : ''));
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 20 20');
+  svg.setAttribute('width', '16');
+  svg.setAttribute('height', '16');
+  svg.setAttribute('aria-hidden', 'true');
+  const arc = (r, used, cls) => {
+    const len = 2 * Math.PI * r;
+    for (const [part, dash] of [['track', len], [cls, (used / 100) * len]]) {
+      if (!dash) continue;
+      const c = document.createElementNS(ns, 'circle');
+      c.setAttribute('cx', '10'); c.setAttribute('cy', '10'); c.setAttribute('r', String(r));
+      c.setAttribute('class', part);
+      c.setAttribute('stroke-dasharray', `${dash} ${len}`);
+      svg.append(c);
+    }
+  };
+  if (wins[0]) arc(8, wins[0].used, 'short');
+  if (wins.length > 1) arc(4.5, wins[wins.length - 1].used, 'long');
+  b.append(agentMark(p.agent, 11), svg);
+  // The limits belong to the account, not the assistant: Codex runs on a
+  // ChatGPT plan.
+  const name = { claude: 'Claude', codex: 'ChatGPT' }[p.agent] || p.agent;
+  const parts = wins.map((w) => `${Math.round(w.used)}% of ${windowName(w.minutes)} used${w.resetsAt && w.used ? `, ${whenReset(w.resetsAt)}` : ''}`);
+  const when = ago(p.at);
+  b.title = `${name} plan: ${parts.join('; ')}.\nAs ${helperName(p.from)} last heard, ${when === 'now' ? 'just now' : `${when} ago`}.`;
+  b.setAttribute('aria-label', b.title);
+  return b;
 }
 
 async function shown(key) {
@@ -204,6 +271,7 @@ function renderList() {
     gn.onclick = () => openGarden(t);
     g.append(dot, gn);
     if (f && !asleep) {
+      for (const p of state.plans[key]?.list || []) g.append(planRing(p));
       const add = el('button', 'gadd');
       add.setAttribute('aria-label', `New helper in ${gardenName(t)}`);
       add.title = `New helper in ${gardenName(t)}`;

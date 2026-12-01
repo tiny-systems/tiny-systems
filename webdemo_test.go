@@ -23,6 +23,7 @@ type webDemo struct {
 	GardenSet     GardenSettings            `json:"gardenSettings"`
 	Transcripts   map[string]TranscriptView `json:"transcripts"`
 	Monitor       fleet.Monitor             `json:"monitor"`
+	Plans         []PlanReading             `json:"plans"`
 	// Files is the demo workspace by folder, FileTexts its files' text.
 	Files     map[string][]fleet.FileEntry `json:"files"`
 	FileTexts map[string]string            `json:"fileTexts"`
@@ -41,6 +42,7 @@ func buildWebDemo() webDemo {
 		Patches:       map[string]string{},
 		Transcripts:   map[string]TranscriptView{},
 		Monitor:       demoMonitor(),
+		Plans:         demoPlans(),
 		Files:         map[string][]fleet.FileEntry{},
 		FileTexts:     map[string]string{},
 	}

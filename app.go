@@ -118,6 +118,9 @@ type App struct {
 	// transcripts are helpers' session logs as read so far, by
 	// "context/namespace/session".
 	transcripts map[string]*transcriptState
+	// plans are each garden's latest plan readings, by
+	// "context/namespace" and agent.
+	plans map[string]map[string]PlanReading
 }
 
 func NewApp() *App {

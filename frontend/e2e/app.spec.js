@@ -627,3 +627,11 @@ test('message several says who is left out and why', async ({ page }) => {
   await expect(d.locator('.many-left')).toContainText('left out');
   await expect(d.locator('.many-left')).toContainText('finished');
 });
+
+test('each garden shows how much of its plans is used', async ({ page }) => {
+  await page.goto('/');
+  const rings = page.locator('.group .plan');
+  await expect(rings).toHaveCount(2);
+  await expect(rings.first()).toHaveAttribute('title', /^Claude plan: 62% of the 5-hour limit used, resets .*; 31% of the week used/);
+  await expect(rings.nth(1)).toHaveAttribute('title', /^ChatGPT plan: 18% of the 5-hour limit used/);
+});

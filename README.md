@@ -40,6 +40,9 @@ picked.
   given; click that, or **… → Change size…**, to give it more (its pod
   restarts in about half a minute, files and conversation kept).
   ⌘F searches the conversation.
+  Rings beside each garden's name show how much of its Claude and ChatGPT
+  plans is used, the 5-hour limit outside and the week inside; hover for
+  when each resets.
   Answer a
   question right in the conversation, send a message, open **Assistant**
   to watch its own screen live and type to it (closing it leaves it

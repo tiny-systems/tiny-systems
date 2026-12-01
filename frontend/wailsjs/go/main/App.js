@@ -230,6 +230,10 @@ export function PickUpload(arg1, arg2) {
   return window['go']['main']['App']['PickUpload'](arg1, arg2);
 }
 
+export function Plans(arg1) {
+  return window['go']['main']['App']['Plans'](arg1);
+}
+
 export function Presets() {
   return window['go']['main']['App']['Presets']();
 }

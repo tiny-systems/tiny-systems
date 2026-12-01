@@ -90,6 +90,7 @@
     Gardens: async () => { await ready; return clone(state.gardens); },
     Health: async () => { await ready; return clone(state.health); },
     Monitor: async () => { await ready; return clone(state.monitor); },
+    Plans: async () => { await ready; return clone(state.plans || []); },
     CleanUp: async () => { await ready; const n = state.monitor.dead || 0; state.monitor.dead = 0; return n; },
     Local: async () => ({ lima: false, vms: [], hint: 'Get the app to add gardens.' }),
     Conversation: async (t, name) => { await ready; return clone(convo(name)); },

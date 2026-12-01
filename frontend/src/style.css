@@ -103,6 +103,14 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 .row .st-done { color: var(--petal); }
 .row .st-rest, .row .st-seed { color: var(--text-3); }
 .row .sep { color: var(--text-3); }
+.group .plan { display: inline-flex; flex: none; align-items: center; gap: 3px; margin: -2px 2px -2px 0; cursor: default; }
+.group .plan svg { transform: rotate(-90deg); }
+.group .plan circle { fill: none; stroke-width: 2.4; stroke-linecap: round; }
+.group .plan .track { stroke: var(--line-2); }
+.group .plan .short { stroke: var(--leaf); }
+.group .plan .long { stroke: var(--leaf-2); }
+.group .plan.warn .short, .group .plan.warn .long { stroke: var(--amber); }
+.group .plan.crit .short, .group .plan.crit .long { stroke: var(--red); }
 .group .gadd { display: grid; opacity: 0; place-items: center; width: 20px; height: 20px; margin: -4px -2px -4px 0; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--text-3); cursor: pointer; }
 .group:hover .gadd, .group .gadd:focus-visible, .group.empty .gadd { opacity: 1; }
 .group .golink { cursor: pointer; }
