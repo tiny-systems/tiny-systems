@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.26
 
 - **Search finds conversations on this Mac too.** Under the helpers'
   matches, the search box lists the Claude Code and Codex conversations on
