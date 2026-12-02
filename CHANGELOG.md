@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.35
 
 - Gardens are now **greenhouses**: the computers helpers live on, sealed off from everything else. Only the word changes; nothing to set up again.
 - **Settings is a page**, opened from the gear on the rail like Helpers and Greenhouses, instead of a window. Each switch saves the moment you change it.
