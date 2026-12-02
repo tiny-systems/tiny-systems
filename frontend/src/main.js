@@ -638,7 +638,10 @@ function outboxEl(r) {
   for (const name of o.list) {
     const row = el('div', 'outbox-row');
     row.append(el('span', '', `${name.replace(/\.bundle$/, '')} is finished and waiting to go to GitHub.`));
-    const b = el('button', 'btn small primary', pr && pr.state === 'OPEN' ? 'Update pull request' : 'Open pull request');
+    // The pane redraws every few seconds: a push in flight must survive it.
+    const busy = sendingPR.has(`${r.key}/${r.name}/${name}`);
+    const b = el('button', 'btn small primary', busy ? 'Sending to GitHub…' : pr && pr.state === 'OPEN' ? 'Update pull request' : 'Open pull request');
+    b.disabled = busy;
     b.title = 'Push the branch with your GitHub sign-in on this Mac and open a pull request for it';
     b.onclick = () => openPR(r, name, b);
     row.append(b);
@@ -647,7 +650,13 @@ function outboxEl(r) {
   return box;
 }
 
+// sendingPR holds the bundles being pushed right now, by helper.
+const sendingPR = new Set();
+
 async function openPR(r, bundle, btn) {
+  const id = `${r.key}/${r.name}/${bundle}`;
+  if (sendingPR.has(id)) return;
+  sendingPR.add(id);
   const label = btn.textContent;
   btn.disabled = true;
   btn.textContent = 'Sending to GitHub…';
@@ -658,7 +667,7 @@ async function openPR(r, bundle, btn) {
     if (state.outbox?.for === `${r.key}/${r.name}`) state.outbox.list = state.outbox.list.filter((n) => n !== bundle);
     loadChanges(r);
     refresh();
-  } catch (e) { toast(friendly(e), true); btn.disabled = false; btn.textContent = label; }
+  } catch (e) { toast(friendly(e), true); btn.disabled = false; btn.textContent = label; } finally { sendingPR.delete(id); renderPane(); }
 }
 
 // prEl is the helper's pull request under its conversation: state, checks,
@@ -2379,7 +2388,8 @@ function composer(r) {
   inner.prepend(attach);
   inner.append(ta);
   // Stop: while it works, end the current step the way Esc does in the CLI.
-  if ((r.kind === 'grow' || r.kind === 'wait') && !r.question && r.attachable) {
+  // Only while it works: a helper waiting for you has nothing to stop.
+  if (r.kind === 'grow' && !r.question && r.attachable) {
     const stop = el('button', 'stop');
     stop.setAttribute('aria-label', 'Stop');
     stop.title = 'Stop what it’s doing (like Esc). It keeps the conversation and waits for you.';

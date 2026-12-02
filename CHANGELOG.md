@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Open pull request keeps saying "Sending to GitHub…" until GitHub answers; the chat redrawing every few seconds used to reset it, so it looked like nothing happened.
+- Stop shows only while a helper is working, not while it waits for you.
 - Helpers go by real names instead of plant names: the name Claude Code gives the conversation, or the one you set with /rename in its terminal. Rename… in the … menu, or a double-click on the name above the conversation, gives a helper your own name; leave it empty to go back. Codex and Gemini helpers, which name nothing, go by what they're doing until you rename them. Needs the next tiny release; a helper picks up its name at the end of its next turn.
 
 ## 0.1.33

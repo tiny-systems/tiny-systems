@@ -949,6 +949,11 @@ test('a finished branch waiting in the outbox shows in the chat with its button'
   const card = page.locator('#pane-body .outbox-card');
   await expect(card).toContainText('welcome-email is finished and waiting to go to GitHub');
   await card.getByRole('button', { name: 'Open pull request' }).click();
+  // Still sending after the pane redraws (switching tabs redraws it).
+  await expect(card.getByRole('button', { name: 'Sending to GitHub…' })).toBeDisabled();
+  await page.locator('.tabbar .seg button', { hasText: 'Files' }).click();
+  await page.locator('.tabbar .seg button', { hasText: 'Chat' }).click();
+  await expect(card.getByRole('button', { name: 'Sending to GitHub…' })).toBeDisabled();
   await expect(page.locator('#toast')).toContainText('Pull request #42 is up');
   await expect(card).toHaveCount(0);
   await expect(page.locator('#pane-body .pr-card')).toContainText('#42');
@@ -1049,4 +1054,13 @@ test('a helper goes by its real name, and can be renamed and named back', async 
   await d.getByRole('button', { name: 'Rename' }).click();
   await expect(page.locator('#toast')).toContainText('Name removed');
   await expect(row).toHaveText('Welcome email draft');
+});
+
+test('Stop shows only while a helper works', async ({ page }) => {
+  await page.goto('/?select=s-basil');
+  await expect(page.locator('.composer .stop')).toBeVisible();
+  // Waiting for you: nothing to stop.
+  await page.goto('/?select=s-sorrel');
+  await expect(page.locator('.composer textarea')).toBeVisible();
+  await expect(page.locator('.composer .stop')).toHaveCount(0);
 });
