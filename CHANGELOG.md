@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.37
 
 - The message box keeps a **draft** for each helper: switch away, or quit, and what you typed is still there when you come back (pasted images until you quit).
 - **↑** in an empty message box brings back what you sent that helper before, as in a terminal; ↓ goes forward again.
