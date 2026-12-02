@@ -3836,7 +3836,89 @@ function assistCard(t, agent, gs, mac) {
     gsAct(t, () => (spec.signOut ? spec.signOut(t) : App.ClaudeSignOut(t)), `${a.name} signed out`)();
   }, 'linkish danger-text') : null;
   card.append(gsRow(main), gsRow(useKey, useMac, out));
+  if (agent === 'claude' && st.on) card.append(accountsEl(t, gs));
   return card;
+}
+
+// accountsEl is the Claude card's list of accounts: the garden's model
+// gateway carries on with the next one when one reaches its usage limit,
+// with no restart and nothing for the helper to notice.
+function accountsEl(t, gs) {
+  const m = gs.model || {};
+  const eg = gs.egress || {};
+  const box = el('div', 'as-accounts');
+  box.append(el('b', '', 'Accounts'));
+  const ui = assistUI[uiKey(t, 'claude-account')];
+  if (m.mode !== 'gateway') {
+    box.append(el('p', 'hint', 'Add another Claude account and helpers carry on with it when this one reaches its usage limit. That needs the key kept out of helpers, so the garden’s site filter can switch keys without restarting them.'));
+    const go = gsBtn('Keep the key out of helpers', gsAct(t, () => App.SetGateway(t, true), 'Key moved: now add another account'));
+    if (eg.mode !== 'allowlist') { go.disabled = true; box.append(el('p', 'hint', 'First set Internet to “Sites you allow”: the filter is where the keys live.')); }
+    box.append(gsRow(go));
+    return box;
+  }
+  const list = el('ul', 'acct-list');
+  for (const a of m.accounts || []) {
+    const li = el('li', '');
+    li.append(el('span', 'acct-name', a.main ? 'Main account' : a.label));
+    li.append(el('span', 'acct-kind', a.kind === 'apikey' ? 'API key' : 'Subscription'));
+    if (!a.main) {
+      li.append(gsBtn('Remove', async () => {
+        if (!(await ask({ title: `Remove the account “${a.label}”?`, body: 'Helpers stop switching to it. The other accounts stay.', ok: 'Remove', keep: 'Keep' }))) return;
+        gsAct(t, () => App.RemoveClaudeAccount(t, a.label), `Account ${a.label} removed`)();
+      }, 'linkish danger-text'));
+    }
+    list.append(li);
+  }
+  box.append(list);
+  const extra = (m.accounts || []).length > 1;
+  box.append(el('p', 'hint', extra
+    ? 'Helpers use the accounts in this order. When one reaches its usage limit they carry on with the next, and it comes back first once its limit resets. Nobody restarts.'
+    : 'Add another account and helpers carry on with it when the main one reaches its usage limit, without restarting.'));
+  if (ui?.mode === 'signing') {
+    const w = el('div', 'signin-wait');
+    w.append(el('span', 'spinner', ''), el('p', '', `Sign in to the other Claude account in your browser; if it’s signed in to this one, log out there first. This carries on by itself.`));
+    box.append(w, gsRow(gsBtn('Cancel', () => App.AgentSignInCancel())));
+    return box;
+  }
+  if (ui?.mode === 'add') {
+    const form = el('form', 'as-key');
+    const name = el('input');
+    Object.assign(name, { name: 'label', placeholder: 'work', autocomplete: 'off', spellcheck: false, required: true, pattern: '[a-z0-9][a-z0-9-]{0,31}', maxLength: 32 });
+    name.setAttribute('aria-label', 'Account name');
+    const tok = el('input');
+    Object.assign(tok, { name: 'token', type: 'password', placeholder: m.kind === 'apikey' ? 'sk-ant-api…' : 'sk-ant-oat… (from claude setup-token)', autocomplete: 'off', spellcheck: false });
+    tok.setAttribute('aria-label', m.kind === 'apikey' ? 'API key' : 'Subscription token');
+    const paste = el('button', 'btn small primary', 'Add');
+    paste.type = 'submit';
+    const browser = m.kind === 'apikey' ? null : gsBtn('Sign in in the browser instead', async () => {
+      if (!name.reportValidity()) return;
+      const label = name.value;
+      setAssistUI(t, 'claude-account', { mode: 'signing', label });
+      try {
+        await App.AgentSignInAccount(t, label);
+        toast(`Account ${label} added`);
+      } catch (e) { if (!/cancelled/.test(String(e?.message || e))) toast(friendly(e), true); }
+      setAssistUI(t, 'claude-account', null);
+      await rereadSettings(t);
+    }, 'linkish');
+    form.append(el('label', 'acct-field', 'Name'), name, el('label', 'acct-field', m.kind === 'apikey' ? 'API key' : 'Subscription token'), tok,
+      el('p', 'hint', m.kind === 'apikey' ? 'Another Claude API key, from a different Console organization or workspace.' : 'Run claude setup-token signed in to the other account, and paste what it prints. Or sign in in the browser.'),
+      gsRow(paste, browser, gsBtn('Cancel', () => setAssistUI(t, 'claude-account', null), 'linkish')));
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      if (!tok.value.trim()) { tok.focus(); return; }
+      paste.disabled = true;
+      try { await App.AddClaudeAccount(t, name.value, tok.value); } catch (err) { toast(friendly(err), true); paste.disabled = false; return; }
+      toast(`Account ${name.value} added`);
+      setAssistUI(t, 'claude-account', null);
+      await rereadSettings(t);
+    };
+    box.append(form);
+    setTimeout(() => name.focus(), 0);
+    return box;
+  }
+  box.append(gsRow(gsBtn('Add an account', () => setAssistUI(t, 'claude-account', { mode: 'add' }))));
+  return box;
 }
 
 function assistantsTab(t, gs, mac) {

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Several Claude accounts per garden: Garden settings → Assistants → Claude Code → Accounts. When one reaches its usage limit, helpers carry on with the next without restarting (needs the next tiny release; works through the key-out-of-helpers gateway).
 - A finished branch waiting in a helper's outbox shows as a card under the conversation, with Open pull request. Helpers no longer claim a pull request opens by itself (needs the next tiny release).
 - The chat keeps its scroll position while you type.
 - Voice input: the microphone button beside Send. Speech appears in the box as you talk, through macOS speech recognition (on the Mac where your language allows). Click again, Esc or Send stops.

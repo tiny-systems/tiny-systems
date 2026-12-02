@@ -40,11 +40,33 @@ var signIns struct {
 // straight into the garden and is never logged or returned. Events
 // "signin:step" (agent, step) report progress.
 func (a *App) AgentSignIn(t Target, agent string) error {
-	if isDemo(t) {
-		return errNotInDemo
-	}
 	if agent == "" {
 		agent = agentClaude
+	}
+	return a.runSignIn(t, agent, func(ctx context.Context, c *fleet.Client, key, value string) error {
+		return storeSignIn(ctx, c, agent, key, []byte(value))
+	})
+}
+
+// AgentSignInAccount signs in one more Claude account for a garden's model
+// gateway, stored under label: the gateway switches to it when the
+// accounts before it reach their usage limit. The browser must be signed
+// in to that other Claude account.
+func (a *App) AgentSignInAccount(t Target, label string) error {
+	return a.runSignIn(t, agentClaude, func(ctx context.Context, c *fleet.Client, key, value string) error {
+		token := strings.TrimSpace(value)
+		if k, err := claudeKey(token); err != nil || k != keyOAuth {
+			return errors.New("the Claude sign-in didn't produce a subscription token")
+		}
+		return c.AddAccount(ctx, label, "oauth", token)
+	})
+}
+
+// runSignIn runs an agent's login in the garden and hands what it produced
+// to store, which keeps it in the garden.
+func (a *App) runSignIn(t Target, agent string, store func(ctx context.Context, c *fleet.Client, key, value string) error) error {
+	if isDemo(t) {
+		return errNotInDemo
 	}
 	c, err := a.store(t)
 	if err != nil {
@@ -76,7 +98,7 @@ func (a *App) AgentSignIn(t Target, agent string) error {
 	}
 	sctx, scancel := context.WithTimeout(a.ctx, time.Minute)
 	defer scancel()
-	return storeSignIn(sctx, c, agent, key, []byte(value))
+	return store(sctx, c, key, value)
 }
 
 // openURL opens a page in the default browser.

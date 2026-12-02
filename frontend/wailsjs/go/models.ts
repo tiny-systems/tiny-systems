@@ -673,6 +673,7 @@ export namespace main {
 	    stored?: string;
 	    federation: FederationInfo;
 	    leftover: boolean;
+	    accounts?: sessions.Account[];
 	
 	    static createFrom(source: any = {}) {
 	        return new ModelKey(source);
@@ -685,6 +686,7 @@ export namespace main {
 	        this.stored = source["stored"];
 	        this.federation = this.convertValues(source["federation"], FederationInfo);
 	        this.leftover = source["leftover"];
+	        this.accounts = this.convertValues(source["accounts"], sessions.Account);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -1515,6 +1517,22 @@ export namespace main {
 
 export namespace sessions {
 	
+	export class Account {
+	    label: string;
+	    kind: string;
+	    main?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Account(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.label = source["label"];
+	        this.kind = source["kind"];
+	        this.main = source["main"];
+	    }
+	}
 	export class Egress {
 	    mode: string;
 	    enforced?: string;

@@ -5,9 +5,13 @@ import {v1alpha1} from '../models';
 import {sessions} from '../models';
 import {fleet} from '../models';
 
+export function AddClaudeAccount(arg1:main.Target,arg2:string,arg3:string):Promise<void>;
+
 export function AddSchedule(arg1:main.Target,arg2:string,arg3:v1alpha1.Schedule):Promise<void>;
 
 export function AgentSignIn(arg1:main.Target,arg2:string):Promise<void>;
+
+export function AgentSignInAccount(arg1:main.Target,arg2:string):Promise<void>;
 
 export function AgentSignInCancel():Promise<void>;
 
@@ -150,6 +154,8 @@ export function Queue(arg1:main.Target,arg2:string):Promise<Array<main.Queued>>;
 export function QueueMessage(arg1:main.Target,arg2:string,arg3:string):Promise<boolean>;
 
 export function ReadShown(arg1:main.Target,arg2:string,arg3:string):Promise<main.ShownFile>;
+
+export function RemoveClaudeAccount(arg1:main.Target,arg2:string):Promise<void>;
 
 export function RemoveHost(arg1:main.Target,arg2:string):Promise<void>;
 

@@ -103,7 +103,8 @@ picked.
   **Allow** and **Dismiss**; the Gardens view says when there are new
   ones. **Advanced** has the sandbox switch. The
   same sheet shows where the Claude key is kept and can replace or
-  remove it, move it out of every helper (into the site filter) or
+  remove it, hold more Claude accounts that take over when one reaches
+  its usage limit (with the key out of helpers), move it out of every helper (into the site filter) or
   switch to Claude Console federation, where no key is stored at all.
   Codex signs in there too: with this Mac's ChatGPT login (or a fresh
   `codex login` it opens in Terminal), or with an OpenAI API key. So does

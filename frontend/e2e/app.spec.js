@@ -451,6 +451,36 @@ test('a starting helper shows its stages and what Kubernetes reports', async ({ 
   await expect(box.locator('.su-events li').last()).toContainText('Pulling image');
 });
 
+test('garden settings: more Claude accounts take over at the usage limit', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('.rail-btn[data-view=gardens]').click();
+  await page.getByRole('button', { name: 'Garden settings' }).click();
+  const acc = page.locator('.as-card[data-agent=claude] .as-accounts');
+  await expect(acc.locator('.acct-list li')).toHaveCount(2);
+  await expect(acc).toContainText('Main account');
+  await expect(acc).toContainText('carry on with the next');
+  await acc.getByRole('button', { name: 'Add an account' }).click();
+  await acc.getByLabel('Account name').fill('spare');
+  await acc.getByLabel('Subscription token').fill('sk-ant-api03-wrong-kind');
+  await acc.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.locator('#toast')).toContainText('subscription token too');
+  await acc.getByLabel('Subscription token').fill('sk-ant-oat01-spare');
+  await acc.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.locator('#toast')).toContainText('Account spare added');
+  await expect(acc.locator('.acct-list li')).toHaveCount(3);
+  await expect(acc.locator('.acct-name')).toHaveText(['Main account', 'spare', 'work']);
+  await acc.locator('li', { hasText: 'work' }).getByRole('button', { name: 'Remove' }).click();
+  await page.locator('#confirm-dialog').getByRole('button', { name: 'Remove' }).click();
+  await expect(acc.locator('.acct-list li')).toHaveCount(2);
+  // Without the gateway, more accounts first need the key kept out of helpers.
+  await page.locator('#gp').getByRole('tab', { name: 'Advanced' }).click();
+  await page.getByRole('button', { name: 'Give helpers the key again' }).click();
+  await page.locator('#gp').getByRole('tab', { name: 'Assistants' }).click();
+  await expect(acc).toContainText('needs the key kept out of helpers');
+  await acc.getByRole('button', { name: 'Keep the key out of helpers' }).click();
+  await expect(acc.getByRole('button', { name: 'Add an account' })).toBeVisible();
+});
+
 test('garden settings: Codex sign-in can be removed and added back with a key', async ({ page }) => {
   await page.goto('/');
   await page.locator('.rail-btn[data-view=gardens]').click();

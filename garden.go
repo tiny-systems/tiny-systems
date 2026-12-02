@@ -41,6 +41,9 @@ type ModelKey struct {
 	// Leftover means federation is on but a key is still stored in the
 	// garden, unused, where helpers could read it.
 	Leftover bool `json:"leftover"`
+	// Accounts are the gateway's Claude accounts, main first: when one
+	// reaches its usage limit the gateway carries on with the next.
+	Accounts []fleet.Account `json:"accounts,omitempty"`
 }
 
 // FederationInfo is the Claude Console federation rule a garden uses. The
@@ -94,6 +97,11 @@ func (a *App) GardenSettings(t Target) (GardenSettings, error) {
 		}
 		if out.Model.Kind, err = c.GatewayState(ctx); err != nil {
 			return err
+		}
+		if out.Model.Kind != "" {
+			if out.Model.Accounts, err = c.Accounts(ctx); err != nil {
+				return err
+			}
 		}
 		f, err := c.FederationState(ctx)
 		if err != nil {
@@ -160,6 +168,33 @@ func (a *App) SetGateway(t Target, on bool) error {
 		}
 		return c.GatewayOff(ctx)
 	})
+}
+
+// AddClaudeAccount stores one more pasted Claude token or key for the
+// garden's model gateway under label. It must be the same kind as the
+// main one. Needs the gateway (fleet.ErrAccountsNeedGateway otherwise).
+func (a *App) AddClaudeAccount(t Target, label, token string) error {
+	if isDemo(t) {
+		return errNotInDemo
+	}
+	token = strings.TrimSpace(token)
+	key, err := claudeKey(token)
+	if err != nil {
+		return err
+	}
+	kind := "oauth"
+	if key == keyAPIKey {
+		kind = "apikey"
+	}
+	return a.withStore(t, func(ctx context.Context, c *fleet.Client) error { return c.AddAccount(ctx, label, kind, token) })
+}
+
+// RemoveClaudeAccount deletes one of the gateway's extra Claude accounts.
+func (a *App) RemoveClaudeAccount(t Target, label string) error {
+	if isDemo(t) {
+		return errNotInDemo
+	}
+	return a.withStore(t, func(ctx context.Context, c *fleet.Client) error { return c.RemoveAccount(ctx, label) })
 }
 
 // SetFederation signs the garden's helpers in through a Claude Console
@@ -271,7 +306,9 @@ func demoGardenSettings() GardenSettings {
 			{Host: "registry.yarnpkg.com", Count: 6, Last: now.Add(-4 * time.Minute)},
 			{Host: "telemetry.example.dev", Count: 2, Last: now.Add(-31 * time.Minute)},
 		},
-		Model:  ModelKey{Mode: fleet.SignInGateway, Kind: "oauth"},
+		Model: ModelKey{Mode: fleet.SignInGateway, Kind: "oauth", Accounts: []fleet.Account{
+			{Label: "main", Kind: "oauth", Main: true}, {Label: "work", Kind: "oauth"},
+		}},
 		Codex:  CodexSignIn{Kind: kindChatGPT},
 		Gemini: GeminiSignIn{Kind: ""},
 	}

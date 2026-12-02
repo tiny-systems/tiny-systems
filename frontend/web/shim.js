@@ -252,7 +252,16 @@
     },
     GeminiSignOut: async () => { await ready; state.gardenSettings.gemini = { kind: '' }; state.health.gemini = false; },
     ClaudeSignOut: async () => { await ready; Object.assign(state.gardenSettings.model, { mode: 'none', stored: '' }); },
-    SetGateway: async (t, on) => { await ready; const m = state.gardenSettings.model; m.mode = on ? 'gateway' : 'stored'; m.kind = on ? 'oauth' : ''; },
+    SetGateway: async (t, on) => { await ready; const m = state.gardenSettings.model; m.mode = on ? 'gateway' : 'stored'; m.kind = on ? 'oauth' : ''; m.accounts = on ? [{ label: 'main', kind: 'oauth', main: true }] : []; },
+    // More Claude accounts, as the garden's gateway keeps them.
+    AddClaudeAccount: async (t, label, token) => {
+      await ready;
+      if (!/^sk-ant-oat/.test((token || '').trim())) throw new Error('the main account is a subscription token, so another account must be a subscription token too');
+      const m = state.gardenSettings.model;
+      m.accounts = [...(m.accounts || []).filter((a) => a.label !== label), { label, kind: 'oauth' }].sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0) || a.label.localeCompare(b.label));
+    },
+    AgentSignInAccount: async () => { await ready; throw new Error('Not available in the demo: get the app to do this on your own computers.'); },
+    RemoveClaudeAccount: async (t, label) => { await ready; const m = state.gardenSettings.model; m.accounts = (m.accounts || []).filter((a) => a.label !== label); },
     SetFederation: notInDemo,
     ClearFederation: notInDemo,
     RemoveStoredKey: notInDemo,
