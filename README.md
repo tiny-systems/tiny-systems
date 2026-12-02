@@ -28,7 +28,9 @@ helpers with what each is doing, and the conversation with the one you
 picked.
 
 - **Helpers.** Start one with a task, or with none and talk to it. Each row
-  shows its state: working, needs you, finished, stuck, resting; the ones
+  shows its state: working, needs you, finished, stuck, resting, asleep (a
+  helper that waited 30 minutes for a message sleeps and costs nothing;
+  writing to it wakes it in about a minute); the ones
   that need you are listed first in each greenhouse. A helper goes by the
   name Claude Code gave its conversation (or the one set with `/rename`);
   **… → Rename…**, or a double-click on its name, gives it yours. **Chat**

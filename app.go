@@ -41,21 +41,23 @@ type Row struct {
 	Title  string `json:"title"`
 	// DisplayName is what to call the helper: the name you gave it, else
 	// the one its agent gave the conversation. Empty when neither exists.
-	DisplayName string   `json:"displayName,omitempty"`
-	Activity    string   `json:"activity"`
-	Turn        string   `json:"turn,omitempty"` // busy | idle | "" (agent without turn hooks)
-	Message     string   `json:"message"`
-	Task        string   `json:"task"`
-	Agent       string   `json:"agent"` // claude | codex | gemini | command
-	CPU         string   `json:"cpu"`
-	Mem         string   `json:"mem"`
-	Age         string   `json:"age"`
-	Paused      bool     `json:"paused"`
-	Command     bool     `json:"command"`
-	Question    *Asking  `json:"question,omitempty"`
-	Exit        *int     `json:"exit,omitempty"`
-	Attach      bool     `json:"attachable"`
-	Tags        []string `json:"tags,omitempty"`
+	DisplayName string `json:"displayName,omitempty"`
+	Activity    string `json:"activity"`
+	Turn        string `json:"turn,omitempty"` // busy | idle | "" (agent without turn hooks)
+	Message     string `json:"message"`
+	Task        string `json:"task"`
+	Agent       string `json:"agent"` // claude | codex | gemini | command
+	CPU         string `json:"cpu"`
+	Mem         string `json:"mem"`
+	Age         string `json:"age"`
+	Paused      bool   `json:"paused"`
+	// Asleep: it put itself to sleep after waiting; a message wakes it.
+	Asleep   bool     `json:"asleep,omitempty"`
+	Command  bool     `json:"command"`
+	Question *Asking  `json:"question,omitempty"`
+	Exit     *int     `json:"exit,omitempty"`
+	Attach   bool     `json:"attachable"`
+	Tags     []string `json:"tags,omitempty"`
 	// Stage is the startup step of a helper that isn't running yet:
 	// "waiting for a machine", "downloading agent:0.18.0 …".
 	Stage string `json:"stage,omitempty"`
@@ -287,7 +289,7 @@ func starting(r fleet.Row) bool {
 	case "Running", "stuck", "Failed", "Done":
 		return false
 	}
-	return !r.Paused
+	return !r.Paused && !r.Asleep
 }
 
 // fleetFrom turns one read of the cluster into what the window shows.
@@ -296,7 +298,7 @@ func fleetFrom(f Fleet, snap fleet.Snapshot) Fleet {
 		row := Row{
 			Name: r.Name, Parent: r.Parent, Depth: r.Depth, Phase: r.Phase, Glyph: r.Glyph(),
 			Title: r.Title, DisplayName: r.DisplayName, Activity: r.Activity, Turn: r.Turn, Message: r.Message, Task: r.Task, Agent: agentOr(r.Agent),
-			CPU: r.CPU, Mem: r.Mem, Age: shortAge(r.Age), Paused: r.Paused, Command: r.Command, Exit: r.Exit,
+			CPU: r.CPU, Mem: r.Mem, Age: shortAge(r.Age), Paused: r.Paused, Asleep: r.Asleep, Command: r.Command, Exit: r.Exit,
 			Attach: r.Pod != "" && r.Phase == "Running" && !r.Command,
 		}
 		if r.Question != nil {
@@ -304,7 +306,7 @@ func fleetFrom(f Fleet, snap fleet.Snapshot) Fleet {
 				Options: r.Question.Spec.Options, Idle: r.Question.Spec.Reason == "notification", Action: actionOf(r.Question)}
 			f.NeedsYou++
 		}
-		if r.Phase == "Running" && !r.Paused {
+		if r.Phase == "Running" && !r.Paused && !r.Asleep {
 			f.Running++
 		}
 		f.Rows = append(f.Rows, row)

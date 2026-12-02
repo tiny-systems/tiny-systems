@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 test('the list shows the demo greenhouse, helpers that need you first', async ({ page }) => {
   await page.goto('/');
   const rows = page.locator('#rows .row');
-  await expect(rows).toHaveCount(8);
+  await expect(rows).toHaveCount(9);
   await expect(page.locator('#filters')).toHaveCount(0);
   await expect(rows.nth(0).locator('.st')).toHaveText('Needs you');
   await expect(rows.nth(1).locator('.st')).toHaveText('Needs you');
@@ -49,7 +49,7 @@ test('the × in search clears it and shows every helper again', async ({ page })
   await x.click();
   await expect(page.locator('#search')).toHaveValue('');
   await expect(x).toBeHidden();
-  await expect(page.locator('#rows .row')).toHaveCount(8);
+  await expect(page.locator('#rows .row')).toHaveCount(9);
   await page.locator('#search').fill('fern');
   await page.locator('#search').press('Escape');
   await expect(page.locator('#search')).toHaveValue('');
@@ -104,7 +104,7 @@ test('starting a new helper', async ({ page }) => {
   await page.locator('#new-btn').click();
   await page.locator('#new-form textarea[name=task]').fill('Tidy the README');
   await page.getByRole('button', { name: 'Start helper' }).click();
-  await expect(page.locator('#rows .row')).toHaveCount(9);
+  await expect(page.locator('#rows .row')).toHaveCount(10);
   await expect(page.locator('#rows')).toContainText('Tidy the README');
 });
 
@@ -231,7 +231,7 @@ test('new helper options are under Advanced', async ({ page }) => {
   await page.locator('#new-form input[name=memory]').fill('4');
   await page.locator('#new-form select[name=sandbox]').selectOption('gvisor');
   await page.getByRole('button', { name: 'Start helper' }).click();
-  await expect(page.locator('#rows .row')).toHaveCount(9);
+  await expect(page.locator('#rows .row')).toHaveCount(10);
 });
 
 test('a helper started by another sits under it and folds away', async ({ page }) => {
@@ -1079,4 +1079,15 @@ test('Stop shows only while a helper works', async ({ page }) => {
   await page.goto('/?select=s-sorrel');
   await expect(page.locator('.composer textarea')).toBeVisible();
   await expect(page.locator('.composer .stop')).toHaveCount(0);
+});
+
+test('a helper that fell asleep says so, and a message wakes it', async ({ page }) => {
+  await page.goto('/?select=s-thyme');
+  const row = page.locator('.row', { hasText: 'Release notes for 2.4' });
+  await expect(row.locator('.st')).toHaveText('Asleep');
+  await expect(page.locator('.resting')).toContainText('fell asleep after waiting a while');
+  await page.locator('.composer textarea').fill('Make a shorter version for the email.');
+  await page.locator('.composer textarea').press('Enter');
+  await expect(page.locator('.toast')).toContainText('waking up to read it');
+  await expect(row.locator('.st')).not.toHaveText('Asleep');
 });

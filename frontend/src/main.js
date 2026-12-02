@@ -618,7 +618,7 @@ const prFor = (r) => (state.pr?.for === `${r.key}/${r.name}` ? state.pr.pr : nul
 // most, so the chat can offer to send them (helpers can't push).
 async function loadOutbox(r, force = false) {
   const id = `${r.key}/${r.name}`;
-  if (r.command || r.paused || r.phase !== 'Running') { state.outbox = { for: id, list: [], at: Date.now() }; return; }
+  if (r.command || r.paused || r.asleep || r.phase !== 'Running') { state.outbox = { for: id, list: [], at: Date.now() }; return; }
   if (!force && state.outbox?.for === id && Date.now() - state.outbox.at < 30000) return;
   try {
     const files = (await App.Files(targetOf(r.key), r.name, 'outbox')) || [];
@@ -1225,7 +1225,7 @@ function tabbar(r) {
   ]) {
     const b = el('button', '', label);
     b.setAttribute('aria-pressed', String(state.mode === m));
-    b.disabled = (m === 'terminal' && !r.attachable) || (m !== 'chat' && r.kind === 'seed') || (m === 'files' && (r.paused || r.phase !== 'Running'));
+    b.disabled = (m === 'terminal' && !r.attachable) || (m !== 'chat' && r.kind === 'seed') || (m === 'files' && (r.paused || r.asleep || r.phase !== 'Running'));
     b.title = b.disabled ? 'Available while the helper is running' : hint;
     b.onclick = () => {
       if (state.mode === m) return;
@@ -1279,7 +1279,7 @@ function helperSize(r) {
 }
 
 function sizeStrip(r) {
-  if (r.kind === 'seed' || r.paused || r.command) return null;
+  if (r.kind === 'seed' || r.paused || r.asleep || r.command) return null;
   const z = helperSize(r);
   if (!z || z.cpu < 0 || z.mem < 0) return null;
   const b = el('button', 'size');
@@ -1535,12 +1535,24 @@ function usagePill(r) {
   return b;
 }
 
+// asleepEl explains a helper that put itself to sleep after waiting for
+// a message: writing to it wakes it, or the button does.
+function asleepEl(r) {
+  const n = el('div', 'resting');
+  n.append(el('span', '', `${helperName(r.name)} fell asleep after waiting a while, so it costs nothing now. Its project and conversation are kept. Writing to it wakes it up (about a minute).`));
+  const b = el('button', 'btn small', 'Wake up');
+  b.onclick = () => run(`${helperName(r.name)} is waking up`, () => App.Resume(targetOf(r.key), r.name), b, 'Waking…');
+  n.append(b);
+  return n;
+}
+
 function helperMenu(r) {
   const t = targetOf(r.key);
   const items = [];
   items.push(['Rename…', '', () => renameDialog(r)]);
   if (!r.command) {
     if (r.paused) items.push(['Resume', '', () => run(`${helperName(r.name)} is waking up`, () => App.Resume(t, r.name))]);
+    else if (r.asleep) items.push(['Wake up', '', () => run(`${helperName(r.name)} is waking up`, () => App.Resume(t, r.name))]);
     else if (r.kind !== 'done') items.push(['Pause', '', () => run(`${helperName(r.name)} paused`, () => App.Pause(t, r.name))]);
   }
   if (!r.command) items.push([r.kind === 'fail' ? 'Start again' : 'Restart…', '', () => (r.kind === 'fail' ? restart(r) : confirmRestart(r))]);
@@ -1627,6 +1639,7 @@ function renderChat(inner, r) {
     n.append(b);
     out.push(n);
   }
+  if (r.asleep) out.push(asleepEl(r));
   if (r.kind === 'seed') out.push(startupEl(r));
   if (!msgs.length && r.kind !== 'grow' && r.kind !== 'seed') out.push(el('div', 'day', 'No messages yet.'));
   const keep = keepEl(r);
@@ -1917,6 +1930,7 @@ function renderFullChat(inner, r, tx) {
     n.append(b);
     out.push(n);
   }
+  if (r.asleep) out.push(asleepEl(r));
   inner.replaceChildren(...out);
 }
 
@@ -2354,6 +2368,7 @@ function composer(r) {
           : `Queued. ${helperName(r.name)} gets it when it finishes its turn.`);
       } else await App.SendMessage(targetOf(r.key), r.name, v);
       if (r.paused) toast(`Delivered. ${helperName(r.name)} reads it when you resume it.`);
+      else if (r.asleep) toast(`Delivered. ${helperName(r.name)} is waking up to read it (about a minute).`);
       ta.value = '';
       ta.style.height = 'auto';
       pics.length = 0;
@@ -2910,7 +2925,7 @@ function manyDialog() {
       c.checked = true;
       c._r = r;
       boxes.push(c);
-      l.append(c, helperName(r.name), el('span', 'many-what', r.paused ? 'resting: reads it on resume' : (r.title || r.task || '')));
+      l.append(c, helperName(r.name), el('span', 'many-what', r.paused ? 'resting: reads it on resume' : r.asleep ? 'asleep: wakes up to read it' : (r.title || r.task || '')));
       list.append(l);
     }
   }
@@ -3053,7 +3068,7 @@ function copiedCard(r) {
 // copyHome copies a helper's project and conversation into a new folder
 // on this Mac and pauses the helper.
 async function copyHome(r) {
-  if (r.paused || !r.attachable) { toast(`Resume ${helperName(r.name)} first: its files are read from its running machine`, true); return; }
+  if (r.paused || r.asleep || !r.attachable) { toast(`Resume ${helperName(r.name)} first: its files are read from its running machine`, true); return; }
   try {
     const m = await App.MoveToMac(targetOf(r.key), r.name);
     if (!m?.dest) return;
@@ -3566,7 +3581,7 @@ async function renderGardenPage(g) {
     const counts = {};
     for (const r of rows) counts[r.kind] = (counts[r.kind] || 0) + 1;
     const sum = el('div', 'gp-counts');
-    for (const k of ['grow', 'wait', 'ask', 'seed', 'rest', 'fail', 'done']) {
+    for (const k of ['grow', 'wait', 'ask', 'seed', 'rest', 'sleep', 'fail', 'done']) {
       if (!counts[k]) continue;
       const c = el('span', `gp-count k-${k}`);
       c.append(glyph(k, 14), `${counts[k]} ${STATE[k].toLowerCase()}`);
@@ -4485,7 +4500,7 @@ async function mcpDialog(r) {
     words.append(el('b', '', m.name), el('span', 'hint', ` ${(m.url || m.command || '').replace(/^https?:\/\//, '')}`));
     l.append(c, words);
     row.append(l);
-    if (m.url && (r.agent || 'claude') === 'claude' && r.phase === 'Running' && !r.paused) {
+    if (m.url && (r.agent || 'claude') === 'claude' && r.phase === 'Running' && !r.paused && !r.asleep) {
       const sign = el('button', 'btn small ghost', 'Sign in');
       sign.type = 'button';
       sign.title = 'Sign in in your browser; the sign-in is saved in the helper';

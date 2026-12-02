@@ -346,6 +346,9 @@
     SendMessage: async (t, name, text) => {
       await ready;
       convo(name).push({ from: 'you', text, at: now() });
+      // A message wakes a sleeping helper, like on a real greenhouse.
+      const sleeper = row(name);
+      if (sleeper?.asleep) { sleeper.asleep = false; sleeper.glyph = '●'; }
       reply(name, 'Noted. I’ll take that into account as I go.', 1400, text);
     },
     NewSession: async (t, req) => {
@@ -365,7 +368,7 @@
       r.displayName = String(d || '').trim().replace(/\s+/g, ' ') || r.ownName;
     },
     Pause: async (t, name) => { const r = row(name); if (r) r.paused = true; },
-    Resume: async (t, name) => { const r = row(name); if (r) r.paused = false; },
+    Resume: async (t, name) => { const r = row(name); if (r) { r.paused = false; r.asleep = false; } },
     Delete: async (t, name) => { state.fleet.rows = state.fleet.rows.filter((r) => r.name !== name); },
 
     OpenTerminal: async (t, name) => {

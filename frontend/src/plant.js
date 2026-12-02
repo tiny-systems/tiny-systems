@@ -13,11 +13,14 @@ const GLYPHS = {
 };
 // Waiting is the same sprout, standing still (only grow's tile sways).
 GLYPHS.wait = GLYPHS.grow;
+// Asleep rests like a paused helper; a message wakes it.
+GLYPHS.sleep = GLYPHS.rest;
 
 
 export function plantKind(r) {
   if (r.question) return 'ask';
   if (r.paused) return 'rest';
+  if (r.asleep) return 'sleep';
   if (r.phase === 'Done') return 'done';
   if (r.phase === 'Failed' || r.phase === 'stuck') return 'fail';
   // Running is not the same as working: an agent that finished its turn
@@ -27,7 +30,7 @@ export function plantKind(r) {
 }
 
 export const STATE = {
-  seed: 'Starting', grow: 'Working', wait: 'Waiting', ask: 'Needs you', done: 'Finished', fail: 'Stuck', rest: 'Resting',
+  seed: 'Starting', grow: 'Working', wait: 'Waiting', ask: 'Needs you', done: 'Finished', fail: 'Stuck', rest: 'Resting', sleep: 'Asleep',
 };
 
 // glyph returns a small state icon, optionally inside a tinted tile.
