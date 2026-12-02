@@ -1126,3 +1126,36 @@ test('the message box sends once, keeps drafts and brings back what was sent', a
   await page.reload();
   await expect(page.getByPlaceholder(/Message Welcome email draft/)).toHaveValue('Half a thought');
 });
+
+test('keyboard shortcuts move between helpers and tabs, and ⌘/ lists them', async ({ page }) => {
+  await page.goto('/?select=s-basil');
+  const current = page.locator('#rows .row[aria-current="true"] .rn');
+  await expect(current).toHaveText('Welcome email draft');
+  await page.keyboard.press('Meta+Alt+ArrowDown');
+  await expect(current).not.toHaveText('Welcome email draft');
+  await page.keyboard.press('Meta+Alt+ArrowUp');
+  await expect(current).toHaveText('Welcome email draft');
+  // ⌘J goes to a helper with a question for you.
+  await page.keyboard.press('Meta+j');
+  await expect(page.locator('#rows .row[aria-current="true"] .badge')).toHaveCount(1);
+  // ⌘6 is Monitoring, ⌘1 Chat, ⌘L the message box.
+  await page.keyboard.press('Meta+6');
+  await expect(page.locator('.monitor')).toBeVisible();
+  await page.keyboard.press('Meta+l');
+  await expect(page.locator('#pane-body .composer textarea')).toBeFocused();
+  // ⌘K the search box, ⌘, Settings, ⌘N a new helper.
+  await page.keyboard.press('Meta+k');
+  await expect(page.locator('#search')).toBeFocused();
+  await page.keyboard.press('Meta+,');
+  await expect(page.locator('#settings-view')).toBeVisible();
+  await page.keyboard.press('Meta+n');
+  await expect(page.locator('#new-dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#new-dialog')).toBeHidden();
+  // ⌘/ lists them all; again closes it.
+  await page.keyboard.press('Meta+/');
+  await expect(page.locator('#keys-dialog')).toContainText('Next helper that needs you');
+  await expect(page.locator('#keys-dialog')).toContainText('Messages you sent before');
+  await page.keyboard.press('Meta+/');
+  await expect(page.locator('#keys-dialog')).toBeHidden();
+});

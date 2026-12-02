@@ -364,6 +364,10 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 .dialog form, .wz { padding: 20px 22px 18px; display: flex; flex-direction: column; gap: 13px; }
 .dialog h2 { font-size: 17px; }
 .dialog .body { margin: 0; color: var(--text-2); }
+.keys-list { display: grid; grid-template-columns: max-content 1fr; gap: 7px 16px; margin: 0; font-size: 13px; }
+.keys-list dt { font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; }
+.keys-list dd { margin: 0; color: var(--text-2); }
+.keys-h { font-size: 13px; font-weight: 600; color: var(--text-2); margin-top: 4px; }
 .field { display: flex; flex-direction: column; gap: 5px; font-weight: 500; color: var(--text-2); font-size: 12px; }
 .field .opt { color: var(--text-3); font-weight: 400; }
 .field input, .field select, .field textarea {

@@ -7,6 +7,7 @@
 - Pressing Enter twice quickly sends the message once, not twice.
 - Japanese, Chinese and Korean input: Enter that confirms a word no longer sends a half-typed message.
 - A send that failed partway through no longer uploads its pasted images again when you retry.
+- **Keyboard shortcuts**, also in the new File, View and Go menus: ⌘N new helper, ⌘, Settings, ⌘K search, ⌥⌘↑/↓ previous and next helper, ⌘J next helper that needs you, ⌘1–⌘6 tabs, ⌘L message box, ⌘. stop, ⌘W close the window (helpers keep running). ⌘/ lists them all.
 
 ## 0.1.36
 

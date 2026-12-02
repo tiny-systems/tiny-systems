@@ -2095,12 +2095,92 @@ function applyFind(scroll) {
   if (scroll) cur.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
 
-document.addEventListener('keydown', (e) => {
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f' && state.view === 'helpers' && state.mode === 'chat' && selectedRow()) {
-    e.preventDefault();
-    openFind();
+/* Keyboard shortcuts. The same list drives the keys in the page, the app's
+   menu bar (the Go side sends a 'shortcut' event for a menu click) and the
+   ⌘/ sheet. A menu key equivalent can also reach the page as a keydown,
+   so a shortcut that just ran ignores its echo. */
+
+const SHORTCUTS = [
+  { id: 'new', keys: '⌘N', what: 'New helper', match: (e) => e.key.toLowerCase() === 'n' && !e.shiftKey && !e.altKey },
+  { id: 'settings', keys: '⌘,', what: 'Settings', match: (e) => e.key === ',' },
+  { id: 'search', keys: '⌘K', what: 'Search helpers and conversations', match: (e) => e.key.toLowerCase() === 'k' },
+  { id: 'find', keys: '⌘F', what: 'Find in the conversation', match: (e) => e.key.toLowerCase() === 'f' && !e.shiftKey },
+  { id: 'prev', keys: '⌥⌘↑', what: 'Previous helper', match: (e) => e.altKey && e.key === 'ArrowUp' },
+  { id: 'next', keys: '⌥⌘↓', what: 'Next helper', match: (e) => e.altKey && e.key === 'ArrowDown' },
+  { id: 'needs', keys: '⌘J', what: 'Next helper that needs you', match: (e) => e.key.toLowerCase() === 'j' },
+  { id: 'tab', keys: '⌘1–⌘6', what: 'Chat, Changes, Files, Assistant, Shell, Monitoring', match: (e) => /^Digit[1-6]$/.test(e.code) && !e.altKey && !e.shiftKey },
+  { id: 'message', keys: '⌘L', what: 'Go to the message box', match: (e) => e.key.toLowerCase() === 'l' },
+  { id: 'stop', keys: '⌘.', what: 'Stop what the helper is doing', match: (e) => e.key === '.' },
+  { id: 'keys', keys: '⌘/', what: 'Keyboard shortcuts', match: (e) => e.key === '/' || e.key === '?' },
+];
+const MESSAGE_KEYS = [
+  ['↩', 'Send'], ['⇧↩', 'New line'], ['⌥↩', 'Send after this turn'], ['↑ / ↓', 'Messages you sent before (in an empty box)'],
+  ['Tab', 'Take the suggestion or slash command'], ['Esc', 'Close a dialog, or stop dictating'],
+];
+
+// One press can arrive twice, once from each side; only a repeat from the
+// other side is an echo.
+let lastShortcut = { id: '', from: '', at: 0 };
+function runShortcut(id, arg, from) {
+  const now = Date.now(), key = `${id}${arg ?? ''}`;
+  if (lastShortcut.id === key && lastShortcut.from !== from && now - lastShortcut.at < 250) return;
+  lastShortcut = { id: key, from, at: now };
+  if (modals.some((d) => d.open) && id !== 'keys') return;
+  const helpersView = () => { if (state.view !== 'helpers') { state.garden = null; setView('helpers'); } };
+  const rows = () => [...document.querySelectorAll('#rows .row')];
+  const step = (list, dir) => {
+    if (!list.length) return;
+    const at = list.findIndex((b) => b.getAttribute('aria-current') === 'true');
+    const i = at < 0 ? (dir > 0 ? 0 : list.length - 1) : (at + dir + list.length) % list.length;
+    list[i].click();
+    list[i].scrollIntoView({ block: 'nearest' });
+  };
+  switch (id) {
+    case 'new': openNew(); break;
+    case 'settings': state.garden = null; setView('settings'); break;
+    case 'search': helpersView(); $('#search').focus(); $('#search').select(); break;
+    case 'find': if (state.view === 'helpers' && selectedRow()) { if (state.mode !== 'chat') tabTo(0); openFind(); } break;
+    case 'prev': helpersView(); step(rows(), -1); break;
+    case 'next': helpersView(); step(rows(), 1); break;
+    case 'needs': {
+      helpersView();
+      const asks = rows().filter((b) => b.querySelector('.badge'));
+      if (asks.length) step(asks, 1); else toast('No helper needs you right now');
+      break;
+    }
+    case 'tab': if (state.view === 'helpers') tabTo(Number(arg) - 1); break;
+    case 'message': {
+      if (state.view !== 'helpers' || !selectedRow()) break;
+      if (state.mode !== 'chat') tabTo(0);
+      $('#pane-body .composer textarea')?.focus();
+      break;
+    }
+    case 'stop': $('#pane-body .composer .stop')?.click(); break;
+    case 'keys': shortcutSheet(); break;
   }
+}
+function tabTo(i) {
+  const b = document.querySelectorAll('#pane-body .tabbar .seg button')[i];
+  if (b && !b.disabled) b.click();
+}
+function shortcutSheet() {
+  const d = $('#keys-dialog');
+  if (d.open) { dismiss(d); return; }
+  const fill = (dl, pairs) => dl.replaceChildren(...pairs.flatMap(([k, what]) => [el('dt', '', k), el('dd', '', what)]));
+  fill($('#keys-main'), SHORTCUTS.map((s) => [s.keys, s.what]));
+  fill($('#keys-box'), MESSAGE_KEYS);
+  openModal(d);
+}
+document.addEventListener('keydown', (e) => {
+  if (!(e.metaKey || e.ctrlKey) || e.isComposing) return;
+  // A terminal that has focus keeps Ctrl for itself (Ctrl+C, Ctrl+L, …).
+  if (e.ctrlKey && !e.metaKey && document.activeElement?.closest('.term-wrap')) return;
+  const s = SHORTCUTS.find((x) => x.match(e));
+  if (!s) return;
+  e.preventDefault();
+  runShortcut(s.id, s.id === 'tab' ? e.code.slice(5) : undefined, 'key');
 });
+EventsOn('shortcut', (id, arg) => runShortcut(id, arg, 'menu'));
 
 /* Files a helper showed you (show_user). They stay in the helper's pod;
    each is read once per session of the app and kept as a data URL, so the
@@ -4254,6 +4334,7 @@ $('#help').onclick = (e) => {
   e.stopPropagation();
   openMenu($('#help'), [
     ['Help and docs', '', () => BrowserOpenURL('https://tinysystems.dev/docs/')],
+    ['Keyboard shortcuts  ⌘/', '', () => runShortcut('keys', undefined, 'click')],
     ['Check for updates…', '', checkNow],
     ['Copy diagnostics', '', () => App.CopyDiagnostics().then(() => toast('Diagnostics copied: paste them into your message to support')).catch((err) => toast(friendly(err), true))],
   ]);

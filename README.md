@@ -43,6 +43,9 @@ picked.
   doing (like Esc), and type `/` for slash commands such as `/compact`.
   What you type waits as a draft when you switch helpers or quit; ↑ in an
   empty box brings back what you sent before.
+  Keyboard shortcuts (also in the File, View and Go menus): ⌘N new
+  helper, ⌘K search, ⌥⌘↑/↓ previous and next helper, ⌘J the next one that
+  needs you, ⌘1–⌘6 tabs, ⌘L message box, ⌘. stop; ⌘/ lists them all.
   The header shows how full its memory is (click to compact or switch
   model) and how much processor and memory it uses of the size it was
   given; click that, or **… → Change size…**, to give it more (its pod
