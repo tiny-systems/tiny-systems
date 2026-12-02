@@ -2277,9 +2277,30 @@ EventsOn('dictation', (d) => {
   } else toast(d.error, true);
 });
 
+// Drafts: what you typed for a helper waits for you when you come back,
+// also after the app restarts. Pasted images are kept until you quit.
+const drafts = (() => { try { return JSON.parse(localStorage.getItem('drafts') || '{}') || {}; } catch { return {}; } })();
+const draftPics = new Map();
+function saveDraft(key, text) {
+  if (text) drafts[key] = text; else delete drafts[key];
+  try { localStorage.setItem('drafts', JSON.stringify(drafts)); } catch { /* private window */ }
+}
+
+// Sent messages, newest last, per helper: ↑ in an empty box brings them
+// back, as in a terminal.
+const HISTORY_MAX = 50;
+const sentLog = (() => { try { return JSON.parse(localStorage.getItem('sent') || '{}') || {}; } catch { return {}; } })();
+function logSent(key, text) {
+  const list = (sentLog[key] || []).filter((t) => t !== text);
+  list.push(text);
+  sentLog[key] = list.slice(-HISTORY_MAX);
+  try { localStorage.setItem('sent', JSON.stringify(sentLog)); } catch { /* private window */ }
+}
+
 function composer(r) {
   const c = el('div', 'composer');
-  c.dataset.for = `${r.key}/${r.name}`;
+  const key = `${r.key}/${r.name}`;
+  c.dataset.for = key;
   const inner = el('div', 'composer-inner');
   const ta = el('textarea');
   ta.rows = 1;
@@ -2295,8 +2316,10 @@ function composer(r) {
   later.hidden = !working;
   later.disabled = true;
 
-  // Images pasted into the box wait here as thumbnails until Send.
-  const pics = [];
+  // Images pasted into the box wait here as thumbnails until Send. Each
+  // remembers its upload, so a retry after a failed send skips it.
+  const pics = draftPics.get(key) || [];
+  draftPics.set(key, pics);
   const tray = el('div', 'pics');
   tray.hidden = true;
   const drawPics = () => {
@@ -2342,8 +2365,12 @@ function composer(r) {
   };
   const choose = (i) => { ta.value = shown[i][0]; menu.hidden = true; sync(); ta.focus(); };
 
+  // ↑/↓ walk through what was sent before; past the newest is your draft.
+  let back = -1, held = '';
   ta.oninput = () => {
     sync();
+    saveDraft(key, ta.value);
+    back = -1;
     if (chip) chip.hidden = !suggestionFor(r) || !!ta.value;
     // Growing the box to fit briefly collapses it, which would drag the
     // conversation's scroll position up: put it back where it was.
@@ -2355,18 +2382,22 @@ function composer(r) {
     if (chat) chat.scrollTop = atEnd ? chat.scrollHeight : top;
     drawMenu();
   };
+  let busy = false;
   const go = async (queue = false) => {
+    if (busy) return; // Enter pressed again while the first send is out
     if (dict.on && dict.for === c.dataset.for) stopDictation();
-    let v = ta.value.trim();
+    const typed = ta.value.trim();
+    let v = typed;
     if (!v && !pics.length) return;
+    busy = true;
     send.disabled = true;
     later.disabled = true;
     const q = queue ? null : openQuestion();
     try {
       if (pics.length) {
         const t = targetOf(r.key);
-        const paths = [];
-        for (const p of pics) paths.push(await App.AttachImage(t, r.name, p.name, p.data));
+        for (const p of pics) if (!p.path) p.path = await App.AttachImage(t, r.name, p.name, p.data);
+        const paths = pics.map((p) => p.path);
         v = `${v || 'Take a look at this.'}\n\n${paths.map((p) => `[Attached image: ${p}]`).join('\n')}`;
       }
       if (q) await App.Answer(targetOf(r.key), { name: q.question, session: r.name, text: q.text, idle: !!q.idle }, v);
@@ -2378,7 +2409,10 @@ function composer(r) {
       } else await App.SendMessage(targetOf(r.key), r.name, v);
       if (r.paused) toast(`Delivered. ${helperName(r.name)} reads it when you resume it.`);
       else if (r.asleep) toast(`Delivered. ${helperName(r.name)} is waking up to read it (about a minute).`);
+      if (typed) logSent(key, typed);
       ta.value = '';
+      saveDraft(key, '');
+      back = -1;
       ta.style.height = 'auto';
       pics.length = 0;
       drawPics();
@@ -2387,11 +2421,25 @@ function composer(r) {
     } catch (e) {
       toast(friendly(e), true);
     }
+    busy = false;
     sync();
   };
   send.onclick = () => go();
   later.onclick = () => go(true);
+  const recall = (i) => {
+    const list = sentLog[key] || [];
+    if (back === -1) held = ta.value;
+    back = i;
+    ta.value = i === -1 ? held : list[list.length - 1 - i];
+    sync();
+    ta.style.height = 'auto';
+    ta.style.height = `${Math.min(ta.scrollHeight, 160)}px`;
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+  };
   ta.onkeydown = (e) => {
+    // Enter that confirms a word in a Japanese, Chinese or Korean input
+    // method belongs to the input method, not to Send.
+    if (e.isComposing || e.keyCode === 229) return;
     if (!menu.hidden && shown.length) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); pick = (pick + (e.key === 'ArrowDown' ? 1 : shown.length - 1)) % shown.length; drawMenu(); return; }
       if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey && shown[pick][0].startsWith(ta.value.trim()) && shown[pick][0] !== ta.value.trim())) { e.preventDefault(); choose(pick); return; }
@@ -2399,6 +2447,12 @@ function composer(r) {
     }
     if (e.key === 'Escape' && dict.on && dict.for === c.dataset.for) { e.preventDefault(); stopDictation(); return; }
     if (e.key === 'Tab' && !e.shiftKey && !ta.value && suggestionFor(r)) { e.preventDefault(); useSug(); return; }
+    const plain = !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey;
+    const list = sentLog[key] || [];
+    const firstLine = !ta.value.slice(0, ta.selectionStart).includes('\n');
+    const lastLine = !ta.value.slice(ta.selectionEnd).includes('\n');
+    if (plain && e.key === 'ArrowUp' && (!ta.value || (back !== -1 && firstLine)) && back < list.length - 1) { e.preventDefault(); recall(back + 1); return; }
+    if (plain && e.key === 'ArrowDown' && back !== -1 && lastLine) { e.preventDefault(); recall(back - 1); return; }
     if (e.key === 'Enter' && e.altKey && working) { e.preventDefault(); go(true); return; }
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); go(); }
   };
@@ -2445,6 +2499,15 @@ function composer(r) {
   const useSug = () => { ta.value = sug; chip.hidden = true; ta.oninput(); ta.focus(); ta.setSelectionRange(sug.length, sug.length); };
   chip.onclick = useSug;
   c.append(menu, tray, chip, inner);
+  // Back to this helper: its draft and pasted images are where you left them.
+  const draft = drafts[key] || '';
+  if (draft || pics.length) {
+    ta.value = draft;
+    chip.hidden = !sug || !!ta.value;
+    drawPics();
+    sync();
+    requestAnimationFrame(() => { ta.style.height = 'auto'; ta.style.height = `${Math.min(ta.scrollHeight, 160)}px`; });
+  }
   return c;
 }
 

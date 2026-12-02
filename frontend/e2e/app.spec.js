@@ -1094,3 +1094,35 @@ test('a helper that fell asleep says so, and a message wakes it', async ({ page 
   await expect(page.locator('.working')).toContainText('Waking up');
   await expect(row.locator('.st')).not.toHaveText(/Asleep|Waking up/, { timeout: 8000 });
 });
+
+test('the message box sends once, keeps drafts and brings back what was sent', async ({ page }) => {
+  await page.goto('/?select=s-basil');
+  const box = page.getByPlaceholder(/Message Welcome email draft/);
+  const mine = page.locator('#pane-body .chat-inner').getByText('Only once please', { exact: true });
+  // Enter twice in a row sends one message.
+  await box.fill('Only once please');
+  await box.evaluate((ta) => {
+    for (let i = 0; i < 2; i++) ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  });
+  await expect(mine).toHaveCount(1);
+  await page.waitForTimeout(300);
+  await expect(mine).toHaveCount(1);
+  // Enter that confirms an input-method word does not send.
+  await box.fill('こんにちは');
+  await box.evaluate((ta) => ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true })));
+  await expect(box).toHaveValue('こんにちは');
+  // ↑ in an empty box brings back the last message; ↓ returns to the draft.
+  await box.fill('');
+  await box.press('ArrowUp');
+  await expect(box).toHaveValue('Only once please');
+  await box.press('ArrowDown');
+  await expect(box).toHaveValue('');
+  // A draft waits through switching helpers and a restart.
+  await box.fill('Half a thought');
+  await page.locator('#rows .row', { hasText: 'time zone' }).first().click();
+  await expect(page.getByPlaceholder(/Message Welcome email draft/)).toHaveCount(0);
+  await page.locator('#rows .row', { hasText: 'Welcome email draft' }).first().click();
+  await expect(box).toHaveValue('Half a thought');
+  await page.reload();
+  await expect(page.getByPlaceholder(/Message Welcome email draft/)).toHaveValue('Half a thought');
+});

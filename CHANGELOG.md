@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- The message box keeps a **draft** for each helper: switch away, or quit, and what you typed is still there when you come back (pasted images until you quit).
+- **↑** in an empty message box brings back what you sent that helper before, as in a terminal; ↓ goes forward again.
+- Pressing Enter twice quickly sends the message once, not twice.
+- Japanese, Chinese and Korean input: Enter that confirms a word no longer sends a half-typed message.
+- A send that failed partway through no longer uploads its pasted images again when you retry.
+
 ## 0.1.36
 
 - Helpers fall **asleep** after waiting 30 minutes for a message: the helper's machine stops, so it uses nothing, and its project and conversation are kept. It shows as Asleep; writing to it wakes it, or … → Wake up, and it shows Waking up until it can read your message (about a minute). A helper with schedules, or with its terminal open, stays awake. Needs the greenhouse's tiny updated (the app offers it).

@@ -41,6 +41,8 @@ picked.
   button (macOS speech recognition, on the Mac where your language
   allows), press **Stop** to end what it's
   doing (like Esc), and type `/` for slash commands such as `/compact`.
+  What you type waits as a draft when you switch helpers or quit; ↑ in an
+  empty box brings back what you sent before.
   The header shows how full its memory is (click to compact or switch
   model) and how much processor and memory it uses of the size it was
   given; click that, or **… → Change size…**, to give it more (its pod
