@@ -101,7 +101,7 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 .row .st-wait { color: var(--text-2); }
 .row .st-fail { color: var(--red); }
 .row .st-done { color: var(--petal); }
-.row .st-rest, .row .st-sleep, .row .st-seed { color: var(--text-3); }
+.row .st-rest, .row .st-sleep, .row .st-wake, .row .st-seed { color: var(--text-3); }
 .row .sep { color: var(--text-3); }
 .group .plan { display: inline-flex; flex: none; align-items: center; gap: 3px; margin: -2px 2px -2px 0; cursor: default; }
 .group .plan svg { transform: rotate(-90deg); }

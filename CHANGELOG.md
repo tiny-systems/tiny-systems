@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Helpers fall **asleep** after waiting 30 minutes for a message: the helper's machine stops, so it uses nothing, and its project and conversation are kept. It shows as Asleep; writing to it wakes it (about a minute), or … → Wake up. A helper with schedules, or with its terminal open, stays awake. Needs the greenhouse's tiny updated (the app offers it).
+- Helpers fall **asleep** after waiting 30 minutes for a message: the helper's machine stops, so it uses nothing, and its project and conversation are kept. It shows as Asleep; writing to it wakes it, or … → Wake up, and it shows Waking up until it can read your message (about a minute). A helper with schedules, or with its terminal open, stays awake. Needs the greenhouse's tiny updated (the app offers it).
 
 ## 0.1.35
 

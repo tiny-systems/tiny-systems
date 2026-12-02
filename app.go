@@ -52,7 +52,9 @@ type Row struct {
 	Age         string `json:"age"`
 	Paused      bool   `json:"paused"`
 	// Asleep: it put itself to sleep after waiting; a message wakes it.
-	Asleep   bool     `json:"asleep,omitempty"`
+	Asleep bool `json:"asleep,omitempty"`
+	// Waking: woken, its agent not ready for input yet.
+	Waking   bool     `json:"waking,omitempty"`
 	Command  bool     `json:"command"`
 	Question *Asking  `json:"question,omitempty"`
 	Exit     *int     `json:"exit,omitempty"`
@@ -298,7 +300,7 @@ func fleetFrom(f Fleet, snap fleet.Snapshot) Fleet {
 		row := Row{
 			Name: r.Name, Parent: r.Parent, Depth: r.Depth, Phase: r.Phase, Glyph: r.Glyph(),
 			Title: r.Title, DisplayName: r.DisplayName, Activity: r.Activity, Turn: r.Turn, Message: r.Message, Task: r.Task, Agent: agentOr(r.Agent),
-			CPU: r.CPU, Mem: r.Mem, Age: shortAge(r.Age), Paused: r.Paused, Asleep: r.Asleep, Command: r.Command, Exit: r.Exit,
+			CPU: r.CPU, Mem: r.Mem, Age: shortAge(r.Age), Paused: r.Paused, Asleep: r.Asleep, Waking: r.Waking, Command: r.Command, Exit: r.Exit,
 			Attach: r.Pod != "" && r.Phase == "Running" && !r.Command,
 		}
 		if r.Question != nil {

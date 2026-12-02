@@ -1546,6 +1546,13 @@ function asleepEl(r) {
   return n;
 }
 
+// wakingEl is the slow first reply after a sleep, said as what it is.
+function wakingEl(r) {
+  const w = el('div', 'working');
+  w.append(el('span', 'spin'), `Waking up: ${helperName(r.name)} reads your message as soon as it's ready (about a minute).`);
+  return w;
+}
+
 function helperMenu(r) {
   const t = targetOf(r.key);
   const items = [];
@@ -1640,6 +1647,7 @@ function renderChat(inner, r) {
     out.push(n);
   }
   if (r.asleep) out.push(asleepEl(r));
+  if (r.waking) out.push(wakingEl(r));
   if (r.kind === 'seed') out.push(startupEl(r));
   if (!msgs.length && r.kind !== 'grow' && r.kind !== 'seed') out.push(el('div', 'day', 'No messages yet.'));
   const keep = keepEl(r);
@@ -1931,6 +1939,7 @@ function renderFullChat(inner, r, tx) {
     out.push(n);
   }
   if (r.asleep) out.push(asleepEl(r));
+  if (r.waking) out.push(wakingEl(r));
   inner.replaceChildren(...out);
 }
 
@@ -3581,7 +3590,7 @@ async function renderGardenPage(g) {
     const counts = {};
     for (const r of rows) counts[r.kind] = (counts[r.kind] || 0) + 1;
     const sum = el('div', 'gp-counts');
-    for (const k of ['grow', 'wait', 'ask', 'seed', 'rest', 'sleep', 'fail', 'done']) {
+    for (const k of ['grow', 'wait', 'ask', 'seed', 'wake', 'rest', 'sleep', 'fail', 'done']) {
       if (!counts[k]) continue;
       const c = el('span', `gp-count k-${k}`);
       c.append(glyph(k, 14), `${counts[k]} ${STATE[k].toLowerCase()}`);

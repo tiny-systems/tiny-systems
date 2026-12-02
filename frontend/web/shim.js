@@ -348,7 +348,10 @@
       convo(name).push({ from: 'you', text, at: now() });
       // A message wakes a sleeping helper, like on a real greenhouse.
       const sleeper = row(name);
-      if (sleeper?.asleep) { sleeper.asleep = false; sleeper.glyph = '●'; }
+      if (sleeper?.asleep) {
+        Object.assign(sleeper, { asleep: false, waking: true, glyph: '◌' });
+        setTimeout(() => Object.assign(sleeper, { waking: false, glyph: '●' }), 2500);
+      }
       reply(name, 'Noted. I’ll take that into account as I go.', 1400, text);
     },
     NewSession: async (t, req) => {

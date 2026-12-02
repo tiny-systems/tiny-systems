@@ -15,12 +15,14 @@ const GLYPHS = {
 GLYPHS.wait = GLYPHS.grow;
 // Asleep rests like a paused helper; a message wakes it.
 GLYPHS.sleep = GLYPHS.rest;
+GLYPHS.wake = GLYPHS.seed;
 
 
 export function plantKind(r) {
   if (r.question) return 'ask';
   if (r.paused) return 'rest';
   if (r.asleep) return 'sleep';
+  if (r.waking) return 'wake';
   if (r.phase === 'Done') return 'done';
   if (r.phase === 'Failed' || r.phase === 'stuck') return 'fail';
   // Running is not the same as working: an agent that finished its turn
@@ -30,7 +32,7 @@ export function plantKind(r) {
 }
 
 export const STATE = {
-  seed: 'Starting', grow: 'Working', wait: 'Waiting', ask: 'Needs you', done: 'Finished', fail: 'Stuck', rest: 'Resting', sleep: 'Asleep',
+  seed: 'Starting', grow: 'Working', wait: 'Waiting', ask: 'Needs you', done: 'Finished', fail: 'Stuck', rest: 'Resting', sleep: 'Asleep', wake: 'Waking up',
 };
 
 // glyph returns a small state icon, optionally inside a tinted tile.

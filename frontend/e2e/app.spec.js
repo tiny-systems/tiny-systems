@@ -1089,5 +1089,8 @@ test('a helper that fell asleep says so, and a message wakes it', async ({ page 
   await page.locator('.composer textarea').fill('Make a shorter version for the email.');
   await page.locator('.composer textarea').press('Enter');
   await expect(page.locator('.toast')).toContainText('waking up to read it');
-  await expect(row.locator('.st')).not.toHaveText('Asleep');
+  // Until its agent is ready, it says it is waking, not waiting.
+  await expect(row.locator('.st')).toHaveText('Waking up');
+  await expect(page.locator('.working')).toContainText('Waking up');
+  await expect(row.locator('.st')).not.toHaveText(/Asleep|Waking up/, { timeout: 8000 });
 });
