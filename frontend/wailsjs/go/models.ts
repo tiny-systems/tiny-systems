@@ -476,6 +476,7 @@ export namespace main {
 	    phase: string;
 	    glyph: string;
 	    title: string;
+	    displayName?: string;
 	    activity: string;
 	    turn?: string;
 	    message: string;
@@ -504,6 +505,7 @@ export namespace main {
 	        this.phase = source["phase"];
 	        this.glyph = source["glyph"];
 	        this.title = source["title"];
+	        this.displayName = source["displayName"];
 	        this.activity = source["activity"];
 	        this.turn = source["turn"];
 	        this.message = source["message"];

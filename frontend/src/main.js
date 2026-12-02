@@ -3,7 +3,7 @@ import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import * as App from '../wailsjs/go/main/App.js';
 import { EventsOn, EventsOff, BrowserOpenURL, OnFileDrop } from '../wailsjs/runtime/runtime.js';
-import { glyph, mark, plantKind, STATE, helperName, nameHelpers } from './plant.js';
+import { glyph, mark, plantKind, STATE, helperName, nameHelpers, labelHelpers } from './plant.js';
 import { agentMark, AGENT_NAME } from './agents.js';
 
 const $ = (s) => document.querySelector(s);
@@ -232,6 +232,7 @@ async function shown(key) {
   const looking = state.view === 'helpers' && state.sel?.key === key && document.hasFocus();
   if (looking) markSeen(key, state.sel.name);
   nameHelpers(allRows().map((r) => r.name));
+  labelHelpers(allRows());
   renderList();
   renderBadge();
   notify();
@@ -441,7 +442,9 @@ function rowEl(r, kids = 0) {
   b.dataset.kind = r.kind;
   b.setAttribute('aria-current', String(state.sel?.key === r.key && state.sel?.name === r.name));
   const name = el('div', 'rname');
-  name.append(helperName(r.name), agentMark(r.agent));
+  const rn = el('span', 'rn', helperName(r.name));
+  rn.title = helperName(r.name);
+  name.append(rn, agentMark(r.agent));
   const chipText = repoLabel(r.task) || (r.command ? 'command' : '');
   if (chipText) name.append(el('span', 'chip', chipText));
   // The state is always spelled out, in its colour, before what it's doing:
@@ -1190,7 +1193,10 @@ function tabbar(r) {
   const t = targetOf(r.key);
   const bar = el('div', 'tabbar');
   const who = el('div', 'who');
-  who.append(glyph(r.kind, 16), helperName(r.name), agentMark(r.agent, 13), el('span', 'where', `· ${gardenName(t)}`));
+  const nm = el('span', 'who-name', helperName(r.name));
+  nm.title = 'Double-click to rename';
+  nm.ondblclick = () => renameDialog(r);
+  who.append(glyph(r.kind, 16), nm, agentMark(r.agent, 13), el('span', 'where', `· ${gardenName(t)}`));
   if (r.parent) {
     const p = el('button', 'parent-link', `started by ${helperName(r.parent)}`);
     p.onclick = () => select(r.key, r.parent);
@@ -1369,6 +1375,36 @@ function monitorEl(r) {
 
 // sizeDialog changes how much CPU and memory a helper gets. Its pod
 // restarts with the new size; its files and conversation stay.
+// renameDialog gives a helper your own name. Clearing it brings back the
+// name its agent gave the conversation.
+function renameDialog(r) {
+  const form = el('form');
+  form.style.cssText = 'padding:0;display:flex;flex-direction:column;gap:13px';
+  const f = field('Name', 'name', { value: r.displayName || helperName(r.name), maxLength: 80, required: false });
+  const input = f.querySelector('input');
+  input.setAttribute('autocapitalize', 'sentences');
+  input.spellcheck = true;
+  form.append(f, el('p', 'hint', r.agent === 'claude'
+    ? 'Leave it empty to use the name Claude gave the conversation.'
+    : 'Leave it empty to go back to what it was asked to do.'));
+  const go = el('button', 'btn primary', 'Rename');
+  go.type = 'submit';
+  form.append(actionsRow(wbtn('Cancel', 'ghost', () => dismiss($('#wizard'))), go));
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const name = input.value.trim().replace(/\s+/g, ' ');
+    go.disabled = true;
+    try {
+      await App.Rename(targetOf(r.key), r.name, name);
+      $('#wizard').close();
+      toast(name ? `Renamed to ${name}` : 'Name removed');
+      refresh();
+    } catch (err) { toast(friendly(err), true); go.disabled = false; }
+  };
+  wizard(el('h2', '', `Rename ${helperName(r.name)}`), form);
+  input.select();
+}
+
 function sizeDialog(r) {
   const z = helperSize(r) || { cpuSize: 0, memSize: 0, maxCpu: 0, maxMem: 0 };
   const form = el('form');
@@ -1493,6 +1529,7 @@ function usagePill(r) {
 function helperMenu(r) {
   const t = targetOf(r.key);
   const items = [];
+  items.push(['Rename…', '', () => renameDialog(r)]);
   if (!r.command) {
     if (r.paused) items.push(['Resume', '', () => run(`${helperName(r.name)} is waking up`, () => App.Resume(t, r.name))]);
     else if (r.kind !== 'done') items.push(['Pause', '', () => run(`${helperName(r.name)} paused`, () => App.Pause(t, r.name))]);

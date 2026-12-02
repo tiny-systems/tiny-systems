@@ -357,6 +357,12 @@
       if (req.task) reply(name, 'Starting now. I’ll ask if anything needs your call.', 4000);
       return name;
     },
+    Rename: async (t, name, d) => {
+      const r = row(name);
+      if (!r) return;
+      if (r.ownName === undefined) r.ownName = r.displayName || '';
+      r.displayName = String(d || '').trim().replace(/\s+/g, ' ') || r.ownName;
+    },
     Pause: async (t, name) => { const r = row(name); if (r) r.paused = true; },
     Resume: async (t, name) => { const r = row(name); if (r) r.paused = false; },
     Delete: async (t, name) => { state.fleet.rows = state.fleet.rows.filter((r) => r.name !== name); },

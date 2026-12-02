@@ -33,26 +33,29 @@ type Target struct {
 
 // Row is one session as the window shows it.
 type Row struct {
-	Name     string   `json:"name"`
-	Parent   string   `json:"parent,omitempty"`
-	Depth    int      `json:"depth"`
-	Phase    string   `json:"phase"`
-	Glyph    string   `json:"glyph"`
-	Title    string   `json:"title"`
-	Activity string   `json:"activity"`
-	Turn     string   `json:"turn,omitempty"` // busy | idle | "" (agent without turn hooks)
-	Message  string   `json:"message"`
-	Task     string   `json:"task"`
-	Agent    string   `json:"agent"` // claude | codex | gemini | command
-	CPU      string   `json:"cpu"`
-	Mem      string   `json:"mem"`
-	Age      string   `json:"age"`
-	Paused   bool     `json:"paused"`
-	Command  bool     `json:"command"`
-	Question *Asking  `json:"question,omitempty"`
-	Exit     *int     `json:"exit,omitempty"`
-	Attach   bool     `json:"attachable"`
-	Tags     []string `json:"tags,omitempty"`
+	Name   string `json:"name"`
+	Parent string `json:"parent,omitempty"`
+	Depth  int    `json:"depth"`
+	Phase  string `json:"phase"`
+	Glyph  string `json:"glyph"`
+	Title  string `json:"title"`
+	// DisplayName is what to call the helper: the name you gave it, else
+	// the one its agent gave the conversation. Empty when neither exists.
+	DisplayName string   `json:"displayName,omitempty"`
+	Activity    string   `json:"activity"`
+	Turn        string   `json:"turn,omitempty"` // busy | idle | "" (agent without turn hooks)
+	Message     string   `json:"message"`
+	Task        string   `json:"task"`
+	Agent       string   `json:"agent"` // claude | codex | gemini | command
+	CPU         string   `json:"cpu"`
+	Mem         string   `json:"mem"`
+	Age         string   `json:"age"`
+	Paused      bool     `json:"paused"`
+	Command     bool     `json:"command"`
+	Question    *Asking  `json:"question,omitempty"`
+	Exit        *int     `json:"exit,omitempty"`
+	Attach      bool     `json:"attachable"`
+	Tags        []string `json:"tags,omitempty"`
 	// Stage is the startup step of a helper that isn't running yet:
 	// "waiting for a machine", "downloading agent:0.18.0 …".
 	Stage string `json:"stage,omitempty"`
@@ -121,6 +124,8 @@ type App struct {
 	// plans are each garden's latest plan readings, by
 	// "context/namespace" and agent.
 	plans map[string]map[string]PlanReading
+	// demoNames is the demo garden's renames.
+	demoNames map[string]string
 	// demoKeep is the demo garden's keep going switches.
 	demoKeep map[string]bool
 	// demoQueue is the demo garden's queued messages.
@@ -241,7 +246,15 @@ func (a *App) Contexts() []string {
 // the window can show which fleet is unreachable without failing the rest.
 func (a *App) Fleet(t Target) Fleet {
 	if isDemo(t) {
-		return demoFleet()
+		f := demoFleet()
+		a.mu.Lock()
+		for i := range f.Rows {
+			if n, ok := a.demoNames[f.Rows[i].Name]; ok {
+				f.Rows[i].DisplayName = n
+			}
+		}
+		a.mu.Unlock()
+		return f
 	}
 	f := Fleet{Target: t, ReadAt: time.Now().Format("15:04:05")}
 	store, err := a.store(t)
@@ -282,7 +295,7 @@ func fleetFrom(f Fleet, snap fleet.Snapshot) Fleet {
 	for _, r := range snap.Rows {
 		row := Row{
 			Name: r.Name, Parent: r.Parent, Depth: r.Depth, Phase: r.Phase, Glyph: r.Glyph(),
-			Title: r.Title, Activity: r.Activity, Turn: r.Turn, Message: r.Message, Task: r.Task, Agent: agentOr(r.Agent),
+			Title: r.Title, DisplayName: r.DisplayName, Activity: r.Activity, Turn: r.Turn, Message: r.Message, Task: r.Task, Agent: agentOr(r.Agent),
 			CPU: r.CPU, Mem: r.Mem, Age: shortAge(r.Age), Paused: r.Paused, Command: r.Command, Exit: r.Exit,
 			Attach: r.Pod != "" && r.Phase == "Running" && !r.Command,
 		}
@@ -331,6 +344,27 @@ func (a *App) Seen(t Target, session string) error {
 		s.ClearAttention(ctx, session)
 		return nil
 	})
+}
+
+// Rename gives a helper your own name. An empty name removes it, so the
+// name its agent gave the conversation shows again.
+func (a *App) Rename(t Target, name, display string) error {
+	if isDemo(t) {
+		display = strings.Join(strings.Fields(display), " ")
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		if a.demoNames == nil {
+			a.demoNames = map[string]string{}
+		}
+		if display == "" {
+			// Back to the demo's own name for it.
+			delete(a.demoNames, name)
+		} else {
+			a.demoNames[name] = display
+		}
+		return nil
+	}
+	return a.withStore(t, func(ctx context.Context, s *fleet.Client) error { return s.Rename(ctx, name, display) })
 }
 
 // Pause scales a session to zero, keeping its workspace.

@@ -68,9 +68,33 @@ function hash(id) {
 
 const given = new Map();
 
-// helperName gives a helper a friendly plant name, the same every time and
-// unique among the helpers seen so far.
+// labels holds each helper's real name: the one you gave it, the one its
+// agent gave the conversation, or what it was asked to do.
+const labels = new Map();
+
+// shortName trims a title or task to a label: its first line, cut at a
+// word near 48 characters.
+export function shortName(text) {
+  const line = String(text || '').split('\n').map((l) => l.trim()).find(Boolean) || '';
+  if (line.length <= 48) return line.replace(/[.:;,]$/, '');
+  const cut = line.slice(0, 48);
+  const sp = cut.lastIndexOf(' ');
+  return `${(sp > 24 ? cut.slice(0, sp) : cut).replace(/[.:;,]$/, '')}…`;
+}
+
+// labelHelpers records the real names from a fleet read.
+export function labelHelpers(rows) {
+  for (const r of rows) {
+    const n = (r.displayName || '').trim() || shortName(r.title) || shortName(r.task);
+    if (n) labels.set(r.name, n);
+    else labels.delete(r.name);
+  }
+}
+
+// helperName is what to call a helper. Without a real name yet it gets a
+// plant name, the same every time and unique among the helpers seen.
 export function helperName(id) {
+  if (labels.has(id)) return labels.get(id);
   if (given.has(id)) return given.get(id);
   const taken = new Set(given.values());
   const start = hash(id) % NAMES.length;

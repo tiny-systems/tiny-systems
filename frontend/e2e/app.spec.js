@@ -10,7 +10,7 @@ test('the list shows the demo garden, helpers that need you first', async ({ pag
   await expect(rows.nth(0)).toContainText('time zone');
   // A helper someone started stays under it.
   const names = await rows.locator('.rname').allTextContents();
-  expect(names.findIndex((n) => n.startsWith('Mint'))).toBe(names.findIndex((n) => n.startsWith('Basil')) + 1);
+  expect(names.findIndex((n) => n.startsWith('Welcome email link check'))).toBe(names.findIndex((n) => n.startsWith('Welcome email draft')) + 1);
 });
 
 test('answering a question with an option', async ({ page }) => {
@@ -92,7 +92,7 @@ test('a Markdown file it showed opens rendered', async ({ page }) => {
 
 test('sending a message', async ({ page }) => {
   await page.goto('/?select=s-basil');
-  const box = page.getByPlaceholder('Message Basil');
+  const box = page.getByPlaceholder('Message Welcome email draft');
   await box.fill('Keep it friendly');
   await box.press('Enter');
   await expect(page.locator('#pane-body')).toContainText('Keep it friendly');
@@ -176,7 +176,7 @@ test('each garden in the list has its own +, and a new helper shows its startup 
 
 test('a file the helper showed appears in the chat and opens large', async ({ page }) => {
   await page.goto('/');
-  await page.locator('#rows .row', { hasText: 'Juniper' }).click();
+  await page.locator('#rows .row', { hasText: 'Monday checkout test failure' }).click();
   const shot = page.locator('#pane .shown-img img');
   await expect(shot).toBeVisible();
   await shot.click();
@@ -226,7 +226,7 @@ test('new helper options are under Advanced', async ({ page }) => {
 test('a helper started by another sits under it and folds away', async ({ page }) => {
   await page.goto('/?select=s-sorrel');
   await expect(page.locator('#rows .row.child')).toHaveCount(1);
-  await expect(page.locator('.tabbar .parent-link')).toContainText('started by Basil');
+  await expect(page.locator('.tabbar .parent-link')).toContainText('started by Welcome email draft');
   await page.locator('#rows .row .kids').click();
   await expect(page.locator('#rows .row.child')).toHaveCount(0);
   await page.locator('#rows .row .kids').click();
@@ -249,11 +249,11 @@ test('a note passes from one helper to another', async ({ page }) => {
   await page.goto('/?select=s-fern');
   await page.getByRole('button', { name: 'More' }).click();
   await page.getByRole('button', { name: 'Send to another helper…' }).click();
-  await page.locator('#wizard select').selectOption({ label: 'Basil · Garden' });
+  await page.locator('#wizard select').selectOption({ label: 'Welcome email draft · Garden' });
   await page.locator('#wizard textarea').fill('the fix is in clock.go');
   await page.locator('#wizard button[type=submit]').click();
-  await expect(page.locator('#toast')).toContainText('Sent to Basil');
-  await page.locator('#rows .row').filter({ hasText: 'Basil' }).click();
+  await expect(page.locator('#toast')).toContainText('Sent to Welcome email draft');
+  await page.locator('#rows .row').filter({ hasText: 'Welcome email draft' }).click();
   await expect(page.locator('#pane-body')).toContainText('From s-fern: the fix is in clock.go');
 });
 
@@ -332,7 +332,7 @@ test('the chat shows the helper\'s own conversation: replies, steps and its to-d
 
 test('the message box suggests slash commands, takes a pasted image and can stop a working helper', async ({ page }) => {
   await page.goto('/?select=s-basil');
-  const box = page.getByPlaceholder(/Message Basil/);
+  const box = page.getByPlaceholder(/Message Welcome email draft/);
   await box.fill('/co');
   await expect(page.locator('.slash')).toContainText('/compact');
   await box.press('Tab');
@@ -393,7 +393,7 @@ test('a garden has its own page: its computer, leftovers, helpers', async ({ pag
 test('opening a helper that finished its turn clears its badge; a real question stays', async ({ page }) => {
   await page.goto('/?idle=s-basil');
   await expect(page.locator('#rail-badge')).toHaveText('3');
-  await page.locator('#rows .row').filter({ hasText: 'Basil' }).click();
+  await page.locator('#rows .row').filter({ hasText: 'Welcome email draft' }).click();
   await expect(page.locator('#rail-badge')).toHaveText('2');
   await page.locator('#rows .row').filter({ hasText: 'time zone' }).click();
   await expect(page.locator('#rail-badge')).toHaveText('2');
@@ -403,7 +403,7 @@ test('opening a helper that finished its turn clears its badge; a real question 
 
 test('a helper that finished its turn says Waiting, without a spinner, once its card is seen', async ({ page }) => {
   await page.goto('/?idle=s-basil');
-  const row = page.locator('#rows .row').filter({ hasText: 'Basil' });
+  const row = page.locator('#rows .row').filter({ hasText: 'Welcome email draft' });
   await row.click();
   await expect(row.locator('.st')).toHaveText('Waiting');
   await expect(page.locator('#pane-body .working')).toHaveCount(0);
@@ -443,7 +443,7 @@ test('a garden elsewhere is removed from the app; one on this Mac needs its name
 test('a starting helper shows its stages and what Kubernetes reports', async ({ page }) => {
   await page.goto('/?select=s-moss');
   const box = page.locator('.startup');
-  await expect(box.locator('.su-title')).toHaveText('Starting Moss');
+  await expect(box.locator('.su-title')).toHaveText("Starting Summarising last week's support tickets");
   await expect(box.locator('.su-step')).toHaveCount(4);
   await expect(box.locator('.su-step.is-done .su-label')).toHaveText('Find a machine');
   await expect(box.locator('.su-step.is-now .su-detail')).toContainText('downloading agent');
@@ -673,7 +673,7 @@ test('a helper shows CPU and memory of its size, and its size can be changed', a
   await expect(page.locator('.monitor')).toContainText(/of 2 cores/);
   await page.locator('.monitor').getByRole('button', { name: 'Change size…' }).click();
   const d = page.locator('#wizard');
-  await expect(d).toContainText('Change Basil’s size');
+  await expect(d).toContainText('Change Welcome email draft’s size');
   const cpu = d.locator('input[name=cpu]');
   await expect(cpu).toHaveValue('2');
   await expect(cpu).toBeEnabled();
@@ -706,7 +706,7 @@ test('any helper can be restarted from Monitoring, after a confirm', async ({ pa
   await page.locator('.tabbar .seg button', { hasText: 'Monitoring' }).click();
   await page.locator('.monitor').getByRole('button', { name: 'Restart…' }).click();
   const d = page.locator('#confirm-dialog');
-  await expect(d).toContainText('Restart Basil?');
+  await expect(d).toContainText('Restart Welcome email draft?');
   await expect(d).toContainText('files and conversation stay');
   await d.getByRole('button', { name: 'Restart', exact: true }).click();
   await expect(page.locator('.toast').last()).toContainText('Not available in the demo');
@@ -809,14 +809,14 @@ test('a spinner rebuilt on refresh carries on instead of starting over', async (
 
 test('a message can wait for the turn to end, then be sent now or taken back', async ({ page }) => {
   await page.goto('/?select=s-basil');
-  const box = page.getByPlaceholder(/Message Basil/);
+  const box = page.getByPlaceholder(/Message Welcome email draft/);
   const later = page.locator('.composer .later');
   await expect(later).toBeVisible();
   await box.fill('then update the changelog');
   await later.click();
   await expect(page.locator('#toast')).toContainText('Queued');
   const queue = page.locator('#pane-body .queue');
-  await expect(queue).toContainText('Goes when Basil finishes its turn');
+  await expect(queue).toContainText('Goes when Welcome email draft finishes its turn');
   await expect(queue.locator('.queue-item')).toHaveCount(1);
   await expect(queue).toContainText('then update the changelog');
   // Option-Enter queues too.
@@ -883,7 +883,7 @@ test('a waiting helper\'s suggested next message goes in with Tab or a click', a
   await page.goto('/?select=s-sorrel');
   const chip = page.locator('.composer .suggest');
   await expect(chip).toContainText('Check the pricing and help links next');
-  const box = page.getByPlaceholder(/Message Mint/);
+  const box = page.getByPlaceholder(/Message Welcome email link check/);
   await box.focus();
   await box.press('Tab');
   await expect(box).toHaveValue('Check the pricing and help links next');
@@ -965,8 +965,8 @@ test('a helper\'s finished branch becomes a pull request, and failed checks go b
   const card = page.locator('#pane-body .pr-card');
   await expect(card).toContainText('#42 Welcome email for new customers');
   await expect(card).toContainText('1 failing: lint · 3 passed');
-  await card.getByRole('button', { name: 'Send failures to Basil' }).click();
-  await expect(page.locator('#toast')).toContainText('Basil has the failures');
+  await card.getByRole('button', { name: 'Send failures to Welcome email draft' }).click();
+  await expect(page.locator('#toast')).toContainText('Welcome email draft has the failures');
 });
 
 test('a compaction summary is a folded note with its formatting drawn', async ({ page }) => {
@@ -1024,4 +1024,29 @@ test('typing in the box while reading up, a refresh keeps what you see in place'
   const after = await chat.evaluate((c) => [...c.querySelectorAll('.chat-inner > *')][4].getBoundingClientRect().top);
   expect(Math.abs(after - before)).toBeLessThan(6);
   await expect(page.locator('.composer textarea')).toBeFocused();
+});
+
+test('a helper goes by its real name, and can be renamed and named back', async ({ page }) => {
+  await page.goto('/?select=s-basil');
+  const row = page.locator('#rows .row[data-id$="/s-basil"] .rn');
+  await expect(row).toHaveText('Welcome email draft');
+  // A helper whose agent gave no name yet goes by what it is doing.
+  await expect(page.locator('#rows .row[data-id$="/s-moss"] .rn')).toHaveText("Summarising last week's support tickets");
+
+  await page.locator('[aria-label="More"]').click();
+  await page.getByText('Rename…').click();
+  const d = page.locator('#wizard');
+  await expect(d).toContainText('Rename Welcome email draft');
+  await d.locator('input[name="name"]').fill('  Launch   email ');
+  await d.getByRole('button', { name: 'Rename' }).click();
+  await expect(page.locator('#toast')).toContainText('Renamed to Launch email');
+  await expect(row).toHaveText('Launch email');
+  await expect(page.locator('.tabbar .who-name')).toHaveText('Launch email');
+
+  // Double-click the name in the header; an empty name brings the agent's back.
+  await page.locator('.tabbar .who-name').dblclick();
+  await d.locator('input[name="name"]').fill('');
+  await d.getByRole('button', { name: 'Rename' }).click();
+  await expect(page.locator('#toast')).toContainText('Name removed');
+  await expect(row).toHaveText('Welcome email draft');
 });

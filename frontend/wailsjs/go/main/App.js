@@ -318,6 +318,10 @@ export function RemoveStoredKey(arg1) {
   return window['go']['main']['App']['RemoveStoredKey'](arg1);
 }
 
+export function Rename(arg1, arg2, arg3) {
+  return window['go']['main']['App']['Rename'](arg1, arg2, arg3);
+}
+
 export function Resize(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['Resize'](arg1, arg2, arg3, arg4);
 }

@@ -29,7 +29,9 @@ picked.
 
 - **Helpers.** Start one with a task, or with none and talk to it. Each row
   shows its state: working, needs you, finished, stuck, resting; the ones
-  that need you are listed first in each garden. **Chat**
+  that need you are listed first in each garden. A helper goes by the
+  name Claude Code gave its conversation (or the one set with `/rename`);
+  **… → Rename…**, or a double-click on its name, gives it yours. **Chat**
   shows the whole conversation, read from the helper's own Claude Code or
   Codex session log: its replies, each step it took (commands, edits with
   a diff, reads, searches) with the result a click away, and its to-do

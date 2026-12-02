@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Helpers go by real names instead of plant names: the name Claude Code gives the conversation, or the one you set with /rename in its terminal. Rename… in the … menu, or a double-click on the name above the conversation, gives a helper your own name; leave it empty to go back. Codex and Gemini helpers, which name nothing, go by what they're doing until you rename them. Needs the next tiny release; a helper picks up its name at the end of its next turn.
+
 ## 0.1.33
 
 - Several Claude accounts per garden: Garden settings → Assistants → Claude Code → Accounts. When one reaches its usage limit, helpers carry on with the next without restarting (works through the key-out-of-helpers gateway).
