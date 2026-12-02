@@ -3371,7 +3371,10 @@ function gardenRow(g, f, h, gs) {
   }
   row.append(glyph(kind, 20, { tile: true }), name, status, helpers, disk, actions);
 
-  row.append(...gardenNotes(g, f, h, gs));
+  // Things worth a look fold into one amber (i) beside the buttons; the
+  // list opens in a window, so the row stays one line.
+  const notes = gardenNotes(g, f, h, gs, () => { const w = $('#wizard'); if (w.open) w.close(); });
+  if (notes.length) actions.prepend(notesBtn(t, notes));
   // The whole row opens the garden; its buttons keep their own jobs. The
   // name stays a real button for the keyboard.
   row.classList.add('clickable');
@@ -3381,7 +3384,7 @@ function gardenRow(g, f, h, gs) {
 
 // gardenNotes are the things worth saying about a garden, each with the
 // button that deals with it.
-function gardenNotes(g, f, h, gs) {
+function gardenNotes(g, f, h, gs, done = () => {}) {
   const t = g.target;
   const asleep = !!(f && f.error);
   const n = h?.nodes?.[0];
@@ -3400,23 +3403,42 @@ function gardenNotes(g, f, h, gs) {
     if (act === 'copy') {
       const others = state.targets.filter((x) => keyOf(x) !== keyOf(t) && !state.fleets[keyOf(x)]?.error && x.context !== '__demo__');
       const add = el('button', 'btn small', 'Sign in');
-      add.onclick = () => gardenSettings(t, 'assistants');
+      add.onclick = () => { done(); gardenSettings(t, 'assistants'); };
       note.append(add);
       if (others.length) {
         const sel = el('select');
         for (const o of others) sel.append(new Option(`from ${gardenName(o)}`, keyOf(o)));
         const b = el('button', 'btn small', 'Copy sign-in');
-        b.onclick = () => run('Sign-in copied', async () => { await App.CopyCredentials(targetOf(sel.value), t); state.health = {}; });
+        b.onclick = () => run('Sign-in copied', async () => { await App.CopyCredentials(targetOf(sel.value), t); state.health = {}; done(); });
         note.append(sel, b);
       }
     } else if (act) {
       const b = el('button', 'btn small', act);
-      b.onclick = () => fn().catch((e) => toast(friendly(e), true));
+      b.onclick = () => fn().then(done, (e) => toast(friendly(e), true));
       note.append(b);
     }
     out.push(note);
   }
   return out;
+}
+
+// notesBtn is a garden row's one amber (i): how many things need a look,
+// and a window listing them with their buttons. Red when one is serious.
+function notesBtn(t, notes) {
+  const bad = notes.some((n) => n.classList.contains('bad'));
+  const b = el('button', 'icon-btn gv-tips' + (bad ? ' bad' : ''));
+  const says = notes.length === 1 ? '1 thing needs a look' : `${notes.length} things need a look`;
+  b.setAttribute('aria-label', `${gardenName(t)}: ${says}`);
+  b.title = notes.map((n) => n.firstChild?.textContent || '').join('\n');
+  b.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v5.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="7.6" r="1.25" fill="currentColor"/></svg>';
+  if (notes.length > 1) b.append(el('span', 'gv-tips-n', String(notes.length)));
+  b.onclick = (e) => {
+    e.stopPropagation();
+    const list = el('div', 'gv-tips-list');
+    list.append(...notes);
+    wizard(el('h2', '', gardenName(t)), el('p', 'hint', says), list, actionsRow(wbtn('Close', 'ghost', () => dismiss($('#wizard')))));
+  };
+  return b;
 }
 
 /* A garden's own page: its machine, what's wrong, and its helpers. */

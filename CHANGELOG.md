@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Gardens: the notes under each garden (an update, refused sites, sign-in, disk) fold into one amber (i) beside its buttons, red when one is serious, with a count when there are several. Click it for the list, each with its button.
+
 ## 0.1.34
 
 - Open pull request keeps saying "Sending to GitHub…" until GitHub answers; the chat redrawing every few seconds used to reset it, so it looked like nothing happened.

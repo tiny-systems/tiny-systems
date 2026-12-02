@@ -275,8 +275,13 @@ test('New helper can take a folder from this Mac instead of git', async ({ page 
 test('garden settings: the allow-list, a refused site and the key', async ({ page }) => {
   await page.goto('/');
   await page.locator('.rail-btn[data-view=gardens]').click();
-  await expect(page.locator('.gv-note').filter({ hasText: 'turned away from 2 sites' })).toBeVisible();
-  await page.locator('.gv-note').filter({ hasText: 'turned away' }).getByRole('button', { name: 'Review' }).click();
+  // Notes fold into one (i) per garden row; the list opens in a window.
+  await expect(page.locator('.gv-row .gv-note')).toHaveCount(0);
+  await page.locator('.gv-tips').first().click();
+  const tips = page.locator('#wizard .gv-tips-list');
+  await expect(tips.locator('.gv-note').filter({ hasText: 'turned away from 2 sites' })).toBeVisible();
+  await tips.locator('.gv-note').filter({ hasText: 'turned away' }).getByRole('button', { name: 'Review' }).click();
+  await expect(page.locator('#wizard')).not.toBeVisible();
   const gp = page.locator('#gp');
   await expect(gp.getByRole('tab', { name: 'Internet' })).toHaveAttribute('aria-selected', 'true');
   await expect(gp.getByRole('button', { name: 'Sites you allow' })).toHaveAttribute('aria-pressed', 'true');
@@ -298,7 +303,7 @@ test('garden settings: the allow-list, a refused site and the key', async ({ pag
   await gp.getByRole('tab', { name: 'Assistants' }).click();
   await expect(gp.locator('.as-card[data-agent=claude]')).toContainText('With your Claude subscription');
   await gp.getByRole('button', { name: 'Gardens' }).click();
-  await expect(page.locator('.gv-note').filter({ hasText: 'turned away' })).toHaveCount(0);
+  await expect(page.locator('.gv-tips')).toHaveCount(0);
 });
 test('a preset saves New helper choices and fills them back', async ({ page }) => {
   await page.goto('/');
