@@ -13,7 +13,7 @@ const demoContext = "__demo__"
 
 func demoOn() bool { return os.Getenv("TINY_DEMO") != "" }
 
-func demoTarget() Target { return Target{Name: "garden", Context: demoContext, Namespace: "demo"} }
+func demoTarget() Target { return Target{Name: "greenhouse", Context: demoContext, Namespace: "demo"} }
 
 func isDemo(t Target) bool { return t.Context == demoContext }
 
@@ -29,7 +29,7 @@ func demoFleet() Fleet {
 				Action: &Action{Type: "exposePort", Params: map[string]string{"port": "5173", "name": "pricing-preview"}}}},
 		{Name: "s-mint", DisplayName: "Settings dark mode", Agent: "claude", Phase: "Done", Glyph: "✓", Title: "Added a dark mode to the settings page", Age: "2h", Exit: &exit0},
 		{Name: "s-sage", DisplayName: "Spanish help pages", Agent: "codex", Phase: "Running", Glyph: "⏸", Title: "Translating the help pages into Spanish", Age: "1d", Paused: true},
-		{Name: "s-ivy", DisplayName: "Payment library update", Agent: "claude", Phase: "Failed", Glyph: "✗", Title: "Updating the payment library", Message: "It couldn't download the new version: the website it needs isn't on this garden's list of allowed sites.", Age: "3h"},
+		{Name: "s-ivy", DisplayName: "Payment library update", Agent: "claude", Phase: "Failed", Glyph: "✗", Title: "Updating the payment library", Message: "It couldn't download the new version: the website it needs isn't on this greenhouse's list of allowed sites.", Age: "3h"},
 		{Name: "s-moss", Agent: "gemini", Phase: "starting", Glyph: "◌", Title: "Summarising last week's support tickets", Age: "20s",
 			Stage: plainStage("downloading agent:main (this takes a minute when it's new)")},
 	}

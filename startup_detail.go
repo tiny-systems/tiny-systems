@@ -82,15 +82,15 @@ func imageRef(name string) *regexp.Regexp { return regexp.MustCompile(`\b` + nam
 func demoStartup() fleet.Startup {
 	now := time.Now()
 	return plainStartup(fleet.Startup{
-		Pod: "s-moss-agent-7d9f-x2k4q", Node: "garden", Since: now.Add(-20 * time.Second),
+		Pod: "s-moss-agent-7d9f-x2k4q", Node: "greenhouse", Since: now.Add(-20 * time.Second),
 		Steps: []fleet.StartStep{
-			{Key: "machine", Label: "Find a machine", State: fleet.StepDone, Detail: "garden"},
+			{Key: "machine", Label: "Find a machine", State: fleet.StepDone, Detail: "greenhouse"},
 			{Key: "download", Label: "Download its software", State: fleet.StepNow, Detail: "downloading agent:0.19.16"},
 			{Key: "workspace", Label: "Prepare the workspace", State: fleet.StepTodo},
 			{Key: "agent", Label: "Start the agent", State: fleet.StepTodo},
 		},
 		Events: []fleet.StartEvent{
-			{At: now.Add(-19 * time.Second), Text: "Successfully assigned agents/s-moss-agent-7d9f-x2k4q to garden"},
+			{At: now.Add(-19 * time.Second), Text: "Successfully assigned agents/s-moss-agent-7d9f-x2k4q to greenhouse"},
 			{At: now.Add(-18 * time.Second), Text: `Container image "busybox:1.36" already present on machine`},
 			{At: now.Add(-16 * time.Second), Text: `Pulling image "ghcr.io/tiny-systems/agent:0.19.16"`},
 		},

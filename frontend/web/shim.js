@@ -22,6 +22,7 @@
   const now = () => new Date().toISOString();
   const later = (ms, fn) => setTimeout(fn, ms);
   const notInDemo = () => Promise.reject(new Error('Not available in the demo: get the app to do this on your own computers.'));
+  const appSettings = { openAtLogin: false, startVMs: true, checkUpdates: true, autoUpdate: true };
 
   function emit(name, ...args) {
     const list = handlers.get(name);
@@ -147,7 +148,7 @@
       return out.sort((a, b) => Date.parse(b.hits[0].at) - Date.parse(a.hits[0].at));
     },
     CleanUp: async () => { await ready; const n = state.monitor.dead || 0; state.monitor.dead = 0; return n; },
-    Local: async () => ({ lima: false, vms: [], hint: 'Get the app to add gardens.' }),
+    Local: async () => ({ lima: false, vms: [], hint: 'Get the app to add greenhouses.' }),
     Conversation: async (t, name) => { await ready; return clone(convo(name)); },
     Transcript: async (t, name, have) => { await ready; const v = state.transcripts?.[name]; if (!v) return { none: true, entries: [] }; return v.version === have ? { version: have, same: true } : clone(v); },
     ReadShown: async (t, name, file) => { await ready; const f = state.shown?.[file]; if (!f) throw new Error(`no such file: ${file}`); return clone(f); },
@@ -330,7 +331,7 @@
           { key: 'workspace', label: 'Prepare the workspace', state: st(45, 52), detail: secs >= 45 && secs < 52 ? 'installing the agent' : '' },
           { key: 'agent', label: 'Start the agent', state: secs < 52 ? 'todo' : 'now', detail: secs >= 52 ? 'cloning and setting up' : '' },
         ],
-        events: [ev(1, 'Successfully assigned agents/s-moss-agent-7d9f-x2k4q to garden'), ev(2, 'Container image "busybox:1.36" already present on machine'), ev(4, 'Pulling image "ghcr.io/tiny-systems/agent:0.19.16"')]
+        events: [ev(1, 'Successfully assigned agents/s-moss-agent-7d9f-x2k4q to greenhouse'), ev(2, 'Container image "busybox:1.36" already present on machine'), ev(4, 'Pulling image "ghcr.io/tiny-systems/agent:0.19.16"')]
           .concat(secs >= 45 ? [ev(45, 'Successfully pulled image "ghcr.io/tiny-systems/agent:0.19.16" in 41s')] : []),
         log: secs >= 52 ? ['tiny: cloning https://github.com/acme/support-digest', 'tiny: repo deploy key installed'] : [],
         logFrom: secs >= 52 ? 'agent' : '',
@@ -413,7 +414,8 @@
 
     Notify: async () => {},
     SetBadge: async () => {},
-    GetSettings: async () => ({ openAtLogin: false, startVMs: true, checkUpdates: true, autoUpdate: true }),
+    // Settings stay in this page while it's open, so the switches work.
+    GetSettings: async () => ({ ...appSettings }),
     PhoneStatus: async () => ({ on: false, links: [] }),
     SetPhone: async (on) => { if (on) throw new Error('The phone page runs in the app on your Mac, not in this demo.'); return { on: false, links: [] }; },
     ForgetPhone: async () => ({ on: false, links: [] }),
@@ -421,7 +423,7 @@
     SetPhoneTailscale: async () => ({ on: false, tailscale: false, links: [] }),
     Interrupt: async () => {},
     AttachImage: async (t, name, file) => `/workspace/uploads/pasted-${Date.now()}.png`,
-    SaveSettings: notInDemo,
+    SaveSettings: async (v) => { Object.assign(appSettings, v); },
     CopyDiagnostics: notInDemo,
     SetSandbox: async () => {},
     CopyCredentials: notInDemo,

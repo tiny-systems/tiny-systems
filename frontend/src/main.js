@@ -92,8 +92,8 @@ function syncPhase() {
 
 function friendly(e) {
   const s = String(e).replace(/^Error: /, '');
-  if (/connection refused|no such host|i\/o timeout|dial tcp/i.test(s)) return 'That garden can’t be reached right now.';
-  if (/forbidden/i.test(s)) return 'You don’t have permission to do that in this garden.';
+  if (/connection refused|no such host|i\/o timeout|dial tcp/i.test(s)) return 'That greenhouse can’t be reached right now.';
+  if (/forbidden/i.test(s)) return 'You don’t have permission to do that in this greenhouse.';
   return s;
 }
 
@@ -413,7 +413,7 @@ function searchEls() {
     b.title = m.dir;
     // Any match can go, not only the newest sessions listed under On this
     // Mac: copying reads the folder afresh (and says so if it's gone).
-    const mv = el('button', 'btn small', 'Copy to garden');
+    const mv = el('button', 'btn small', 'Copy to greenhouse');
     mv.type = 'button';
     mv.onclick = () => copyToGarden({ dir: m.dir, agent: m.agent || 'claude' });
     b.append(mv);
@@ -423,7 +423,7 @@ function searchEls() {
   return out;
 }
 
-// needsYouFirst puts the helpers waiting on you at the top of a garden,
+// needsYouFirst puts the helpers waiting on you at the top of a greenhouse,
 // each with the helpers it started still under it; otherwise the order
 // stays as it was (oldest first), so nothing jumps around needlessly.
 function needsYouFirst(rows) {
@@ -501,8 +501,8 @@ function markSeen(key, name) {
   App.Seen(targetOf(key), name).catch(() => {});
 }
 
-/* Claude Code conversations on this Mac, under the gardens: each can move
-   into a garden, its folder and conversation sent to a new helper that
+/* Claude Code conversations on this Mac, under the greenhouses: each can move
+   into a greenhouse, its folder and conversation sent to a new helper that
    carries on from where it was. */
 let macSessions = [];
 let macOpen = (() => { try { return localStorage.getItem('macOpen') === '1'; } catch { return false; } })();
@@ -531,7 +531,7 @@ function macGroup(q) {
     txt.append(head, el('span', '', m.first || m.dir));
     r.title = m.dir;
     const when = el('span', 'mac-at', m.recent ? 'open now' : ago(m.at));
-    const mv = el('button', 'btn small', 'Copy to garden');
+    const mv = el('button', 'btn small', 'Copy to greenhouse');
     mv.type = 'button';
     mv.onclick = () => copyToGarden(m);
     r.append(txt, when, mv);
@@ -824,7 +824,7 @@ function scheduleDialog(r) {
   rep.onchange = sync;
   sync();
   form.append(msgL, row);
-  form.append(el('p', 'hint', `${helperName(r.name)} gets it like a message from you, once it finishes what it’s doing. It runs in the garden, with this app closed. If ${helperName(r.name)} is resting then, it gets it when it wakes.`));
+  form.append(el('p', 'hint', `${helperName(r.name)} gets it like a message from you, once it finishes what it’s doing. It runs in the greenhouse, with this app closed. If ${helperName(r.name)} is resting then, it gets it when it wakes.`));
   const go = el('button', 'btn primary', 'Schedule');
   go.type = 'submit';
   form.append(actionsRow(wbtn('Cancel', 'ghost', () => dismiss($('#wizard'))), go));
@@ -976,7 +976,7 @@ function startupEl(r) {
   }
   box.append(head);
   if (!d) {
-    box.append(el('div', 'su-detail', r.stage ? cap(r.stage) : 'Asking the garden…'));
+    box.append(el('div', 'su-detail', r.stage ? cap(r.stage) : 'Asking the greenhouse…'));
     return box;
   }
   const ol = el('ol', 'su-steps');
@@ -1377,7 +1377,7 @@ function monitorEl(r) {
         plan.append(meter(`${name}, ${windowName(w.minutes)}`, used, 100, `${Math.round(used)}% used${w.resetsAt && used ? `, ${whenReset(w.resetsAt)}` : ''}`));
       }
     }
-    plan.append(el('p', 'hint', 'Shared by every helper in the garden on the same account.'));
+    plan.append(el('p', 'hint', 'Shared by every helper in the greenhouse on the same account.'));
   }
   return box;
 }
@@ -1434,7 +1434,7 @@ function sizeDialog(r) {
     slider.value = String(cur ? Math.min(cur, max) : Math.min(max, Math.max(step, Math.floor(max / 2 / step) * step)));
     const show = () => {
       slider.disabled = auto.checked;
-      out.textContent = auto.checked ? 'Garden default' : says(Number(slider.value));
+      out.textContent = auto.checked ? 'Greenhouse default' : says(Number(slider.value));
       box.classList.toggle('auto', auto.checked);
     };
     slider.oninput = show;
@@ -1549,7 +1549,7 @@ function helperMenu(r) {
   if (!r.command && r.phase !== 'Done') items.push(['MCP servers…', '', () => mcpDialog(r)]);
   if (keepable(r)) items.push([keepingOn(r) ? 'Stop keeping going' : 'Don’t stop until done', '', () => setKeep(r, !keepingOn(r))]);
   items.push(['Send to another helper…', '', () => deliverDialog(r)]);
-  if (!r.command && otherGardens(r.key).length) items.push(['Copy to another garden…', '', () => copyDialog(r)]);
+  if (!r.command && otherGardens(r.key).length) items.push(['Copy to another greenhouse…', '', () => copyDialog(r)]);
   if (!r.command) items.push(['Copy to this Mac…', '', () => copyHome(r)]);
   items.push(['Export conversation…', '', () => App.ExportConversation(t, r.name).then((p) => { if (p) toast(`Saved to ${p.replace(/^\/Users\/[^/]+/, '~')}`); }, (e) => toast(friendly(e), true))]);
   items.push(['Copy session ID', '', () => navigator.clipboard?.writeText(r.name).then(() => toast('Copied'))]);
@@ -1921,15 +1921,15 @@ function renderFullChat(inner, r, tx) {
 }
 
 /* A helper that stopped on an error gets a way forward where the error
-   is: allow the sites its garden turned away (the usual cause when the
-   garden only lets helpers reach sites you allow), and start it again. */
+   is: allow the sites its greenhouse turned away (the usual cause when the
+   greenhouse only lets helpers reach sites you allow), and start it again. */
 function stuckEl(r) {
   const box = el('div', 'problem stuck');
   box.append(el('p', '', r.message || `${helperName(r.name)} stopped on an error.`));
   const t = targetOf(r.key);
   const hh = state.health[r.key];
   if (!hh?.gs) {
-    // Read the garden's settings once, then draw again with them.
+    // Read the greenhouse's settings once, then draw again with them.
     gardenHealth({ target: t }).then((h) => { if (h.gs && selectedRow()?.name === r.name) { $('#pane-body').dataset.for = ''; renderPane(); } });
   }
   const eg = hh?.gs?.egress;
@@ -2451,12 +2451,12 @@ async function deleteGarden(g, f, btn) {
   const yes = g.local
     ? await ask({
       title: `Delete ${name}?`,
-      body: `This deletes the garden’s virtual machine on this Mac, with ${n ? helpers + ', their' : 'all'} files and conversations. Work not pulled or pushed is lost. This can’t be undone.`,
-      ok: 'Delete garden', type: name,
+      body: `This deletes the greenhouse’s virtual machine on this Mac, with ${n ? helpers + ', their' : 'all'} files and conversations. Work not pulled or pushed is lost. This can’t be undone.`,
+      ok: 'Delete greenhouse', type: name,
     })
     : await ask({
       title: `Remove ${name} from this app?`,
-      body: `Nothing is deleted on ${g.where || 'that computer'}: ${n ? `its ${helpers} keep running there, and ` : ''}you can add it again later. It also leaves tiny’s list of gardens on this Mac.`,
+      body: `Nothing is deleted on ${g.where || 'that computer'}: ${n ? `its ${helpers} keep running there, and ` : ''}you can add it again later. It also leaves tiny’s list of greenhouses on this Mac.`,
       ok: 'Remove',
     });
   if (!yes) return;
@@ -2497,7 +2497,7 @@ function actionDetails(a) {
     if (typeof v !== 'string') warn.push(`“${k}” isn’t plain text; it’s shown as sent.`);
     rows.push([isKnown(k) ? known[k] : k, typeof v === 'string' ? v : JSON.stringify(v, null, 2)]);
   }
-  if (a.type === 'createSession' && p.image) warn.push('It asks for its own container image, not the garden’s default.');
+  if (a.type === 'createSession' && p.image) warn.push('It asks for its own container image, not the greenhouse’s default.');
   if (a.type === 'createSession' && p.user) warn.push(`It asks to run as user ${p.user}.`);
   if (!kind) warn.push(`The app doesn’t know “${a.type}” requests; read the details before allowing.`);
   return { title: kind ? kind.title(p) : a.type, rows, warn };
@@ -3006,7 +3006,7 @@ function bytesLabel(n) {
 // copiedFrom says where a copy came from, in words.
 function copiedFrom(c) {
   if (!c.fromKey) return `this Mac, ${c.from.replace(/^\/Users\/[^/]+/, '~')}`;
-  return `${helperName(c.from)} in ${gardenName(targetOf(c.fromKey)) || 'another garden'}`;
+  return `${helperName(c.from)} in ${gardenName(targetOf(c.fromKey)) || 'another greenhouse'}`;
 }
 
 // copiedList is the body of a summary: counts, the top of the project,
@@ -3059,7 +3059,7 @@ async function copyHome(r) {
     if (!m?.dest) return;
     const where = m.dest.replace(/^\/Users\/[^/]+/, '~');
     const body = el('div', 'copied-dialog');
-    body.append(el('p', '', `In ${where}. ${helperName(r.name)} is resting in its garden.`), copiedList({ ...m.copied, leftBehind: true }));
+    body.append(el('p', '', `In ${where}. ${helperName(r.name)} is resting in its greenhouse.`), copiedList({ ...m.copied, leftBehind: true }));
     const done = wbtn('Done', 'primary', () => $('#wizard').close());
     if (m.resume) {
       const cmd = `cd ${JSON.stringify(m.dest)} && ${m.resume}`;
@@ -3091,7 +3091,7 @@ function copyDialog(r) {
   const go = el('button', 'btn primary', 'Copy');
   go.type = 'submit';
   form.append(to,
-    el('p', 'hint', `A new helper there gets ${helperName(r.name)}’s project (uncommitted changes included) and conversation, and carries on where it left off, with that garden’s sign-ins. ${helperName(r.name)} is paused, not removed: remove it once you’re happy. You’ll see what arrived above the new helper’s conversation.`),
+    el('p', 'hint', `A new helper there gets ${helperName(r.name)}’s project (uncommitted changes included) and conversation, and carries on where it left off, with that greenhouse’s sign-ins. ${helperName(r.name)} is paused, not removed: remove it once you’re happy. You’ll see what arrived above the new helper’s conversation.`),
     actionsRow(wbtn('Cancel', 'ghost', () => dismiss($('#wizard'))), go));
   form.onsubmit = async (e) => {
     e.preventDefault();
@@ -3105,7 +3105,7 @@ function copyDialog(r) {
       select(keyOf(t), name);
     } catch (err) { toast(friendly(err), true); go.disabled = false; }
   };
-  wizard(el('h2', '', `Copy ${helperName(r.name)} to another garden`), form);
+  wizard(el('h2', '', `Copy ${helperName(r.name)} to another greenhouse`), form);
 }
 
 /* Modals: one rule for every dialog. A click on the dimmed area, Esc or
@@ -3283,7 +3283,7 @@ function sandboxFact(cls, on) {
   const f = el('span', cls, on ? 'Sandboxed' : 'Not sandboxed');
   f.title = on
     ? 'New helpers run under gVisor, a separate kernel between them and this machine. A helper that breaks out of its container still can’t reach the machine itself. Some tools run a little slower.'
-    : 'Helpers run in ordinary containers: confined, but sharing this machine’s kernel. Where the garden has gVisor installed, the sandbox puts a separate kernel between them.';
+    : 'Helpers run in ordinary containers: confined, but sharing this machine’s kernel. Where the greenhouse has gVisor installed, the sandbox puts a separate kernel between them.';
   return f;
 }
 
@@ -3364,7 +3364,7 @@ function gardenRow(g, f, h, gs) {
     b.onclick = () => openNew(t);
     const set = el('button', 'icon-btn', '');
     set.setAttribute('aria-label', `${gardenName(t)} settings`);
-    set.title = 'Garden settings';
+    set.title = 'Greenhouse settings';
     set.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="15" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
     set.onclick = () => gardenSettings(t);
     actions.append(b, set);
@@ -3392,7 +3392,7 @@ function gardenNotes(g, f, h, gs, done = () => {}) {
   const out = [];
   if (asleep) h = null;
   if (n?.diskPressure) notes.push(['bad', 'Out of disk: new helpers can’t start until space is freed on this computer.']);
-  if (h && (h.runtimeMissing || []).length) notes.push(['', 'An update is available for this garden.', 'Update', async () => { await App.UpgradeRuntime(t); toast('Updated'); state.health = {}; renderGardens(); }]);
+  if (h && (h.runtimeMissing || []).length) notes.push(['', 'An update is available for this greenhouse.', 'Update', async () => { await App.UpgradeRuntime(t); toast('Updated'); state.health = {}; renderGardens(); }]);
   if (h && !h.sandbox && h.sandboxAvailable) notes.push(['', 'Helpers here run without the sandbox, though it’s installed.', 'Turn on', async () => { await App.SetSandbox(t, true); toast('Sandbox on: new helpers run sealed off'); state.health = {}; renderGardens(); }]);
   if (h && h.signIn === 'none') notes.push(['', 'Helpers can’t sign in here yet.', 'copy']);
   const fresh = unseenRefusals(t, gs);
@@ -3461,7 +3461,7 @@ async function renderGardenPage(g) {
 
   const back = el('button', 'gp-back');
   back.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M15 6l-6 6 6 6" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  back.append('Gardens');
+  back.append('Greenhouses');
   back.onclick = () => { state.garden = null; renderGardens(); };
   out.push(back);
 
@@ -3488,7 +3488,7 @@ async function renderGardenPage(g) {
   if (asleep) {
     // Advanced isn't reachable while asleep: an unreachable garden can
     // still be removed from here.
-    const del = el('button', 'btn ghost danger-text', g.local ? 'Delete garden…' : 'Remove…');
+    const del = el('button', 'btn ghost danger-text', g.local ? 'Delete greenhouse…' : 'Remove…');
     del.onclick = () => deleteGarden(g, f, del);
     acts.append(del);
   }
@@ -3498,11 +3498,11 @@ async function renderGardenPage(g) {
   const tab = asleep ? 'overview' : state.gardenTab;
   let gs = hh.gs;
   if (tab !== 'overview' && !gs) {
-    try { gs = hh.gs = await App.GardenSettings(t); } catch (e) { out.push(el('div', 'gv-note', `Couldn’t read this garden’s settings: ${friendly(e)}`)); $('#gp').replaceChildren(...out); return; }
+    try { gs = hh.gs = await App.GardenSettings(t); } catch (e) { out.push(el('div', 'gv-note', `Couldn’t read this greenhouse’s settings: ${friendly(e)}`)); $('#gp').replaceChildren(...out); return; }
   }
   if (tab === 'internet') markRefusalsSeen(t, gs);
   const notes = gardenNotes(g, f, hh.h, gs);
-  if (asleep) notes.push(el('div', 'gv-note', g.local ? 'This garden’s computer is asleep. Wake it to see and start helpers.' : `Can’t reach this garden: ${f.error}`));
+  if (asleep) notes.push(el('div', 'gv-note', g.local ? 'This greenhouse’s computer is asleep. Wake it to see and start helpers.' : `Can’t reach this greenhouse: ${f.error}`));
   if (notes.length) { const n = el('div', 'gp-notes'); n.append(...notes); out.push(n); }
   if (!asleep) out.push(gardenTabs(t, gs));
   if (tab !== 'overview') {
@@ -3546,7 +3546,7 @@ async function renderGardenPage(g) {
     }
     if (m.dead) {
       const it = el('div', 'gp-problem');
-      it.append(el('span', '', `${m.dead} old container${m.dead === 1 ? '' : 's'} left over from restarts or a full disk. They use nothing but clutter the garden; each was already replaced.`));
+      it.append(el('span', '', `${m.dead} old container${m.dead === 1 ? '' : 's'} left over from restarts or a full disk. They use nothing but clutter the greenhouse; each was already replaced.`));
       const b = el('button', 'btn small', 'Clean up');
       b.onclick = () => run('', async () => {
         const n = await App.CleanUp(t);
@@ -3618,8 +3618,8 @@ function gpSection(title) {
 const DISK_WARN_USED = 0.85;
 const diskLow = (n) => n.diskTotalGB > 0 && 1 - n.diskFreeGB / n.diskTotalGB > DISK_WARN_USED;
 function diskSay(n) {
-  if (n.diskPressure) return 'Out of disk: new helpers can’t start until space is freed. Clean up old containers on the garden page.';
-  if (diskLow(n)) return 'Getting low: below about 10% free, Kubernetes stops starting helpers. Clean up old containers on the garden page.';
+  if (n.diskPressure) return 'Out of disk: new helpers can’t start until space is freed. Clean up old containers on the greenhouse page.';
+  if (diskLow(n)) return 'Getting low: below about 10% free, Kubernetes stops starting helpers. Clean up old containers on the greenhouse page.';
   return 'Plenty of room. Kubernetes stops starting helpers only below about 10–15% free.';
 }
 
@@ -3692,7 +3692,7 @@ function dismissRefusal(t, r) {
 
 const EGRESS = {
   open: ['Anywhere', 'Helpers can reach any address on any port.'],
-  fenced: ['Web only', 'Helpers can reach websites (ports 80 and 443) and nothing else outside this garden.'],
+  fenced: ['Web only', 'Helpers can reach websites (ports 80 and 443) and nothing else outside this greenhouse.'],
   allowlist: ['Sites you allow', 'Helpers reach only the sites below. Everything else is refused and listed here for you to decide.'],
 };
 
@@ -3840,7 +3840,7 @@ function assistCard(t, agent, gs, mac) {
   const missing = eg.mode === 'allowlist' ? spec.hosts.filter((h) => !allowedBy(eg.hosts, h)) : [];
   if (st.on && missing.length && !ui) {
     const w = el('div', 'as-warn');
-    const say = el('span', '', missing.length === 1 ? `Needs ${missing[0]}, which this garden doesn’t allow yet.` : `Needs ${missing.length} sites this garden doesn’t allow yet.`);
+    const say = el('span', '', missing.length === 1 ? `Needs ${missing[0]}, which this greenhouse doesn’t allow yet.` : `Needs ${missing.length} sites this greenhouse doesn’t allow yet.`);
     say.title = missing.join('\n');
     w.append(say, gsBtn(missing.length === 1 ? 'Allow it' : 'Allow them', gsAct(t, async () => { for (const h of missing) await App.AllowHost(t, h); }, 'Allowed: live in a minute or two')));
     card.append(w);
@@ -3850,15 +3850,15 @@ function assistCard(t, agent, gs, mac) {
     const w = el('div', 'signin-wait');
     const say = { waiting: 'Finish signing in in your browser. This carries on by itself.', downloading: `${gardenName(t)} is downloading the assistant first (about 1 GB, once). The sign-in page opens right after.` }[ui.step] || `Getting a sign-in page from ${gardenName(t)}…`;
     w.append(el('span', 'spinner', ''), el('p', '', say));
-    card.append(w, el('p', 'hint', `Your password goes only to ${a.vendor}. The sign-in stays in this garden, not on this Mac.`),
+    card.append(w, el('p', 'hint', `Your password goes only to ${a.vendor}. The sign-in stays in this greenhouse, not on this Mac.`),
       gsRow(gsBtn('Cancel', () => App.AgentSignInCancel())));
     return card;
   }
   if (ui?.mode === 'allow') {
     const list = el('ul', 'hostlist');
     for (const h of ui.hosts) list.append(el('li', '', el('code', '', h)));
-    card.append(el('p', '', 'Signing in needs these sites, which this garden doesn’t allow yet:'), list,
-      el('p', 'hint', `${a.name} helpers need them too. The change takes about a minute to reach the garden.`),
+    card.append(el('p', '', 'Signing in needs these sites, which this greenhouse doesn’t allow yet:'), list,
+      el('p', 'hint', `${a.name} helpers need them too. The change takes about a minute to reach the greenhouse.`),
       gsRow(gsBtn('Allow and sign in', async () => {
         try { for (const h of ui.hosts) await App.AllowHost(t, h); } catch (e) { toast(friendly(e), true); return; }
         signInHere(t, agent);
@@ -3919,7 +3919,7 @@ function accountsEl(t, gs) {
   box.append(el('b', '', 'Accounts'));
   const ui = assistUI[uiKey(t, 'claude-account')];
   if (m.mode !== 'gateway') {
-    box.append(el('p', 'hint', 'Add another Claude account and helpers carry on with it when this one reaches its usage limit. That needs the key kept out of helpers, so the garden’s site filter can switch keys without restarting them.'));
+    box.append(el('p', 'hint', 'Add another Claude account and helpers carry on with it when this one reaches its usage limit. That needs the key kept out of helpers, so the greenhouse’s site filter can switch keys without restarting them.'));
     const go = gsBtn('Keep the key out of helpers', gsAct(t, () => App.SetGateway(t, true), 'Key moved: now add another account'));
     if (eg.mode !== 'allowlist') { go.disabled = true; box.append(el('p', 'hint', 'First set Internet to “Sites you allow”: the filter is where the keys live.')); }
     box.append(gsRow(go));
@@ -3992,7 +3992,7 @@ function accountsEl(t, gs) {
 
 function assistantsTab(t, gs, mac) {
   const sec = el('section', 'gp-sec');
-  sec.append(el('p', 'gp-lead', 'Each assistant signs in with your own account. The sign-in stays in this garden; helpers use it while they work.'));
+  sec.append(el('p', 'gp-lead', 'Each assistant signs in with your own account. The sign-in stays in this greenhouse; helpers use it while they work.'));
   const grid = el('div', 'as-grid');
   grid.append(...['claude', 'codex', 'gemini'].map((a) => assistCard(t, a, gs, mac)));
   sec.append(grid);
@@ -4085,8 +4085,8 @@ function advancedTab(t, gs, h, g, f) {
       sb.append(el('p', '', 'Off. Helpers run in ordinary containers: confined, but sharing this machine’s kernel. gVisor is installed here, so new helpers can run sealed off. Some tools run a little slower.'),
         gsRow(gsBtn('Turn on', gsAct(t, () => App.SetSandbox(t, true), 'Sandbox on: new helpers run sealed off'), 'btn small primary')));
     } else {
-      sb.append(el('p', '', 'Not available. This garden’s computer doesn’t have gVisor installed, so helpers run in ordinary containers, confined but sharing its kernel.'),
-        el('p', 'hint', 'Gardens created with “Extra isolation” have it. Installing it on an existing computer needs its own setup; see the docs.'));
+      sb.append(el('p', '', 'Not available. This greenhouse’s computer doesn’t have gVisor installed, so helpers run in ordinary containers, confined but sharing its kernel.'),
+        el('p', 'hint', 'Greenhouses created with “Extra isolation” have it. Installing it on an existing computer needs its own setup; see the docs.'));
     }
     sb.append(el('p', 'hint', 'A single helper can opt out under New helper → Advanced.'));
     box.append(sb);
@@ -4094,10 +4094,10 @@ function advancedTab(t, gs, h, g, f) {
   const gw = el('section', 'gp-sec gs-sec');
   gw.append(el('h2', '', 'Keep the Claude key out of helpers'));
   if (m.mode === 'gateway') {
-    gw.append(el('p', '', 'On. Your key stays in this garden’s site filter, which adds it to Claude requests on the way out. Helpers never hold it.'),
+    gw.append(el('p', '', 'On. Your key stays in this greenhouse’s site filter, which adds it to Claude requests on the way out. Helpers never hold it.'),
       gsRow(gsBtn('Give helpers the key again', gsAct(t, () => App.SetGateway(t, false), 'Helpers hold the key again: new ones pick it up'))));
   } else {
-    gw.append(el('p', '', 'Off. Each Claude helper holds the key while it works. With this on, the key stays in the garden’s site filter instead.'));
+    gw.append(el('p', '', 'Off. Each Claude helper holds the key while it works. With this on, the key stays in the greenhouse’s site filter instead.'));
     const on = gsBtn('Turn on', gsAct(t, () => App.SetGateway(t, true), 'Key moved: new helpers never hold it'));
     if (m.mode !== 'stored') { on.disabled = true; on.title = 'Sign Claude in first'; }
     if (eg.mode !== 'allowlist') { on.disabled = true; gw.append(el('p', 'hint', 'Needs Internet set to “Sites you allow”: the filter is where the key lives.')); }
@@ -4114,14 +4114,14 @@ function advancedTab(t, gs, h, g, f) {
       gsBtn('Turn off federation', gsAct(t, () => App.ClearFederation(t), 'Federation off: helpers use a stored key')),
     ));
   } else {
-    fed.append(el('p', '', 'For teams on the Claude Console: helpers sign in with this garden’s identity, and no key is stored anywhere.'));
+    fed.append(el('p', '', 'For teams on the Claude Console: helpers sign in with this greenhouse’s identity, and no key is stored anywhere.'));
     const form = el('form', 'gs-fed');
     form.append(
       field('Federation rule', 'rule', { placeholder: 'fdrl_…', required: true }),
       field('Organization', 'organization', { placeholder: 'the organization ID from the Claude Console', required: true }),
       field('Service account', 'serviceAccount', { placeholder: 'svac_…' }, 'optional'),
       field('Workspace', 'workspace', { placeholder: 'wrkspc_…' }, 'needed when the rule covers several'),
-      el('p', 'hint', 'Create the rule in the Claude Console for this garden’s service account tokens. None of these IDs is a secret.'),
+      el('p', 'hint', 'Create the rule in the Claude Console for this greenhouse’s service account tokens. None of these IDs is a secret.'),
     );
     const save = el('button', 'btn small', 'Use federation');
     save.type = 'submit';
@@ -4140,11 +4140,11 @@ function advancedTab(t, gs, h, g, f) {
   if (g) {
     const n = (f?.rows || []).length;
     const del = el('section', 'gp-sec gs-sec gs-danger');
-    del.append(el('h2', '', g.local ? 'Delete this garden' : 'Remove this garden'));
+    del.append(el('h2', '', g.local ? 'Delete this greenhouse' : 'Remove this greenhouse'));
     del.append(el('p', '', g.local
       ? `Deletes its virtual machine on this Mac${n ? `, with ${n === 1 ? 'its helper' : `its ${n} helpers`}, their files and conversations` : ''}. This can’t be undone.`
       : `Takes it off this app. Nothing is deleted on ${g.where || 'that computer'}${n ? `: its helpers keep running there` : ''}, and you can add it again later.`));
-    const b = gsBtn(g.local ? 'Delete garden…' : 'Remove…', () => deleteGarden(g, f, b), 'btn small danger');
+    const b = gsBtn(g.local ? 'Delete greenhouse…' : 'Remove…', () => deleteGarden(g, f, b), 'btn small danger');
     del.append(gsRow(b));
     box.append(del);
   }
@@ -4155,13 +4155,14 @@ function advancedTab(t, gs, h, g, f) {
 
 function setView(v) {
   state.view = v;
-  $('#app').classList.toggle('gardens', v === 'gardens');
+  // Gardens and Settings are whole pages: no helper list beside them.
+  $('#app').classList.toggle('gardens', v === 'gardens' || v === 'settings');
   $('#gardens-view').hidden = v !== 'gardens';
+  $('#settings-view').hidden = v !== 'settings';
   for (const b of document.querySelectorAll('.rail-btn[data-view]')) b.setAttribute('aria-current', String(b.dataset.view === v));
-  if (v === 'gardens') { closeTerminal(); renderGardens(); } else { renderPane(); }
+  if (v === 'gardens') { closeTerminal(); renderGardens(); } else if (v === 'settings') { closeTerminal(); renderSettings(); } else { renderPane(); }
 }
 for (const b of document.querySelectorAll('.rail-btn[data-view]')) b.onclick = () => { state.garden = null; setView(b.dataset.view); };
-$('#settings-btn').onclick = openSettings;
 $('#help').onclick = (e) => {
   e.stopPropagation();
   openMenu($('#help'), [
@@ -4242,39 +4243,46 @@ function phoneSection(st) {
   return box;
 }
 
-function openSettings() {
-  Promise.all([App.GetSettings(), App.Updater(), App.PhoneStatus()]).then(([cur, updater, phone]) => {
-    const form = el('form');
-    form.style.cssText = 'padding:0;display:flex;flex-direction:column;gap:12px';
-    const check = (name, label, on) => {
-      const l = el('label', 'check');
-      const c = el('input');
-      c.type = 'checkbox'; c.name = name; c.checked = !!on;
-      l.append(c, label);
-      return l;
+// renderSettings draws the Settings page. Each switch saves the moment
+// it changes: a page has no Save button to forget.
+async function renderSettings() {
+  const page = $('#sv');
+  let cur, updater, phone;
+  try { [cur, updater, phone] = await Promise.all([App.GetSettings(), App.Updater(), App.PhoneStatus()]); } catch (err) {
+    page.replaceChildren(el('p', 'gv-note', `Couldn’t read the settings: ${friendly(err)}`));
+    return;
+  }
+  if (state.view !== 'settings') return;
+  const vals = { openAtLogin: !!cur.openAtLogin, startVMs: !!cur.startVMs, checkUpdates: !!cur.checkUpdates, autoUpdate: !!cur.autoUpdate };
+  const check = (name, label) => {
+    const l = el('label', 'check');
+    const c = el('input');
+    c.type = 'checkbox'; c.name = name; c.checked = vals[name];
+    c.onchange = async () => {
+      vals[name] = c.checked;
+      try { await App.SaveSettings({ ...vals }); toast('Saved'); } catch (err) { vals[name] = !c.checked; c.checked = !c.checked; toast(friendly(err), true); }
     };
-    form.append(
-      check('openAtLogin', 'Open Tiny Systems when you log in', cur.openAtLogin),
-      check('startVMs', 'Start this Mac’s gardens when the app opens', cur.startVMs),
-      check('checkUpdates', 'Tell me when a new version is out', cur.checkUpdates),
-      ...(updater ? [check('autoUpdate', 'Install updates automatically when the app quits', cur.autoUpdate)] : []),
-      el('p', 'hint', 'Closing the window keeps Tiny Systems running, so helpers can still reach you. Quit with ⌘Q.'),
-    );
-    form.append(phoneSection(phone));
-    const save = el('button', 'btn primary', 'Save');
-    save.type = 'submit';
-    form.append(actionsRow(wbtn('Cancel', 'ghost', () => dismiss($('#wizard'))), save));
-    form.onsubmit = async (ev) => {
-      ev.preventDefault();
-      const d = new FormData(form);
-      try {
-        await App.SaveSettings({ openAtLogin: d.has('openAtLogin'), startVMs: d.has('startVMs'), checkUpdates: d.has('checkUpdates'), autoUpdate: d.has('autoUpdate') });
-        $('#wizard').close();
-        toast('Settings saved');
-      } catch (err) { toast(friendly(err), true); }
-    };
-    wizard(el('h2', '', 'Settings'), form);
-  }).catch((err) => toast(friendly(err), true));
+    l.append(c, label);
+    return l;
+  };
+  const head = el('header', 'gv-head');
+  const words = el('div');
+  words.append(el('h1', '', 'Settings'), el('p', '', 'How Tiny Systems behaves on this Mac.'));
+  head.append(words);
+  const section = (title, ...body) => {
+    const sc = el('section', 'sv-card');
+    sc.append(el('h2', '', title), ...body);
+    return sc;
+  };
+  page.replaceChildren(head,
+    section('This Mac',
+      check('openAtLogin', 'Open Tiny Systems when you log in'),
+      check('startVMs', 'Start this Mac’s greenhouses when the app opens'),
+      el('p', 'hint sv-hint', 'Closing the window keeps Tiny Systems running, so helpers can still reach you. Quit with ⌘Q.')),
+    section('Updates',
+      check('checkUpdates', 'Tell me when a new version is out'),
+      ...(updater ? [check('autoUpdate', 'Install updates automatically when the app quits')] : [])),
+    section('Phone', phoneSection(phone)));
 }
 
 function renderBadge() {
@@ -4327,7 +4335,7 @@ function openNew(target) {
   sel.replaceChildren(...live.map((t) => new Option(gardenName(t), keyOf(t))));
   const pick = target ? keyOf(target) : state.sel?.key;
   if (pick && live.some((t) => keyOf(t) === pick)) sel.value = pick;
-  if (!live.length) { toast('Add a garden first: that’s where helpers live.', true); return; }
+  if (!live.length) { toast('Add a greenhouse first: that’s where helpers live.', true); return; }
   setSource('git');
   newFolder = null;
   showFolder();
@@ -4575,7 +4583,7 @@ const wbtn = (label, cls, fn) => { const b = el('button', `btn ${cls}`, label); 
 // slug turns whatever name was typed ("Home Garden") into the form
 // computers and Kubernetes accept ("home-garden").
 function slug(name) {
-  return name.trim().toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'garden';
+  return name.trim().toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'greenhouse';
 }
 
 function field(label, name, attrs = {}, opt) {
@@ -4621,7 +4629,7 @@ const SIGN_IN = {
 async function accountSignIn(t, agent, done, back) {
   const a = SIGN_IN[agent];
   const status = el('p', 'lead', `Getting a sign-in page from ${gardenName(t)}…`);
-  const note = el('p', 'hint', `Your browser opens ${a.vendor}’s sign-in page. Your password goes only to ${a.vendor}; the garden keeps the sign-in, not this Mac.`);
+  const note = el('p', 'hint', `Your browser opens ${a.vendor}’s sign-in page. Your password goes only to ${a.vendor}; the greenhouse keeps the sign-in, not this Mac.`);
   const spin = el('div', 'signin-wait');
   spin.append(el('span', 'spinner'), status);
   wizard(el('h2', '', `Sign in with ${a.account}`), spin, note,
@@ -4653,7 +4661,7 @@ function allowForSignIn(t, agent, hosts, done, back) {
   for (const h of hosts) list.append(el('li', '', el('code', '', h)));
   wizard(el('h2', '', 'Allow the sign-in'),
     el('p', 'lead', `${gardenName(t)} only lets helpers reach sites you allow. Signing in with ${SIGN_IN[agent].account} needs:`), list,
-    el('p', 'hint', 'Helpers need these too once they’re signed in. The change takes about a minute to reach the garden.'),
+    el('p', 'hint', 'Helpers need these too once they’re signed in. The change takes about a minute to reach the greenhouse.'),
     actionsRow(wbtn('Back', 'ghost', back), wbtn('Allow and sign in', 'primary', async () => {
       try { for (const h of hosts) await App.AllowHost(t, h); } catch (e) { toast(friendly(e), true); return; }
       accountSignIn(t, agent, done, back);
@@ -4671,7 +4679,7 @@ function stepWhere() {
   other.append(glyph('done', 22, { tile: true }), el('b', '', 'Another computer'), el('span', '', 'A computer at home or in the office that stays on. Helpers keep working while you’re away.'));
   other.onclick = () => stepDetails('remote');
   places.append(mac, other);
-  wizard(el('h2', '', 'Add a garden'), el('p', 'lead', 'Where should your helpers live?'), places, actionsRow(wbtn('Cancel', 'ghost', () => dismiss($('#wizard')))));
+  wizard(el('h2', '', 'Add a greenhouse'), el('p', 'lead', 'Where should your helpers live?'), places, actionsRow(wbtn('Cancel', 'ghost', () => dismiss($('#wizard')))));
 }
 
 function stepDetails(where) {
@@ -4718,7 +4726,7 @@ function stepDetails(where) {
   }
   adv.append(field('Namespace', 'namespace', { placeholder: 'tiny' }, 'optional'));
   form.append(adv);
-  const go = el('button', 'btn primary', 'Create garden');
+  const go = el('button', 'btn primary', 'Create greenhouse');
   go.type = 'submit';
   form.append(actionsRow(wbtn('Back', 'ghost', stepWhere), go));
   form.onsubmit = async (e) => {
@@ -4728,19 +4736,19 @@ function stepDetails(where) {
     const account = d.copyFrom === 'account';
     const token = d.copyFrom === 'paste' ? (d.token || '').trim() : '';
     if (where === 'mac') {
-      { const l = await App.Local(); if (!l.lima) { toast(l.hint || 'This Mac can’t run gardens yet.', true); return; } }
+      { const l = await App.Local(); if (!l.lima) { toast(l.hint || 'This Mac can’t run greenhouses yet.', true); return; } }
       grow({ local: true, name: slug(d.name), gvisor: !!d.gvisor, cpus: Number(d.cpus), memoryGB: Number(d.memoryGB), diskGB: Number(d.diskGB), copyFrom, token, account });
     } else {
       grow({ name: slug(d.name), host: d.host.trim(), user: d.user.trim(), port: Number(d.port) || 22, keyFile: (d.keyFile || '').trim(), sudoPassword: d.sudoPassword || '',
         namespace: (d.namespace || '').trim() || 'tiny', gvisor: !!d.gvisor, trustFingerprint: '', copyFrom, token, account });
     }
   };
-  wizard(el('h2', '', where === 'mac' ? 'Garden on this Mac' : 'Garden on another computer'), form);
+  wizard(el('h2', '', where === 'mac' ? 'Greenhouse on this Mac' : 'Greenhouse on another computer'), form);
 }
 
 const STEPS = [
   ['vm', 'Create a virtual machine'], ['connect', 'Connect'], ['preflight', 'Check the computer'], ['k3s', 'Install Kubernetes'],
-  ['gvisor', 'Install the sandbox'], ['kubeconfig', 'Save the connection'], ['runtime', 'Set up the garden'], ['credentials', 'Sign helpers in'],
+  ['gvisor', 'Install the sandbox'], ['kubeconfig', 'Save the connection'], ['runtime', 'Set up the greenhouse'], ['credentials', 'Sign helpers in'],
 ];
 
 function grow(req) {

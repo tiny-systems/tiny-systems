@@ -234,12 +234,12 @@ func (a *App) install(ctx context.Context, req InstallRequest, emit func(Install
 			}
 		}
 		if err != nil {
-			say("credentials", "warn", "couldn't sign helpers in: %v; add the key from Gardens", err)
+			say("credentials", "warn", "couldn't sign helpers in: %v; add the key from Greenhouses", err)
 		} else {
 			say("credentials", "ok", "helpers signed in")
 		}
 	} else {
-		say("credentials", "warn", "helpers aren't signed in yet: add a Claude key from Gardens")
+		say("credentials", "warn", "helpers aren't signed in yet: add a Claude key from Greenhouses")
 	}
 	a.mu.Lock()
 	delete(a.stores, t.Context+"/"+t.Namespace)

@@ -137,16 +137,16 @@ func (a *App) Diagnostics() string {
 		}
 		f := a.Fleet(t)
 		if f.ErrorText != "" {
-			w("Garden %s (%s/%s): unreachable: %s", t.Name, t.Context, t.Namespace, f.ErrorText)
+			w("Greenhouse %s (%s/%s): unreachable: %s", t.Name, t.Context, t.Namespace, f.ErrorText)
 			continue
 		}
 		h, err := a.Health(t)
 		if err != nil {
-			w("Garden %s: %d helpers, health: %v", t.Name, len(f.Rows), err)
+			w("Greenhouse %s: %d helpers, health: %v", t.Name, len(f.Rows), err)
 			continue
 		}
 		hb, _ := json.Marshal(h)
-		w("Garden %s (%s/%s): %d helpers, %d need you; health %s", t.Name, t.Context, t.Namespace, len(f.Rows), f.NeedsYou, hb)
+		w("Greenhouse %s (%s/%s): %d helpers, %d need you; health %s", t.Name, t.Context, t.Namespace, len(f.Rows), f.NeedsYou, hb)
 	}
 	if l, err := os.ReadFile(logPath()); err == nil {
 		lines := strings.Split(strings.TrimRight(string(l), "\n"), "\n")

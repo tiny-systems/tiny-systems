@@ -333,7 +333,7 @@ function actionParts(a) {
     if (!Object.hasOwn(p, k) || p[k] == null || p[k] === '') continue;
     rows.push([Object.hasOwn(known, k) ? known[k] : k, typeof p[k] === 'string' ? p[k] : JSON.stringify(p[k], null, 2)]);
   }
-  if (a.type === 'createSession' && p.image) warn.push('It asks for its own container image, not the garden’s default.');
+  if (a.type === 'createSession' && p.image) warn.push('It asks for its own container image, not the greenhouse’s default.');
   if (a.type === 'createSession' && p.user) warn.push(`It asks to run as user ${p.user}.`);
   if (!kind) warn.push(`Tiny Systems doesn’t know “${a.type}” requests; read the details before allowing.`);
   return { title: kind ? kind.title(p) : a.type, rows, warn };

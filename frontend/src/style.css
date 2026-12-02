@@ -1046,3 +1046,9 @@ button.gp-hrow:hover { background: var(--hover); }
 .gv-tips.bad .gv-tips-n { background: var(--red); color: #fff; }
 .gv-tips-list { display: flex; flex-direction: column; gap: 12px; margin-top: 6px; }
 .gv-tips-list .gv-note { grid-column: auto; font-size: 13px; flex-wrap: wrap; line-height: 1.45; }
+
+/* Settings: a page of its own, cards of switches that save as they change. */
+.sv { padding-bottom: 48px; }
+.sv-card { margin: 0 32px 14px; max-width: 916px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; }
+.sv-card h2 { font-size: 14px; font-weight: 600; margin: 0 0 2px; }
+.sv-hint { margin: -2px 0 0; }

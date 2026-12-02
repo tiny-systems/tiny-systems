@@ -31,7 +31,7 @@ func (a *App) MoveHelper(from Target, session string, to Target) (string, error)
 		return "", errNotInDemo
 	}
 	if keyOfTarget(from) == keyOfTarget(to) {
-		return "", errors.New("pick a different garden")
+		return "", errors.New("pick a different greenhouse")
 	}
 	src, row, err := a.findRow(from, session)
 	if err != nil {

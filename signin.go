@@ -67,7 +67,7 @@ func (a *App) SignIn(t Target, token string) error {
 
 func storeClaudeToken(ctx context.Context, c *fleet.Client, key, token string) error {
 	if f, err := c.FederationState(ctx); err == nil && f.On() {
-		return errors.New("this garden signs helpers in through Claude Console federation: no key is needed")
+		return errors.New("this greenhouse signs helpers in through Claude Console federation: no key is needed")
 	}
 	if kind, err := c.GatewayState(ctx); err == nil && kind != "" {
 		return c.StoreGatewayCredential(ctx, key, token)

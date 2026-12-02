@@ -27,7 +27,7 @@ func startStage(p *corev1.Pod, node *corev1.Node) (stage string, ready bool) {
 	for _, c := range p.Status.Conditions {
 		if c.Type == corev1.PodScheduled && c.Status != corev1.ConditionTrue {
 			if c.Reason == corev1.PodReasonUnschedulable && c.Message != "" {
-				return "waiting for room on the garden: " + c.Message, false
+				return "waiting for room on the greenhouse: " + c.Message, false
 			}
 			return "waiting for a machine", false
 		}
@@ -59,7 +59,7 @@ func startStage(p *corev1.Pod, node *corev1.Node) (stage string, ready bool) {
 			img = images[cs.Name]
 		}
 		if node != nil && img != "" && !held[img] {
-			return "downloading " + shortImage(img) + " (the first helper on a garden waits for this)", true
+			return "downloading " + shortImage(img) + " (the first helper on a greenhouse waits for this)", true
 		}
 		return "", true
 	}

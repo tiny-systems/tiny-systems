@@ -13,11 +13,11 @@
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         <span class="rail-badge" id="rail-badge" hidden></span>
       </button>
-      <button class="rail-btn" data-view="gardens" aria-label="Gardens" title="Gardens">
+      <button class="rail-btn" data-view="gardens" aria-label="Greenhouses" title="Greenhouses">
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 20V10.5M12 13.5C8.5 13.6 6 11.4 5.6 7.6c3.7.1 6.2 2.2 6.4 5.9ZM12 11c.2-3.8 2.8-6.4 6.6-6.6-.2 4-2.8 6.4-6.6 6.6Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>
       </button>
       <div class="rail-fill"></div>
-      <button class="rail-btn" id="settings-btn" aria-label="Settings" title="Settings">
+      <button class="rail-btn" id="settings-btn" data-view="settings" aria-label="Settings" title="Settings">
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M10.3 3.5h3.4l.5 2.4c.6.2 1.2.6 1.7 1l2.3-.8 1.7 3-1.8 1.6a6.7 6.7 0 0 1 0 2l1.8 1.6-1.7 3-2.3-.8c-.5.4-1.1.8-1.7 1l-.5 2.4h-3.4l-.5-2.4c-.6-.2-1.2-.6-1.7-1l-2.3.8-1.7-3 1.8-1.6a6.7 6.7 0 0 1 0-2L4.1 9.1l1.7-3 2.3.8c.5-.4 1.1-.8 1.7-1Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
       </button>
       <button class="rail-btn" id="help" aria-label="Help" title="Help">
@@ -56,14 +56,20 @@
       <div id="gv-list">
         <header class="gv-head">
           <div>
-            <h1>Gardens</h1>
-            <p>Where your helpers live. Each garden is a computer they work on.</p>
+            <h1>Greenhouses</h1>
+            <p>Where your helpers live, sealed off from everything else. Each greenhouse is a computer they work on.</p>
           </div>
-          <button class="btn primary" id="add-garden">Add garden</button>
+          <button class="btn primary" id="add-garden">Add greenhouse</button>
         </header>
         <div class="gv-rows" id="gv-rows"></div>
       </div>
       <div class="gp" id="gp" hidden></div>
+    </section>
+
+    <!-- Settings: the app's own, on this Mac -->
+    <section class="gardens-view settings-view" id="settings-view" hidden>
+      <div class="pane-drag"></div>
+      <div class="sv" id="sv"></div>
     </section>
   </div>
 
@@ -71,7 +77,7 @@
     <form id="new-form" method="dialog">
       <h2>New helper</h2>
       <div class="row2 tight">
-        <label class="field">Garden <select name="garden" id="new-garden"></select></label>
+        <label class="field">Greenhouse <select name="garden" id="new-garden"></select></label>
         <label class="field" id="new-preset-row" hidden>Preset <select id="new-preset"></select></label>
       </div>
       <div class="field">Assistant
@@ -110,7 +116,7 @@
           <label class="field">CPUs <input name="cpu" placeholder="default" inputmode="decimal" autocomplete="off"></label>
           <label class="field">Memory GB <input name="memory" placeholder="default" inputmode="decimal" autocomplete="off"></label>
           <label class="field">Sandbox
-            <select name="sandbox"><option value="">Garden default</option><option value="gvisor">gVisor</option><option value="none">None</option></select>
+            <select name="sandbox"><option value="">Greenhouse default</option><option value="gvisor">gVisor</option><option value="none">None</option></select>
           </label>
         </div>
         <label class="field">Container image <input name="image" placeholder="default"></label>

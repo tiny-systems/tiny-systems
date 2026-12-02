@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Gardens are now **greenhouses**: the computers helpers live on, sealed off from everything else. Only the word changes; nothing to set up again.
+- **Settings is a page**, opened from the gear on the rail like Helpers and Greenhouses, instead of a window. Each switch saves the moment you change it.
 - Gardens: the notes under each garden (an update, refused sites, sign-in, disk) fold into one amber (i) beside its buttons, red when one is serious, with a count when there are several. Click it for the list, each with its button.
 
 ## 0.1.34

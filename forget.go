@@ -18,7 +18,7 @@ import (
 // config, and nothing on that computer changes.
 func (a *App) DeleteGarden(t Target, withVM bool) error {
 	if isDemo(t) {
-		return errors.New("the demo garden can't be deleted")
+		return errors.New("the demo greenhouse can't be deleted")
 	}
 	if withVM {
 		if !a.isLocalVM(t.Context) {

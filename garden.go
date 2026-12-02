@@ -345,7 +345,7 @@ func (a *App) CleanUp(t Target) (int, error) {
 }
 
 func demoMonitor() fleet.Monitor {
-	node := fleet.NodeUse{NodeHealth: fleet.NodeHealth{Name: "garden", Ready: true, DiskFreeGB: 61, DiskTotalGB: 100},
+	node := fleet.NodeUse{NodeHealth: fleet.NodeHealth{Name: "greenhouse", Ready: true, DiskFreeGB: 61, DiskTotalGB: 100},
 		CPUUsed: 1.3, CPUTotal: 4, MemUsedGB: 5.2, MemTotalGB: 8}
 	return fleet.Monitor{
 		Nodes: []fleet.NodeUse{node},

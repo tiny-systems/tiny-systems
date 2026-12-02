@@ -17,19 +17,19 @@ More at [tinysystems.io](https://tinysystems.io).
 
 ## How it works
 
-Helpers live in **gardens**. A garden is a computer they work on: a small
+Helpers live in **greenhouses**. A greenhouse is a computer they work on: a small
 virtual machine on this Mac, or another computer at home or in the office.
 Each helper runs in its own container on that computer (inside the gVisor
-sandbox when the garden has it), with outbound traffic limited to an
+sandbox when the greenhouse has it), with outbound traffic limited to an
 allow-list.
 
-The window has three parts: the rail (Helpers, Gardens), the list of
+The window has three parts: the rail (Helpers, Greenhouses), the list of
 helpers with what each is doing, and the conversation with the one you
 picked.
 
 - **Helpers.** Start one with a task, or with none and talk to it. Each row
   shows its state: working, needs you, finished, stuck, resting; the ones
-  that need you are listed first in each garden. A helper goes by the
+  that need you are listed first in each greenhouse. A helper goes by the
   name Claude Code gave its conversation (or the one set with `/rename`);
   **… → Rename…**, or a double-click on its name, gives it yours. **Chat**
   shows the whole conversation, read from the helper's own Claude Code or
@@ -57,8 +57,8 @@ picked.
   **… → MCP servers…** gives a helper MCP servers from this Mac (New helper
   offers them too) and signs it in to them through your browser.
   **… → Schedule a message…** sends a helper the same message every day,
-  on weekdays, once a week or every few hours, from the garden itself.
-  Rings beside each garden's name show how much of its Claude and ChatGPT
+  on weekdays, once a week or every few hours, from the greenhouse itself.
+  Rings beside each greenhouse's name show how much of its Claude and ChatGPT
   plans is used, the 5-hour limit outside and the week inside; hover for
   when each resets.
   Answer a
@@ -70,7 +70,7 @@ picked.
   what's uncommitted, what came with a copy and what it showed you, and
   opens or saves any file; **Shell** opens a plain command line on its
   files. A helper that stopped on an error says what to do in its chat:
-  **Allow** the sites its garden turned away around then, and **Start
+  **Allow** the sites its greenhouse turned away around then, and **Start
   again** on a fresh pod with the same files and conversation. Drop files on the conversation (or press the
   paper clip) to send them. When a helper asks permission to open a port
   or start another helper, the card says exactly what Allow does.
@@ -78,31 +78,31 @@ picked.
   (finished and stopped ones are left out, and the window says so),
   pass a note or a file from one helper to another, start a helper from
   a folder on this Mac (and continue its Claude Code or Codex
-  conversation; **On this Mac**, under the gardens, lists the recent ones
-  with **Copy to garden** on hover), copy a helper to another garden or back to
+  conversation; **On this Mac**, under the greenhouses, lists the recent ones
+  with **Copy to greenhouse** on hover), copy a helper to another greenhouse or back to
   this Mac (a card lists what arrived), and
   export a conversation as Markdown. Save New helper choices (project,
   assistant, model, size, sandbox) as a **preset** and pick it next time.
   When a helper wants to show you something (a screenshot,
   a chart, a report) it appears in the conversation, images inline; the
-  file stays on the garden until you open or save it. The + beside a
-  garden's name starts one there. A small mark beside each helper's
+  file stays on the greenhouse until you open or save it. The + beside a
+  greenhouse's name starts one there. A small mark beside each helper's
   name says which assistant runs it. **New helper** asks which assistant
   to run, Claude Code, Codex or Gemini, remembers the last one picked on each
-  garden, and says when that garden can't sign it in yet. A helper
+  greenhouse, and says when that greenhouse can't sign it in yet. A helper
   that's starting shows each stage (finding a machine, downloading its
   software, preparing the workspace, starting the agent) with the one
   it's on, and under **Details** what Kubernetes recorded about it and
-  the first lines it printed; the first one on a garden waits a minute
+  the first lines it printed; the first one on a greenhouse waits a minute
   or two while the helper image downloads.
-- **Gardens.** Add a garden on this Mac or on another computer, see how
+- **Greenhouses.** Add a greenhouse on this Mac or on another computer, see how
   each one is doing (disk, memory, runtime version, sign-in), with the fix
   beside what's wrong: start a stopped VM, upgrade the runtime, copy the
-  sign-in from another garden, turn the sandbox on. Each garden's
+  sign-in from another greenhouse, turn the sandbox on. Each greenhouse's
   **settings** (the sliders button) choose what its helpers may reach on
   the internet (anywhere, web only, or only the sites you allow), edit
   that list, and show the sites helpers were turned away from, each with
-  **Allow** and **Dismiss**; the Gardens view says when there are new
+  **Allow** and **Dismiss**; the Greenhouses view says when there are new
   ones. **Advanced** has the sandbox switch. The
   same sheet shows where the Claude key is kept and can replace or
   remove it, hold more Claude accounts that take over when one reaches
@@ -112,14 +112,14 @@ picked.
   `codex login` it opens in Terminal), or with an OpenAI API key. So does
   Gemini: with the Google login Gemini CLI saved on this Mac, or a Gemini
   API key.
-- **A garden's page.** Click a garden's name (in the list or on Gardens)
+- **A greenhouse's page.** Click a greenhouse's name (in the list or on Greenhouses)
   to open its own page: how busy its computer is (processor, memory,
   disk), what needs a look (a helper whose software won't download, one
   that keeps crashing, no room to start; old containers left over from
   restarts, with a **Clean up** button), and its helpers with what each
-  uses. **New helper** there starts one in this garden. **Delete garden**
-  (last on the Advanced tab, for a garden on this Mac) deletes its virtual machine with every helper
-  in it, after you type the garden's name; **Remove** (for a garden on
+  uses. **New helper** there starts one in this greenhouse. **Delete greenhouse**
+  (last on the Advanced tab, for a greenhouse on this Mac) deletes its virtual machine with every helper
+  in it, after you type the greenhouse's name; **Remove** (for a greenhouse on
   another computer) only takes it out of the app, and its helpers keep
   running there.
 - **Dialogs** close with a click outside them, Esc or Cancel; if you've
@@ -130,7 +130,7 @@ picked.
 - **Answer from your phone** (Settings): switch it on and scan the code
   with your phone. The page opens at `phone.tinysystems.io` and works
   anywhere your phone has internet, with nothing to install. It lists
-  what's waiting for you across every garden, with the same option
+  what's waiting for you across every greenhouse, with the same option
   buttons and Allow/Deny details as the window, plus each helper's
   conversation and a message box; **Turn on** gets you a notification
   when a helper needs you (on iPhone, add the page to the Home Screen
@@ -146,9 +146,9 @@ picked.
   when your tailnet has HTTPS certificates on) or Wi-Fi (unencrypted,
   with a warning). **Unpair phones** makes a new code and locks out the
   old one. The relay's source is `relay/`.
-- **Settings** (the cog on the left): open at login, start this Mac's gardens
+- **Settings** (the cog on the left): open at login, start this Mac's greenhouses
   when the app opens, update checks. **Copy diagnostics** puts a report
-  for support on the clipboard: versions, VMs, each garden's health and
+  for support on the clipboard: versions, VMs, each greenhouse's health and
   the end of the log (`~/Library/Logs/Tiny Systems/app.log`). It holds no
   keys.
 - **Updates.** The app updates itself with
@@ -160,7 +160,7 @@ picked.
   before installing anything. 0.1.0 and 0.1.1 don't have this yet: they
   show a Download button for the new version.
 
-## Adding a garden
+## Adding a greenhouse
 
 **On this Mac:** the app creates an Ubuntu VM with [Lima](https://lima-vm.io),
 which comes inside the app, and sets everything up in it. No folders from
@@ -173,7 +173,7 @@ and the gVisor sandbox, adds the cluster to `~/.kube/config` (keeping a
 backup), installs tiny's runtime with the egress allow-list on, and signs
 helpers in: with a Claude key you paste (a `claude setup-token` from a
 Claude subscription, or a Console API key), or the sign-in of another
-garden. The key goes straight into the garden, into the model gateway when
+greenhouse. The key goes straight into the greenhouse, into the model gateway when
 that's on; the app never logs it.
 
 What it's careful about:
@@ -191,7 +191,7 @@ What it's careful about:
 The app uses your kubeconfig and acts with your own credentials, exactly
 like the tiny CLI, through tiny's public
 [`pkg/fleet`](https://pkg.go.dev/github.com/tiny-systems/tiny/pkg/fleet)
-package. Gardens are tiny CLI profiles (`tiny profile save`). It reads
+package. Greenhouses are tiny CLI profiles (`tiny profile save`). It reads
 `~/.kube/config` plus any files named in `KUBECONFIG`.
 
 Build (Go 1.26, Node 22, [Wails](https://wails.io) v2.11):
@@ -210,7 +210,7 @@ Sparkle.framework (`scripts/fetch-sparkle.sh`, pinned by checksum); the
 app loads it when it's there, so a development build simply has no
 self-update.
 
-`wails dev` runs it with live reload. `TINY_DEMO=1` adds a demo garden with
+`wails dev` runs it with live reload. `TINY_DEMO=1` adds a demo greenhouse with
 a helper in every state, for working on the look without a cluster
 (`TINY_DEMO_SELECT=s-fern` opens one). `npm run build:web` in `frontend/`
 builds the same UI for the browser with a stand-in backend

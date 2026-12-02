@@ -65,7 +65,7 @@ func (a *App) AddSchedule(t Target, session string, sc agentsv1.Schedule) error 
 		return err
 	})
 	if errors.Is(err, fleet.ErrScheduleUnsupported) {
-		return errors.New("this garden runs an older tiny without schedules: press Update on its page in Gardens first")
+		return errors.New("this greenhouse runs an older tiny without schedules: press Update on its page in Greenhouses first")
 	}
 	return err
 }

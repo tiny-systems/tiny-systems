@@ -711,7 +711,7 @@ func (a *App) phoneTarget(ctx, ns string) (Target, error) {
 			return t, nil
 		}
 	}
-	return Target{}, errors.New("that garden isn’t in Tiny Systems on this Mac")
+	return Target{}, errors.New("that greenhouse isn’t in Tiny Systems on this Mac")
 }
 
 // phoneFleet reads every garden at once.

@@ -214,7 +214,7 @@ func (a *App) OpenShell(t Target, session string, cols, rows int) (string, error
 	}), nil
 }
 
-var errNotInDemo = errors.New("not available in the demo garden")
+var errNotInDemo = errors.New("not available in the demo greenhouse")
 
 // Interrupt stops what a helper is doing, like Esc at its prompt. It
 // keeps its conversation and waits for your next message.
