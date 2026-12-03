@@ -2,6 +2,7 @@
 
 ## 0.1.44
 
+- **Switching helpers shows no in-between chat.** The pane waited only for tiny's short record of the helper, drew a bare version of the chat from it, then redrew when the helper's own log arrived. It now waits for both behind a chat-shaped skeleton, and a helper you looked at before shows its conversation at once and catches up underneath.
 - **"Waiting" is gone.** A helper that finished its turn shows just what it last said: no state word in the list or above the chat. Every other state (Working, Needs you, Starting, Stuck, Resting, Asleep, Finished) still says so.
 - **A greenhouse on your network no longer shows as asleep right after launch.** After an update macOS holds the app off the local network for a few seconds while it checks the new build; a greenhouse that hasn't answered yet keeps its loading rows and is asked again every second for the first 20 seconds. Its failures go to the app's log, once each.
 

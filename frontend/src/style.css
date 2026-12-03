@@ -130,6 +130,16 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 .row.skel .sk-name { width: 62%; margin: 3px 0; }
 .row.skel .sk-prev { grid-column: 2; width: 84%; height: 8px; margin: 3px 0; }
 .row.skel .sk-tile, .row.skel .sk-bar { background: linear-gradient(90deg, var(--active) 30%, #2F3B30 50%, var(--active) 70%); background-size: 300% 100%; animation: sk-shine 1.4s ease-in-out infinite; }
+.chat-skel { display: flex; flex-direction: column; gap: 22px; padding: 18px 0; }
+.chat-skel .cs-helper { display: grid; grid-template-columns: 26px 1fr; gap: 10px; align-items: start; }
+.chat-skel .cs-you { display: flex; justify-content: flex-end; }
+.chat-skel .cs-you .cs-lines { width: 44%; align-items: flex-end; }
+.chat-skel .cs-you .cs-bar { height: 34px; border-radius: 14px; width: 100% !important; }
+.chat-skel .cs-lines { display: flex; flex-direction: column; gap: 8px; }
+.chat-skel .cs-tile { width: 26px; height: 26px; border-radius: 8px; }
+.chat-skel .cs-bar { height: 11px; border-radius: 6px; }
+.chat-skel .cs-tile, .chat-skel .cs-bar { background: linear-gradient(90deg, var(--active) 30%, #2F3B30 50%, var(--active) 70%); background-size: 300% 100%; animation: sk-shine 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .chat-skel .cs-tile, .chat-skel .cs-bar { animation: none; } }
 @keyframes sk-shine { from { background-position: 100% 0; } to { background-position: 0 0; } }
 @media (prefers-reduced-motion: reduce) { .row.skel .sk-tile, .row.skel .sk-bar { animation: none; } }
 .row[aria-current="true"] { background: var(--active); }

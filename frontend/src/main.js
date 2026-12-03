@@ -581,8 +581,13 @@ function select(key, name, mode = 'chat') {
   state.mode = mode;
   // Switch at once: the new helper's pane shows straight away, loading,
   // never the previous helper's conversation while this one's arrives.
-  state.convo = [];
-  state.convoFor = '';
+  // One seen before this session shows what it showed last, at once, and
+  // catches up underneath.
+  const id = `${key}/${name}`;
+  const seen = seenChats.get(id);
+  state.convo = seen ? seen.convo : [];
+  state.convoFor = seen ? id : '';
+  if (seen) state.trx = seen.trx;
   markSeen(key, name);
   renderList();
   renderPane();
@@ -678,7 +683,17 @@ async function loadConvo() {
   // A queued message shows in the queue until it goes, not in the chat.
   const waiting = new Set(state.queue.list.map((q) => q.id));
   if (waiting.size) state.convo = state.convo.filter((m) => !waiting.has(m.id));
+  const id = `${r.key}/${r.name}`;
+  if (state.convoFor === id && state.trx.for === id) {
+    seenChats.delete(id);
+    seenChats.set(id, { convo: state.convo, trx: state.trx });
+    if (seenChats.size > 12) seenChats.delete(seenChats.keys().next().value);
+  }
 }
+
+// seenChats keeps the last conversations shown (helper -> record and log),
+// newest last, so going back to one is instant.
+const seenChats = new Map();
 
 async function loadQueue(r) {
   const id = `${r.key}/${r.name}`;
@@ -1674,14 +1689,31 @@ function helperMenu(r) {
   return items;
 }
 
+// chatSkeleton is the shape of a conversation while it loads.
+function chatSkeleton(r) {
+  const box = el('div', 'chat-skel');
+  box.setAttribute('aria-label', `Loading ${helperName(r.name)}’s conversation`);
+  box.setAttribute('role', 'status');
+  for (const [who, widths] of [['helper', [72, 88, 40]], ['you', [46]], ['helper', [80, 64]], ['you', [34]]]) {
+    const m = el('div', `cs-${who}`);
+    if (who === 'helper') m.append(el('span', 'cs-tile'));
+    const lines = el('div', 'cs-lines');
+    for (const w of widths) lines.append(Object.assign(el('span', 'cs-bar'), { style: `width:${w}%` }));
+    m.append(lines);
+    box.append(m);
+  }
+  return box;
+}
+
 function renderChat(inner, r) {
   const tx = state.trx;
   const id = `${r.key}/${r.name}`;
   if (tx.for === id && !tx.none && tx.entries.length) { renderFullChat(inner, r, tx); return; }
-  if (state.convoFor !== id && tx.for !== id) {
-    const wait = el('div', 'chat-loading');
-    wait.append(el('span', 'spin'), `Loading ${helperName(r.name)}’s conversation…`);
-    inner.replaceChildren(wait);
+  // Both halves first: tiny's record of it and its own log. Drawing the
+  // record alone showed a bare version of the chat that the log then
+  // replaced a moment later.
+  if (state.convoFor !== id || tx.for !== id) {
+    inner.replaceChildren(chatSkeleton(r));
     return;
   }
   const msgs = state.convo;

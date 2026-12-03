@@ -1257,8 +1257,22 @@ test('switching helpers shows the new one at once, loading, never the old one’
   await expect(body).toContainText('local time zone', { timeout: 5000 });
   await page.locator('.row[data-id$="/s-basil"]').click();
   await expect(body).not.toContainText('local time zone');
-  await expect(body.locator('.chat-loading')).toContainText('Loading');
-  await expect(body.locator('.chat-loading')).toHaveCount(0, { timeout: 5000 });
+  await expect(body.locator('.chat-skel')).toBeVisible();
+  await expect(body.locator('.chat-skel')).toHaveCount(0, { timeout: 5000 });
+});
+
+test('a helper whose log comes later stays loading, never a bare chat first', async ({ page }) => {
+  await page.goto('/?select=s-fern&slow=1&slowtx=1');
+  const body = page.locator('#pane-body');
+  await expect(body).toContainText('local time zone', { timeout: 8000 });
+  await page.locator('.row[data-id$="/s-basil"]').click();
+  // Its record is back after 1.5 s, its log after 3 s: still loading between.
+  await page.waitForTimeout(2200);
+  await expect(body.locator('.chat-skel')).toBeVisible();
+  await expect(body.locator('.msg-you')).toHaveCount(0);
+  if (process.env.SHOTS) await body.screenshot({ path: `${process.env.SHOTS}/chat-skel.png` });
+  await expect(body.locator('.chat-skel')).toHaveCount(0, { timeout: 5000 });
+  await expect(body.locator('.msg-you').first()).toBeVisible();
 });
 
 test('a message that hasn’t gone in says why, as the helper reports it', async ({ page }) => {
@@ -1331,4 +1345,20 @@ test('a greenhouse failing its first asks after launch is connecting, not asleep
   await expect(group).not.toContainText('asleep');
   await expect(page.locator('#rows .row:not(.skel)[data-id]').first()).toBeVisible({ timeout: 6000 });
   await expect(page.locator('.skel-label')).toHaveCount(0);
+});
+
+test('going back to a helper shows its conversation at once', async ({ page }) => {
+  await page.goto('/?select=s-fern');
+  const body = page.locator('#pane-body');
+  await expect(body).toContainText('local time zone');
+  await page.locator('.row[data-id$="/s-basil"]').click();
+  await expect(body.locator('.chat-skel')).toHaveCount(0);
+  await page.goto('/?select=s-basil&slow=1');
+  await expect(body.locator('.chat-skel')).toHaveCount(0, { timeout: 8000 });
+  await page.locator('.row[data-id$="/s-fern"]').click();
+  await expect(body).toContainText('local time zone', { timeout: 8000 });
+  await page.locator('.row[data-id$="/s-basil"]').click();
+  // Seen a moment ago: no loading, though the greenhouse answers slowly.
+  await expect(body.locator('.chat-skel')).toHaveCount(0, { timeout: 300 });
+  await expect(body.locator('.msg-you').first()).toBeVisible({ timeout: 300 });
 });

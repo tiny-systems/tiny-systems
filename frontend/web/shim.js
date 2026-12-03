@@ -176,7 +176,7 @@
     // ?slow=1 (tests): a helper's conversation takes a moment to arrive,
     // as it does from a greenhouse far away.
     Conversation: async (t, name) => { await ready; if (params.get('slow')) await new Promise((ok) => setTimeout(ok, 1500)); return clone(convo(name)); },
-    Transcript: async (t, name, have) => { await ready; if (params.get('slow')) await new Promise((ok) => setTimeout(ok, 1500)); const v = state.transcripts?.[name]; if (!v) return { none: true, entries: [] }; return v.version === have ? { version: have, same: true } : clone(v); },
+    Transcript: async (t, name, have) => { await ready; if (params.get('slow')) await new Promise((ok) => setTimeout(ok, 1500)); if (params.get('slowtx') && have !== -1 && !(state.txOnce ||= new Set()).has(name)) { state.txOnce.add(name); await new Promise((ok) => setTimeout(ok, 1500)); } const v = state.transcripts?.[name]; if (!v) return { none: true, entries: [] }; return v.version === have ? { version: have, same: true } : clone(v); },
     ReadShown: async (t, name, file) => { await ready; const f = state.shown?.[file]; if (!f) throw new Error(`no such file: ${file}`); return clone(f); },
     SaveShown: async () => '',
     Changes: async (t, name) => { await ready; return clone(state.changes?.[name] || { branch: 'main', files: [] }); },
