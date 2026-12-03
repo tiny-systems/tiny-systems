@@ -1056,3 +1056,4 @@ button.gp-hrow:hover { background: var(--hover); }
 .sv-card { margin: 0 32px 14px; max-width: 916px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; }
 .sv-card h2 { font-size: 14px; font-weight: 600; margin: 0 0 2px; }
 .sv-hint { margin: -2px 0 0; }
+.ask-text { white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -1599,10 +1599,10 @@ function renderChat(inner, r) {
       text.append(m.text);
       text.append(actionCard(r, m));
     } else if (m.question) {
-      text.append(m.idle ? 'Finished a step and is waiting for you.' : m.text);
+      text.append(m.idle ? 'Finished a step and is waiting for you.' : m.permission ? Object.assign(el('div', 'ask-text'), { textContent: m.text }) : m.text);
       const card = el('div', 'ask-card' + (m.open ? '' : ' answered'));
       if (m.open && (m.options || []).length) {
-        card.append(el('div', '', 'Pick one, or type below:'));
+        card.append(el('div', '', m.permission ? 'Waiting on its own screen. Pick one:' : 'Pick one, or type below:'));
         const opts = el('div', 'opts');
         for (const o of m.options) {
           const b = el('button', 'btn small', o);
@@ -1890,10 +1890,10 @@ function renderFullChat(inner, r, tx) {
       helperHead(it.at);
       const text = el('div', 'text indent');
       if (m.question && m.action) { text.append(m.text, actionCard(r, m)); } else if (m.question) {
-        text.append(m.idle ? 'Finished a step and is waiting for you.' : m.text);
+        text.append(m.idle ? 'Finished a step and is waiting for you.' : m.permission ? Object.assign(el('div', 'ask-text'), { textContent: m.text }) : m.text);
         const card = el('div', 'ask-card' + (m.open ? '' : ' answered'));
         if (m.open && (m.options || []).length) {
-          card.append(el('div', '', 'Pick one, or type below:'));
+          card.append(el('div', '', m.permission ? 'Waiting on its own screen. Pick one:' : 'Pick one, or type below:'));
           const opts = el('div', 'opts');
           for (const o of m.options) { const b = el('button', 'btn small', o); b.onclick = () => answer(r, m, o); opts.append(b); }
           card.append(opts);
@@ -2282,7 +2282,9 @@ function openViewer(r, file, c, save = () => saveShown(r, file)) {
 $('#viewer-close').onclick = () => dismiss($('#viewer'));
 
 function openQuestion() {
-  return [...state.convo].reverse().find((m) => m.question && m.open);
+  // A permission prompt takes only its own choices: a typed message
+  // waits in the inbox until the prompt is answered.
+  return [...state.convo].reverse().find((m) => m.question && m.open && !m.permission);
 }
 
 // Slash commands that make sense from here: their effect shows in the
@@ -3987,6 +3989,7 @@ function assistStatus(agent, gs) {
   }
   const kind = gs[agent]?.kind || '';
   if (!kind) return { on: false };
+  if (agent === 'gemini' && gs.gemini?.gateway) return { on: true, how: 'With a Gemini API key, kept out of helpers', removable: true };
   const account = agent === 'codex' ? 'With your ChatGPT account' : 'With your Google account';
   return { on: true, how: kind === 'apikey' ? `With ${agent === 'codex' ? 'an OpenAI' : 'a Gemini'} API key` : account, removable: true };
 }
@@ -4001,10 +4004,16 @@ function assistCard(t, agent, gs, mac) {
   card.setAttribute('aria-label', a.name);
   const head = el('div', 'as-head');
   head.append(el('h3', '', a.name), el('span', 'as-state', st.on ? 'Signed in' : 'Not signed in'));
-  card.append(head, el('p', 'as-how', st.on ? st.how : `Sign in with your ${a.account} account to use ${a.name} here.`));
+  // Gemini: Google ended free Google-account sign-in for Gemini CLI in
+  // June 2026, so a key leads; Google sign-in is for Code Assist plans.
+  const keyFirst = agent === 'gemini';
+  const idle = keyFirst ? 'Add a Gemini API key from Google AI Studio to use Gemini here.' : `Sign in with your ${a.account} account to use ${a.name} here.`;
+  card.append(head, el('p', 'as-how', st.on ? st.how : idle));
 
   const eg = gs.egress || {};
-  const missing = eg.mode === 'allowlist' ? spec.hosts.filter((h) => !allowedBy(eg.hosts, h)) : [];
+  // Behind the gateway the greenhouse's proxy makes the calls itself.
+  const hosts = agent === 'gemini' && gs.gemini?.gateway ? [] : spec.hosts;
+  const missing = eg.mode === 'allowlist' ? hosts.filter((h) => !allowedBy(eg.hosts, h)) : [];
   if (st.on && missing.length && !ui) {
     const w = el('div', 'as-warn');
     const say = el('span', '', missing.length === 1 ? `Needs ${missing[0]}, which this greenhouse doesn’t allow yet.` : `Needs ${missing.length} sites this greenhouse doesn’t allow yet.`);
@@ -4064,8 +4073,13 @@ function assistCard(t, agent, gs, mac) {
     card.append(el('p', 'hint', 'Change this under Advanced.'));
     return card;
   }
-  const main = gsBtn(st.on ? 'Sign in again' : `Sign in with ${a.account}`, () => signInHere(t, agent), st.on ? 'btn small' : 'btn small primary');
-  const useKey = gsBtn('Use an API key', () => setAssistUI(t, agent, { mode: 'key' }), 'linkish');
+  const signIn = st.on ? 'Sign in again' : `Sign in with ${a.account}`;
+  const main = keyFirst
+    ? gsBtn(st.on ? 'Use another key' : 'Use an API key', () => setAssistUI(t, agent, { mode: 'key' }), st.on ? 'btn small' : 'btn small primary')
+    : gsBtn(signIn, () => signInHere(t, agent), st.on ? 'btn small' : 'btn small primary');
+  const useKey = keyFirst
+    ? gsBtn(`${signIn} (Code Assist plans only)`, () => signInHere(t, agent), 'linkish')
+    : gsBtn('Use an API key', () => setAssistUI(t, agent, { mode: 'key' }), 'linkish');
   const useMac = spec.mac && mac?.[agent] && !st.on ? gsBtn(`Use this Mac’s ${a.account} login`, gsAct(t, () => spec.mac(t), `${a.name} helpers in ${gardenName(t)} sign in with ${a.account}`), 'linkish') : null;
   const out = st.removable ? gsBtn('Sign out', async () => {
     if (!(await ask({ title: `Sign ${a.name} out of ${gardenName(t)}?`, body: `New ${a.name} helpers can’t sign in until you sign in again. Helpers already running keep working.`, ok: 'Sign out', keep: 'Keep' }))) return;

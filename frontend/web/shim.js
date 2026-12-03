@@ -12,6 +12,16 @@
     // (for tests: the demo has none by default).
     const idle = d.fleet.rows.find((r) => r.name === params.get('idle'));
     if (idle) { idle.turn = 'idle'; idle.question = { name: `q-idle-${idle.name}`, session: idle.name, text: 'waiting for your input', idle: true }; d.fleet.needsYou += 1; }
+    // ?permission=<helper> starts that helper at its assistant's own
+    // approval prompt (Gemini asks before some commands), for tests.
+    const perm = d.fleet.rows.find((r) => r.name === params.get('permission'));
+    if (perm) {
+      const text = 'Gemini asks before running this command, because parts of it came from text it doesn\u2019t trust (a web page or a command\u2019s output):\n\nls --color=never /tmp';
+      const q = { name: `q-perm-${perm.name}`, session: perm.name, text, options: ['Allow once', 'Decline'], permission: true };
+      perm.question = q;
+      d.fleet.needsYou += 1;
+      ((d.conversations ||= {})[perm.name] ||= []).push({ from: 'helper', question: q.name, open: true, options: q.options, text, permission: true, at: new Date().toISOString() });
+    }
     // ?remote=1 shows the demo garden as one on another computer (tests).
     if (params.get('remote')) for (const g of d.gardens || []) { g.local = false; g.vmStatus = ''; g.where = 'garden.example'; }
     return d;
@@ -249,7 +259,9 @@
     GeminiSignInKey: async (t, key) => {
       await ready;
       if (/^sk-/.test((key || '').trim())) throw new Error('that’s an OpenAI or Claude key: paste the key from Google AI Studio');
-      state.gardenSettings.gemini = { kind: 'apikey' };
+      // The demo greenhouse runs the allow-list, so tiny keeps the key in
+      // its proxy and helpers need none of Google's sites.
+      state.gardenSettings.gemini = { kind: 'apikey', gateway: true };
       state.health.gemini = true;
     },
     GeminiSignOut: async () => { await ready; state.gardenSettings.gemini = { kind: '' }; state.health.gemini = false; },
@@ -359,7 +371,7 @@
       await ready;
       // The demo greenhouse's site list predates Gemini, like a real one
       // set up before it: the first Gemini helper asks to allow its sites.
-      if (req.agent === 'gemini' && !geminiAllowed) {
+      if (req.agent === 'gemini' && !geminiAllowed && !state.gardenSettings.gemini?.gateway) {
         if (!req.allowHosts) throw new Error('allow-list: cloudcode-pa.googleapis.com generativelanguage.googleapis.com');
         geminiAllowed = true;
       }

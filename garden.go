@@ -95,6 +95,12 @@ func (a *App) GardenSettings(t Target) (GardenSettings, error) {
 				out.Model.Stored = claudeStoredKind(env.Data)
 			}
 		}
+		if out.Gemini.Gateway, err = c.GeminiKeyInGateway(ctx); err != nil {
+			return err
+		}
+		if out.Gemini.Gateway {
+			out.Gemini.Kind = kindAPIKey
+		}
 		if out.Model.Kind, err = c.GatewayState(ctx); err != nil {
 			return err
 		}

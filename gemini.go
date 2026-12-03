@@ -22,6 +22,9 @@ const (
 // Google login), "apikey" (a Gemini API key) or "" (they can't).
 type GeminiSignIn struct {
 	Kind string `json:"kind"`
+	// Gateway: the API key is kept in the greenhouse's egress proxy, and
+	// helpers hold only a placeholder.
+	Gateway bool `json:"gateway"`
 }
 
 // GeminiOnMac is what this Mac can offer: a Google login Gemini CLI saved
@@ -112,8 +115,17 @@ func (a *App) GeminiUseMacLogin(t Target) error {
 		return err
 	}
 	return a.withStore(t, func(ctx context.Context, c *fleet.Client) error {
-		return editAgentEnv(ctx, c, func(d map[string][]byte) { withGemini(d, keyGeminiOAuth, raw) })
+		return storeGeminiLogin(ctx, c, raw)
 	})
+}
+
+// storeGeminiLogin stores a Google login for Gemini, dropping any API key,
+// wherever it was kept.
+func storeGeminiLogin(ctx context.Context, c *fleet.Client, raw []byte) error {
+	if err := c.RemoveGeminiKey(ctx); err != nil {
+		return err
+	}
+	return editAgentEnv(ctx, c, func(d map[string][]byte) { withGemini(d, keyGeminiOAuth, raw) })
 }
 
 // GeminiSignInKey stores a pasted Gemini API key for a garden's Gemini
@@ -126,8 +138,11 @@ func (a *App) GeminiSignInKey(t Target, key string) error {
 	if isDemo(t) {
 		return errNotInDemo
 	}
+	// tiny keeps it in the egress proxy when the greenhouse has one, so
+	// helpers never hold it.
 	return a.withStore(t, func(ctx context.Context, c *fleet.Client) error {
-		return editAgentEnv(ctx, c, func(d map[string][]byte) { withGemini(d, keyGeminiKey, []byte(key)) })
+		_, err := c.StoreGeminiKey(ctx, key)
+		return err
 	})
 }
 
@@ -138,6 +153,9 @@ func (a *App) GeminiSignOut(t Target) error {
 		return errNotInDemo
 	}
 	return a.withStore(t, func(ctx context.Context, c *fleet.Client) error {
+		if err := c.RemoveGeminiKey(ctx); err != nil {
+			return err
+		}
 		return editAgentEnv(ctx, c, func(d map[string][]byte) { withGemini(d, "", nil) })
 	})
 }

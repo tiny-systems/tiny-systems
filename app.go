@@ -74,6 +74,10 @@ type Asking struct {
 	// Idle marks Claude's "waiting for your input" card: the agent finished
 	// a turn and wants a message, rather than a tool asking a decision.
 	Idle bool `json:"idle"`
+	// Permission marks the assistant's own approval prompt on its screen
+	// (Gemini asks before some commands): one of its choices, typed into
+	// its terminal, answers it; a typed message doesn't.
+	Permission bool `json:"permission,omitempty"`
 	// Action is what allowing it does, when the helper asked permission
 	// for something (open a port, start a helper) rather than a decision.
 	Action *Action `json:"action,omitempty"`
@@ -294,6 +298,9 @@ func starting(r fleet.Row) bool {
 	return !r.Paused && !r.Asleep
 }
 
+// reasonPermission marks the assistant's own approval prompt.
+const reasonPermission = "permission"
+
 // fleetFrom turns one read of the cluster into what the window shows.
 func fleetFrom(f Fleet, snap fleet.Snapshot) Fleet {
 	for _, r := range snap.Rows {
@@ -305,7 +312,8 @@ func fleetFrom(f Fleet, snap fleet.Snapshot) Fleet {
 		}
 		if r.Question != nil {
 			row.Question = &Asking{Name: r.Question.Name, Session: r.Name, Text: r.Question.Spec.Text,
-				Options: r.Question.Spec.Options, Idle: r.Question.Spec.Reason == "notification", Action: actionOf(r.Question)}
+				Options: r.Question.Spec.Options, Idle: r.Question.Spec.Reason == "notification",
+				Permission: r.Question.Spec.Reason == reasonPermission, Action: actionOf(r.Question)}
 			f.NeedsYou++
 		}
 		if r.Phase == "Running" && !r.Paused && !r.Asleep {

@@ -27,6 +27,8 @@ type Message struct {
 	Answer   string   `json:"answer,omitempty"`
 	Open     bool     `json:"open,omitempty"` // a question still waiting
 	Idle     bool     `json:"idle,omitempty"` // "waiting for your input", not a real question
+	// The assistant's own approval prompt; only its choices answer it.
+	Permission bool `json:"permission,omitempty"`
 	// File is a path in the helper's container that it showed you
 	// (show_user); Text is its caption. ReadShown fetches it.
 	File string `json:"file,omitempty"`
@@ -86,7 +88,7 @@ func conversationFrom(se *agentsv1.Session, qs []agentsv1.Question) []Message {
 		out = append(out, Message{
 			From: "helper", Text: q.Spec.Text, At: q.CreationTimestamp.Format(time.RFC3339),
 			Question: q.Name, Options: q.Spec.Options, Answer: q.Status.Answer, Open: !q.Answered(), Idle: idle,
-			Action: actionOf(&q),
+			Permission: q.Spec.Reason == reasonPermission, Action: actionOf(&q),
 		})
 	}
 	for _, f := range se.Status.Shown {

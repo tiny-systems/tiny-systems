@@ -133,7 +133,7 @@ func storeSignIn(ctx context.Context, c *fleet.Client, agent, key string, value 
 		if err := checkGeminiLogin(value); err != nil {
 			return err
 		}
-		return editAgentEnv(ctx, c, func(d map[string][]byte) { withGemini(d, keyGeminiOAuth, value) })
+		return storeGeminiLogin(ctx, c, value)
 	}
 	return fmt.Errorf("no sign-in for %q (key %s)", agent, key)
 }

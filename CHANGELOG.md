@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.39
+
+- **Gemini's own approval prompt is a card.** Gemini CLI asks before some commands even with approvals off, when parts of one came from text it doesn't trust (a web page, a command's output). The helper used to sit there with only Continue once to press; now its chat shows the command and Gemini's choices, **Allow once** or **Decline**, and your pick goes into Gemini's prompt. Needs the greenhouse's tiny 0.19.39.
+- **Gemini's key stays out of helpers.** On a greenhouse with "Sites you allow" on, the Gemini API key is kept in the greenhouse's proxy, which adds it to Gemini's requests; helpers hold a stand-in and need none of Google's sites. A key added earlier moves there by itself the next time a Gemini helper starts. The Gemini card says "With a Gemini API key, kept out of helpers".
+- The Gemini card leads with **Use an API key**. Signing in with Google is still there, marked for Code Assist plans only: Google ended free Google-account sign-in for Gemini CLI in June 2026.
+
 ## 0.1.38
 
 - Starting a helper whose assistant can't reach its own service (Gemini on a greenhouse set up before Gemini existed) asks once: **Allow and start** adds those sites to the greenhouse's list and starts it. Needs the greenhouse's tiny 0.19.38 (the app offers it).

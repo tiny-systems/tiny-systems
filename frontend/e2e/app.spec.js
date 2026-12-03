@@ -536,7 +536,8 @@ test('greenhouse settings: Gemini signs in with a Google account, nothing instal
   await expect(card).toContainText('Not signed in');
   await expect(card).not.toContainText('Use this Mac’s Google login');
   await expect(page.locator('#gp')).not.toContainText('Terminal');
-  await card.getByRole('button', { name: 'Sign in with Google' }).click();
+  await expect(card).toContainText('Add a Gemini API key');
+  await card.getByRole('button', { name: 'Sign in with Google (Code Assist plans only)' }).click();
   await expect(card).toContainText('Finish signing in in your browser');
   await expect(card.getByRole('button', { name: 'Cancel' })).toBeVisible();
   await expect(card).toContainText('With your Google account');
@@ -584,6 +585,18 @@ test('Claude Code and Codex sessions on this Mac are listed and copy into a gree
 
 test('Gemini is the third assistant: not signed in on the demo greenhouse until a key is added', async ({ page }) => {
   await page.goto('/');
+  // The greenhouse's site list predates Gemini: starting one asks to
+  // allow its sites, then starts.
+  await page.locator('#new-btn').click();
+  await page.locator('#new-agent').getByRole('radio', { name: /Gemini/ }).click();
+  await page.locator('#new-form textarea[name=task]').fill('Tidy the README');
+  await page.getByRole('button', { name: 'Start helper' }).click();
+  const confirm = page.locator('#confirm-dialog');
+  await expect(confirm).toContainText('Let Gemini CLI reach its service?');
+  await expect(confirm).toContainText('cloudcode-pa.googleapis.com');
+  await confirm.getByRole('button', { name: 'Allow and start' }).click();
+  await expect(page.locator('#rows')).toContainText('Tidy the README');
+
   await page.locator('#new-btn').click();
   await page.locator('#new-agent').getByRole('radio', { name: /Gemini/ }).click();
   const note = page.locator('#new-agent-note');
@@ -598,20 +611,17 @@ test('Gemini is the third assistant: not signed in on the demo greenhouse until 
   await expect(page.locator('#toast')).toContainText('OpenAI or Claude key');
   await card.getByLabel('Gemini API key').fill('AIzaSyDemo');
   await card.getByRole('button', { name: 'Use this key' }).click();
-  await expect(card).toContainText('With a Gemini API key');
+  // The demo greenhouse runs the allow-list: the key stays in its proxy.
+  await expect(card).toContainText('With a Gemini API key, kept out of helpers');
+  await expect(card).not.toContainText('doesn’t allow yet');
   await page.locator('#gp').getByRole('button', { name: 'New helper' }).click();
   await page.locator('#new-agent').getByRole('radio', { name: /Gemini/ }).click();
   await expect(note).toBeHidden();
-  // The greenhouse's site list predates Gemini: starting asks to allow
-  // its sites, then starts.
-  await page.locator('#new-form textarea[name=task]').fill('Tidy the README');
+  await page.locator('#new-form textarea[name=task]').fill('Write the changelog');
   await page.getByRole('button', { name: 'Start helper' }).click();
-  const confirm = page.locator('#confirm-dialog');
-  await expect(confirm).toContainText('Let Gemini CLI reach its service?');
-  await expect(confirm).toContainText('cloudcode-pa.googleapis.com');
-  await confirm.getByRole('button', { name: 'Allow and start' }).click();
-  await expect(page.locator('#rows .row')).toHaveCount(10);
-  await expect(page.locator('#rows')).toContainText('Tidy the README');
+  await expect(page.locator('#confirm-dialog')).not.toBeVisible();
+  await expect(page.locator('#rows .row')).toHaveCount(11);
+  await expect(page.locator('#rows')).toContainText('Write the changelog');
 });
 
 test('a greenhouse row opens its page from anywhere but its buttons', async ({ page }) => {
@@ -1181,4 +1191,14 @@ test('keyboard shortcuts move between helpers and tabs, and ⌘/ lists them', as
   await expect(page.locator('#keys-dialog')).toContainText('Messages you sent before');
   await page.keyboard.press('Meta+/');
   await expect(page.locator('#keys-dialog')).toBeHidden();
+});
+
+test('an assistant’s own approval prompt is a card with its choices, not a message', async ({ page }) => {
+  await page.goto('/?permission=s-sorrel&select=s-sorrel');
+  const card = page.locator('.ask-card').filter({ hasText: 'Waiting on its own screen' });
+  await expect(card).toBeVisible();
+  await expect(page.locator('.ask-text').first()).toContainText('ls --color=never /tmp');
+  await expect(page.locator('.keep')).toHaveCount(0);
+  await card.getByRole('button', { name: 'Allow once' }).click();
+  await expect(page.locator('.ask-card.answered')).toContainText('You answered Allow once');
 });
