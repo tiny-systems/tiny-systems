@@ -238,8 +238,15 @@ func (a *App) Health(t Target) (fleet.Health, error) {
 	}
 	err := a.withStore(t, func(ctx context.Context, s *fleet.Client) error {
 		var err error
-		h, err = s.Health(ctx)
-		return err
+		if h, err = s.Health(ctx); err != nil {
+			return err
+		}
+		// tiny 0.19.39's Health looks for the Gemini key only in
+		// tiny-agent-env; with the allow-list on it sits in the gateway.
+		if !h.Gemini {
+			h.Gemini, _ = s.GeminiKeyInGateway(ctx)
+		}
+		return nil
 	})
 	return h, err
 }

@@ -289,10 +289,10 @@ test('greenhouse settings: the allow-list, a refused site and the key', async ({
   // Notes fold into one (i) per garden row; the list opens in a window.
   await expect(page.locator('.gv-row .gv-note')).toHaveCount(0);
   // The (i) never shifts a row's columns, and the buttons still fit.
-  const layout = await page.locator('.gv-row:has(.gv-tips)').first().evaluate((r) => {
+  const layout = await page.locator('.gv-row:has(.notif-btn)').first().evaluate((r) => {
     const at = () => [...r.children].map((c) => Math.round(c.getBoundingClientRect().left)).join(',');
     const a = r.querySelector('.gv-actions');
-    const tips = r.querySelector('.gv-tips');
+    const tips = r.querySelector('.notif-btn');
     const fits = a.scrollWidth <= a.clientWidth;
     const withTips = at();
     tips.style.display = 'none';
@@ -301,13 +301,28 @@ test('greenhouse settings: the allow-list, a refused site and the key', async ({
     return { same: withTips === without, fits };
   });
   expect(layout).toEqual({ same: true, fits: true });
-  await page.locator('.gv-tips').first().click();
-  const tips = page.locator('#wizard .gv-tips-list');
+  // Notifications: a bell with an unread count; opening the list reads them.
+  const bell = page.locator('.notif-btn').first();
+  await expect(bell.locator('.notif-n')).toBeVisible();
+  await bell.click();
+  const tips = page.locator('#notif-pop .notif-list');
+  await expect(tips.locator('.notif.new')).not.toHaveCount(0);
+  await expect(bell.locator('.notif-n')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#notif-pop')).toBeHidden();
+  await page.reload();
+  await page.locator('.rail-btn[data-view=gardens]').click();
+  await expect(page.locator('.notif-btn').first().locator('.notif-n')).toHaveCount(0);
+  await page.locator('.notif-btn').first().click();
+  await expect(tips.locator('.notif.new')).toHaveCount(0);
   await expect(tips.locator('.gv-note').filter({ hasText: 'turned away from 2 sites' })).toBeVisible();
   await tips.locator('.gv-note').filter({ hasText: 'turned away' }).getByRole('button', { name: 'Review' }).click();
-  await expect(page.locator('#wizard')).not.toBeVisible();
+  await expect(page.locator('#notif-pop')).toBeHidden();
   const gp = page.locator('#gp');
   await expect(gp.getByRole('tab', { name: 'Internet' })).toHaveAttribute('aria-selected', 'true');
+  // The page puts its notifications behind the same bell, not lines.
+  await expect(gp.locator('.gp-notes')).toHaveCount(0);
+  await expect(gp.locator('.gv-note')).toHaveCount(0);
   await expect(gp.getByRole('button', { name: 'Sites you allow' })).toHaveAttribute('aria-pressed', 'true');
   await expect(gp.locator('.gs-hosts')).toContainText('github.com');
   await gp.locator('.gs-refused li').filter({ hasText: 'registry.yarnpkg.com' }).getByRole('button', { name: 'Allow' }).click();
@@ -327,7 +342,9 @@ test('greenhouse settings: the allow-list, a refused site and the key', async ({
   await gp.getByRole('tab', { name: 'Assistants' }).click();
   await expect(gp.locator('.as-card[data-agent=claude]')).toContainText('With your Claude subscription');
   await gp.getByRole('button', { name: 'Greenhouses' }).click();
-  await expect(page.locator('.gv-tips')).toHaveCount(0);
+  // The refused sites were dealt with: their notification is gone.
+  await page.locator('.notif-btn').first().click();
+  await expect(page.locator('#notif-pop')).not.toContainText('turned away');
 });
 test('a preset saves New helper choices and fills them back', async ({ page }) => {
   await page.goto('/');
@@ -408,10 +425,15 @@ test('a greenhouse has its own page: its computer, leftovers, helpers', async ({
   await expect(gp).toBeVisible();
   await expect(gp.locator('.meter')).toHaveCount(3);
   await expect(gp).toContainText('1.3 of 4 cores busy');
-  await expect(gp).toContainText('3 old containers');
   await expect(gp).toContainText('Downloading the assistant');
-  await gp.getByRole('button', { name: 'Clean up' }).click();
+  // Leftovers are a notification behind the bell, not a box on the page.
+  await expect(gp).not.toContainText('old containers');
+  await gp.locator('.notif-btn').click();
+  const pop = page.locator('#notif-pop');
+  await expect(pop).toContainText('3 old containers');
+  await pop.getByRole('button', { name: 'Clean up' }).click();
   await expect(page.locator('.toast').last()).toContainText('Removed 3 old containers');
+  await expect(pop).toBeHidden();
   await expect(gp).not.toContainText('old containers');
   await page.screenshot({ path: 'test-results/garden-page.png', fullPage: true });
   await gp.locator('button.gp-hrow').nth(0).click();
@@ -1201,4 +1223,18 @@ test('an assistant’s own approval prompt is a card with its choices, not a mes
   await expect(page.locator('.keep')).toHaveCount(0);
   await card.getByRole('button', { name: 'Allow once' }).click();
   await expect(page.locator('.ask-card.answered')).toContainText('You answered Allow once');
+});
+
+test('a greenhouse page rings the same bell, with the list dropping down from it', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('.rail-btn[data-view=gardens]').click();
+  await page.locator('.gv-row .glink').first().click();
+  const gp = page.locator('#gp');
+  await expect(gp.locator('.gv-note')).toHaveCount(0);
+  const bell = gp.locator('.gp-acts .notif-btn');
+  await expect(bell.locator('.notif-n')).toBeVisible();
+  await bell.click();
+  await expect(page.locator('#notif-pop .notif-head')).toContainText('Notifications');
+  await page.mouse.click(5, 5);
+  await expect(page.locator('#notif-pop')).toBeHidden();
 });

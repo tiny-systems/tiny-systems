@@ -644,11 +644,6 @@ mark.hit.cur { background: var(--amber); color: #2A1C00; }
 .meter-bar.warn i { background: var(--amber); }
 .meter-bar.bad i { background: var(--red); }
 .meter-warn { color: var(--red); font-size: 12px; }
-.gp-problems { display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
-.gp-problem { display: flex; align-items: center; gap: 12px; padding: 11px 14px; color: var(--text-2); }
-.gp-problem + .gp-problem { border-top: 1px solid var(--line); }
-.gp-problem > span { flex: 1; }
-.gp-problem.bad > span { color: var(--red); }
 .glink { font-weight: 600; color: var(--text); padding: 0; text-align: left; }
 .glink:hover { text-decoration: underline; text-underline-offset: 3px; }
 .gv-row .gname .glink { display: block; text-align: left; }
@@ -1043,13 +1038,6 @@ button.gp-hrow:hover { background: var(--hover); }
 .tabbar .who-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: text; }
 
 /* A garden row's things-to-look-at: one amber (i), the list in a window. */
-.gv-tips { position: relative; color: var(--amber); }
-.gv-tips.bad { color: var(--red); }
-.gv-tips:hover { background: var(--amber-bg, color-mix(in srgb, var(--amber) 14%, transparent)); }
-.gv-tips-n { position: absolute; top: -3px; right: -3px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 99px; background: var(--amber); color: #111; font: 600 10px/15px var(--sans, inherit); text-align: center; }
-.gv-tips.bad .gv-tips-n { background: var(--red); color: #fff; }
-.gv-tips-list { display: flex; flex-direction: column; gap: 12px; margin-top: 6px; }
-.gv-tips-list .gv-note { grid-column: auto; font-size: 13px; flex-wrap: wrap; line-height: 1.45; }
 
 /* Settings: a page of its own, cards of switches that save as they change. */
 .sv { padding-bottom: 48px; }
@@ -1057,3 +1045,22 @@ button.gp-hrow:hover { background: var(--hover); }
 .sv-card h2 { font-size: 14px; font-weight: 600; margin: 0 0 2px; }
 .sv-hint { margin: -2px 0 0; }
 .ask-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* A greenhouse's notifications: a bell with an unread count, and the list
+   that drops down from it. */
+.notif-btn { position: relative; color: var(--text-3); }
+.notif-btn.unread { color: var(--amber); }
+.notif-btn.bad { color: var(--red); }
+.notif-n { position: absolute; top: -3px; right: -3px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 99px; background: var(--amber); color: #111; font: 600 10px/16px var(--sans, inherit); text-align: center; font-variant-numeric: tabular-nums; }
+.notif-btn.bad .notif-n { background: var(--red); color: #fff; }
+.notif-pop { position: fixed; z-index: 30; width: min(380px, calc(100vw - 16px)); max-height: 70vh; overflow: auto; background: var(--raised); border: 1px solid var(--line-2); border-radius: 12px; box-shadow: 0 18px 44px -14px #000C; }
+.notif-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 12px 14px 8px; border-bottom: 1px solid var(--line); }
+.notif-head span { color: var(--text-3); font-size: 12px; }
+.notif-list { list-style: none; margin: 0; padding: 4px 0; }
+.notif { display: grid; grid-template-columns: 8px 1fr; gap: 10px; padding: 10px 14px; }
+.notif + .notif { border-top: 1px solid var(--line); }
+.notif-dot { width: 7px; height: 7px; margin-top: 6px; border-radius: 99px; background: transparent; }
+.notif.new .notif-dot { background: var(--amber); }
+.notif.new.bad .notif-dot { background: var(--red); }
+.notif .gv-note { grid-column: auto; color: var(--text); font-size: 13px; line-height: 1.45; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.notif:not(.new) .gv-note { color: var(--text-2); }
+.notif.bad .gv-note { color: var(--red); }

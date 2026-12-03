@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.40
+
+- **Notifications.** A greenhouse's notes (an update, refused sites, sign-in, disk, a stuck helper, leftover containers) sit behind a bell with an unread count, on the Greenhouses list and on the greenhouse's page. Click it for the list, each with its button; opening it reads them, and a note that changes counts again. Nothing about them is spread across the page any more, and the page's "Needs a look" box is gone into the list.
+- New helper no longer says Gemini isn't signed in on a greenhouse that keeps its Gemini key in the proxy.
+- The Gemini card, signed in with a key, offers just Use another key and Sign out.
+
 ## 0.1.39
 
 - **Gemini's own approval prompt is a card.** Gemini CLI asks before some commands even with approvals off, when parts of one came from text it doesn't trust (a web page, a command's output). The helper used to sit there with only Continue once to press; now its chat shows the command and Gemini's choices, **Allow once** or **Decline**, and your pick goes into Gemini's prompt. Needs the greenhouse's tiny 0.19.39.

@@ -3540,10 +3540,10 @@ function gardenRow(g, f, h, gs) {
   }
   row.append(glyph(kind, 20, { tile: true }), name, status, helpers, disk, actions);
 
-  // Things worth a look fold into one amber (i) beside the buttons; the
-  // list opens in a window, so the row stays one line.
-  const notes = gardenNotes(g, f, h, gs, () => { const w = $('#wizard'); if (w.open) w.close(); });
-  if (notes.length) actions.prepend(notesBtn(t, notes));
+  // Things worth a look ring the greenhouse's bell beside its buttons;
+  // the list drops down from it, so the row stays one line.
+  const notes = gardenNotes(g, f, h, gs, closeNotes);
+  if (notes.length) actions.prepend(notifyBtn(t, notes));
   // The whole row opens the garden; its buttons keep their own jobs. The
   // name stays a real button for the keyboard.
   row.classList.add('clickable');
@@ -3553,7 +3553,7 @@ function gardenRow(g, f, h, gs) {
 
 // gardenNotes are the things worth saying about a garden, each with the
 // button that deals with it.
-function gardenNotes(g, f, h, gs, done = () => {}) {
+function gardenNotes(g, f, h, gs, done = () => {}, m = state.monitor[keyOf(g.target)]?.m) {
   const t = g.target;
   const asleep = !!(f && f.error);
   const n = h?.nodes?.[0];
@@ -3566,6 +3566,18 @@ function gardenNotes(g, f, h, gs, done = () => {}) {
   if (h && h.signIn === 'none') notes.push(['', 'Helpers can’t sign in here yet.', 'copy']);
   const fresh = unseenRefusals(t, gs);
   if (!asleep && fresh.length) notes.push(['', `Helpers here were turned away from ${fresh.length === 1 ? fresh[0].host : `${fresh.length} sites`} not on your list.`, 'Review', async () => gardenSettings(t, 'internet')]);
+  // From the greenhouse's monitor, once read (its page reads it).
+  if (!asleep && m) {
+    for (const p of m.problems || []) notes.push(['bad', `${helperName(p.session)}: ${p.text}`, 'Open', async () => openHelper(keyOf(t), p.session)]);
+    if (m.dead) {
+      notes.push(['', `${m.dead} old container${m.dead === 1 ? '' : 's'} left over from restarts or a full disk. They use nothing but clutter the greenhouse; each was already replaced.`, 'Clean up', async () => {
+        const n = await App.CleanUp(t);
+        toast(n ? `Removed ${n} old container${n === 1 ? '' : 's'}` : 'Nothing to clean up');
+        delete state.monitor[keyOf(t)];
+        renderGardens();
+      }]);
+    }
+  }
   for (const [cls, text, act, fn] of notes) {
     const note = el('div', 'gv-note' + (cls ? ` ${cls}` : ''));
     note.append(text);
@@ -3591,24 +3603,69 @@ function gardenNotes(g, f, h, gs, done = () => {}) {
   return out;
 }
 
-// notesBtn is a garden row's one amber (i): how many things need a look,
-// and a window listing them with their buttons. Red when one is serious.
-function notesBtn(t, notes) {
-  const bad = notes.some((n) => n.classList.contains('bad'));
-  const b = el('button', 'icon-btn gv-tips' + (bad ? ' bad' : ''));
-  const says = notes.length === 1 ? '1 thing needs a look' : `${notes.length} things need a look`;
-  b.setAttribute('aria-label', `${gardenName(t)}: ${says}`);
-  b.title = notes.map((n) => n.firstChild?.textContent || '').join('\n');
-  b.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v5.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="7.6" r="1.25" fill="currentColor"/></svg>';
-  if (notes.length > 1) b.append(el('span', 'gv-tips-n', String(notes.length)));
+// Notifications: what needs a look in a greenhouse, as a bell with an
+// unread count and a list that drops down from it. Opening the list reads
+// them; one stays listed until it's dealt with, but stops counting. A
+// notification is known by its words, so a changed one counts again.
+const NOTES_READ = 'notesRead';
+function readNotes() {
+  try { return JSON.parse(localStorage.getItem(NOTES_READ) || '{}'); } catch { return {}; }
+}
+const noteID = (n) => n.firstChild?.textContent || n.textContent;
+function unreadNotes(t, notes) {
+  const seen = new Set(readNotes()[keyOf(t)] || []);
+  return notes.filter((n) => !seen.has(noteID(n)));
+}
+function markNotesRead(t, notes) {
+  const all = readNotes();
+  all[keyOf(t)] = notes.map(noteID); // only the current ones: a gone one may come back new
+  try { localStorage.setItem(NOTES_READ, JSON.stringify(all)); } catch { /* private window: counts again next time */ }
+}
+
+const BELL = '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
+
+// notifyBtn is a greenhouse's bell. notes come from gardenNotes; build
+// them with closeNotes as their done, so acting on one closes the list.
+function notifyBtn(t, notes) {
+  const unread = unreadNotes(t, notes);
+  const bad = unread.some((n) => n.classList.contains('bad'));
+  const b = el('button', 'icon-btn notif-btn' + (unread.length ? ' unread' : '') + (bad ? ' bad' : ''));
+  b.innerHTML = BELL;
+  const say = () => (unread.length ? `${unread.length} unread` : 'all read');
+  b.setAttribute('aria-label', `${gardenName(t)} notifications: ${say()}`);
+  b.title = 'Notifications';
+  if (unread.length) b.append(el('span', 'notif-n', String(unread.length)));
   b.onclick = (e) => {
     e.stopPropagation();
-    const list = el('div', 'gv-tips-list');
-    list.append(...notes);
-    wizard(el('h2', '', gardenName(t)), el('p', 'hint', says), list, actionsRow(wbtn('Close', 'ghost', () => dismiss($('#wizard')))));
+    const pop = $('#notif-pop');
+    if (!pop.hidden && pop.dataset.for === keyOf(t)) { closeNotes(); return; }
+    const fresh = new Set(unread);
+    const list = el('ul', 'notif-list');
+    for (const n of notes) {
+      const li = el('li', 'notif' + (fresh.has(n) ? ' new' : '') + (n.classList.contains('bad') ? ' bad' : ''));
+      li.append(el('span', 'notif-dot'), n);
+      list.append(li);
+    }
+    const head = el('div', 'notif-head');
+    head.append(el('b', '', 'Notifications'), el('span', '', gardenName(t)));
+    pop.replaceChildren(head, list);
+    pop.dataset.for = keyOf(t);
+    pop.hidden = false;
+    const r = b.getBoundingClientRect();
+    pop.style.top = `${r.bottom + 6}px`;
+    pop.style.left = `${Math.max(8, Math.min(r.right - pop.offsetWidth, innerWidth - pop.offsetWidth - 8))}px`;
+    // Read now: the count goes; the dots stay until the list closes.
+    markNotesRead(t, notes);
+    b.classList.remove('unread', 'bad');
+    b.querySelector('.notif-n')?.remove();
+    b.setAttribute('aria-label', `${gardenName(t)} notifications: all read`);
   };
   return b;
 }
+
+function closeNotes() { const p = $('#notif-pop'); if (p) p.hidden = true; }
+document.addEventListener('click', (e) => { const p = $('#notif-pop'); if (p && !p.hidden && !p.contains(e.target)) closeNotes(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeNotes(); });
 
 /* A garden's own page: its machine, what's wrong, and its helpers. */
 
@@ -3670,9 +3727,17 @@ async function renderGardenPage(g) {
     try { gs = hh.gs = await App.GardenSettings(t); } catch (e) { out.push(el('div', 'gv-note', `Couldn’t read this greenhouse’s settings: ${friendly(e)}`)); $('#gp').replaceChildren(...out); return; }
   }
   if (tab === 'internet') markRefusalsSeen(t, gs);
-  const notes = gardenNotes(g, f, hh.h, gs);
-  if (asleep) notes.push(el('div', 'gv-note', g.local ? 'This greenhouse’s computer is asleep. Wake it to see and start helpers.' : `Can’t reach this greenhouse: ${f.error}`));
-  if (notes.length) { const n = el('div', 'gp-notes'); n.append(...notes); out.push(n); }
+  if (!asleep) {
+    // What needs a look rings the same bell beside New helper as on
+    // Greenhouses, not lines across the page.
+    const notes = gardenNotes(g, f, hh.h, gs, closeNotes, m);
+    if (notes.length) acts.prepend(notifyBtn(t, notes));
+  }
+  if (asleep) {
+    const n = el('div', 'gp-notes');
+    n.append(el('div', 'gv-note', g.local ? 'This greenhouse’s computer is asleep. Wake it to see and start helpers.' : `Can’t reach this greenhouse: ${f.error}`));
+    out.push(n);
+  }
   if (!asleep) out.push(gardenTabs(t, gs));
   if (tab !== 'overview') {
     const mac = tab === 'assistants' ? await readMacLogins() : null;
@@ -3700,33 +3765,6 @@ async function renderGardenPage(g) {
     out.push(sec);
   } else if (mo?.err && !asleep) {
     out.push(el('div', 'gv-note', `Couldn’t read how busy it is: ${mo.err}`));
-  }
-
-  // What needs looking at.
-  if (m && (m.problems?.length || m.dead)) {
-    const sec = gpSection('Needs a look');
-    const list = el('div', 'gp-problems');
-    for (const p of m.problems || []) {
-      const it = el('div', 'gp-problem bad');
-      const nm = el('button', 'glink', helperName(p.session));
-      nm.onclick = () => openHelper(key, p.session);
-      it.append(nm, el('span', '', p.text));
-      list.append(it);
-    }
-    if (m.dead) {
-      const it = el('div', 'gp-problem');
-      it.append(el('span', '', `${m.dead} old container${m.dead === 1 ? '' : 's'} left over from restarts or a full disk. They use nothing but clutter the greenhouse; each was already replaced.`));
-      const b = el('button', 'btn small', 'Clean up');
-      b.onclick = () => run('', async () => {
-        const n = await App.CleanUp(t);
-        toast(n ? `Removed ${n} old container${n === 1 ? '' : 's'}` : 'Nothing to clean up');
-        delete state.monitor[key];
-      }, b, 'Cleaning…');
-      it.append(b);
-      list.append(it);
-    }
-    sec.append(list);
-    out.push(sec);
   }
 
   // Its helpers.
@@ -4077,15 +4115,17 @@ function assistCard(t, agent, gs, mac) {
   const main = keyFirst
     ? gsBtn(st.on ? 'Use another key' : 'Use an API key', () => setAssistUI(t, agent, { mode: 'key' }), st.on ? 'btn small' : 'btn small primary')
     : gsBtn(signIn, () => signInHere(t, agent), st.on ? 'btn small' : 'btn small primary');
+  // Signed in with a key, Google sign-in is no longer the next step.
   const useKey = keyFirst
-    ? gsBtn(`${signIn} (Code Assist plans only)`, () => signInHere(t, agent), 'linkish')
+    ? (st.on && gs.gemini?.kind === 'apikey' ? null : gsBtn(`${signIn} (Code Assist plans only)`, () => signInHere(t, agent), 'linkish'))
     : gsBtn('Use an API key', () => setAssistUI(t, agent, { mode: 'key' }), 'linkish');
   const useMac = spec.mac && mac?.[agent] && !st.on ? gsBtn(`Use this Mac’s ${a.account} login`, gsAct(t, () => spec.mac(t), `${a.name} helpers in ${gardenName(t)} sign in with ${a.account}`), 'linkish') : null;
   const out = st.removable ? gsBtn('Sign out', async () => {
     if (!(await ask({ title: `Sign ${a.name} out of ${gardenName(t)}?`, body: `New ${a.name} helpers can’t sign in until you sign in again. Helpers already running keep working.`, ok: 'Sign out', keep: 'Keep' }))) return;
     gsAct(t, () => (spec.signOut ? spec.signOut(t) : App.ClaudeSignOut(t)), `${a.name} signed out`)();
   }, 'linkish danger-text') : null;
-  card.append(gsRow(main), gsRow(useKey, useMac, out));
+  if (useKey || useMac) card.append(gsRow(main), gsRow(useKey, useMac, out));
+  else card.append(gsRow(main, out));
   if (agent === 'claude' && st.on) card.append(accountsEl(t, gs));
   return card;
 }

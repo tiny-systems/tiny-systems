@@ -125,10 +125,12 @@ picked.
   the command with **Allow once** and **Decline**.
 - **A greenhouse's page.** Click a greenhouse's name (in the list or on Greenhouses)
   to open its own page: how busy its computer is (processor, memory,
-  disk), what needs a look (a helper whose software won't download, one
-  that keeps crashing, no room to start; old containers left over from
-  restarts, with a **Clean up** button), and its helpers with what each
-  uses. **New helper** there starts one in this greenhouse. **Delete greenhouse**
+  disk) and its helpers with what each uses. What needs a look (an
+  update, refused sites, a helper whose software won't download or keeps
+  crashing, old containers left over from restarts with a **Clean up**
+  button) is behind the greenhouse's **bell**, on its page and its row on
+  Greenhouses: a count of the unread ones, and a list that drops down
+  when clicked. **New helper** there starts one in this greenhouse. **Delete greenhouse**
   (last on the Advanced tab, for a greenhouse on this Mac) deletes its virtual machine with every helper
   in it, after you type the greenhouse's name; **Remove** (for a greenhouse on
   another computer) only takes it out of the app, and its helpers keep
