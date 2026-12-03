@@ -1290,3 +1290,33 @@ test('a greenhouse still connecting shows placeholder rows, as many as it had', 
   await expect(page.locator('#rows .row.skel')).toHaveCount(0, { timeout: 5000 });
   await expect(page.locator('.skel-label')).toHaveCount(0);
 });
+
+test('New helper: models by name, no greenhouse field with one, sizes capped at the biggest machine', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#new-btn').click();
+  const dlg = page.locator('#new-dialog');
+  // The demo has one greenhouse: nothing to pick.
+  await expect(dlg.locator('#new-garden-row')).toBeHidden();
+  const model = dlg.locator('#new-model-pick');
+  await expect(model.locator('option')).toHaveText(['Default', 'Opus · most capable', 'Sonnet · balanced', 'Haiku · fastest', 'Other…']);
+  await model.selectOption('sonnet');
+  await expect(dlg.locator('#new-model')).toBeHidden();
+  await expect(dlg.locator('#new-model')).toHaveValue('sonnet');
+  // Gemini's names; one Claude's Gemini doesn't know falls back to Default.
+  await dlg.locator('#new-agent button[data-agent=gemini]').click();
+  await expect(model).toHaveValue('');
+  await expect(model.locator('option')).toContainText(['Pro · most capable', 'Flash · faster']);
+  await model.selectOption({ label: 'Other…' });
+  await expect(dlg.locator('#new-model')).toBeVisible();
+  await dlg.locator('#new-model').fill('gemini-3.1-pro-preview');
+  // Sizes: the demo's machine has 4 cores and 8 GB.
+  await dlg.locator('details.advanced summary').click();
+  await expect(dlg.locator('#new-cpu')).toHaveAttribute('placeholder', 'default · up to 4');
+  await dlg.locator('#new-cpu').fill('6');
+  await expect(dlg.locator('#new-size-note')).toContainText('has 4 CPUs');
+  if (process.env.SHOTS) await dlg.screenshot({ path: `${process.env.SHOTS}/new-helper.png` });
+  await dlg.getByRole('button', { name: 'Start helper' }).click();
+  await expect(dlg).toBeVisible(); // refused: no machine that big
+  await dlg.locator('#new-cpu').fill('2');
+  await expect(dlg.locator('#new-size-note')).toBeHidden();
+});

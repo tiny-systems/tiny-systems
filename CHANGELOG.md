@@ -3,6 +3,10 @@
 ## 0.1.43
 
 - **A greenhouse still connecting shows its helpers loading.** Under its name: "Loading Home's helpers…" and placeholder rows, as many as it had last time, instead of an empty gap its helpers drop into seconds later.
+- **New helper picks the model from a list.** Under the assistant: Opus, Sonnet or Haiku for Claude Code, Pro, Flash or Flash Lite for Gemini, or Other to type any name. It was a blank box under Advanced.
+- **New helper has no Greenhouse field when you have one greenhouse.**
+- **CPUs and memory stop at the biggest machine.** The fields say "up to 4", and asking for more says the machine is smaller and doesn't start a helper that would never get a machine.
+- An assistant that's signed in offers **Switch account** instead of "Sign in again".
 
 ## 0.1.42
 

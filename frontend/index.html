@@ -76,8 +76,8 @@
   <dialog id="new-dialog" class="dialog">
     <form id="new-form" method="dialog">
       <h2>New helper</h2>
-      <div class="row2 tight">
-        <label class="field">Greenhouse <select name="garden" id="new-garden"></select></label>
+      <div class="row2 tight" id="new-where">
+        <label class="field" id="new-garden-row">Greenhouse <select name="garden" id="new-garden"></select></label>
         <label class="field" id="new-preset-row" hidden>Preset <select id="new-preset"></select></label>
       </div>
       <div class="field">Assistant
@@ -88,6 +88,11 @@
         </div>
         <input type="hidden" name="agent" id="new-agent-value">
         <p class="hint warn" id="new-agent-note" hidden></p>
+        <div class="model-row">
+          <label for="new-model-pick">Model</label>
+          <select id="new-model-pick" aria-label="Model"></select>
+          <input name="model" id="new-model" placeholder="Model name, as its assistant spells it" autocomplete="off" spellcheck="false" autocapitalize="off" hidden>
+        </div>
       </div>
       <label class="field">What should it do? <span class="opt">optional</span>
         <textarea name="task" rows="4" placeholder="Fix the flaky checkout test and open a pull request. Leave empty to start a blank session and talk to it in the terminal."></textarea>
@@ -109,16 +114,14 @@
       </div>
       <details class="advanced">
         <summary>Advanced</summary>
-        <div class="row2">
-          <label class="field">Model <input name="model" placeholder="default"></label>
-        </div>
         <div class="row3">
-          <label class="field">CPUs <input name="cpu" placeholder="default" inputmode="decimal" autocomplete="off"></label>
-          <label class="field">Memory GB <input name="memory" placeholder="default" inputmode="decimal" autocomplete="off"></label>
+          <label class="field">CPUs <input name="cpu" id="new-cpu" placeholder="default" inputmode="decimal" autocomplete="off"></label>
+          <label class="field">Memory GB <input name="memory" id="new-memory" placeholder="default" inputmode="decimal" autocomplete="off"></label>
           <label class="field">Sandbox
             <select name="sandbox"><option value="">Greenhouse default</option><option value="gvisor">gVisor</option><option value="none">None</option></select>
           </label>
         </div>
+        <p class="hint" id="new-size-note" hidden></p>
         <label class="field">Container image <input name="image" placeholder="default"></label>
         <div class="preset-save">
           <input id="preset-name" placeholder="Name these choices to reuse them" aria-label="Preset name" autocomplete="off" spellcheck="false" autocapitalize="off">

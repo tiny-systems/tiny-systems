@@ -4234,7 +4234,7 @@ function assistCard(t, agent, gs, mac) {
     card.append(el('p', 'hint', 'Change this under Advanced.'));
     return card;
   }
-  const signIn = st.on ? 'Sign in again' : `Sign in with ${a.account}`;
+  const signIn = st.on ? 'Switch account' : `Sign in with ${a.account}`;
   const main = keyFirst
     ? gsBtn(st.on ? 'Use another key' : 'Use an API key', () => setAssistUI(t, agent, { mode: 'key' }), st.on ? 'btn small' : 'btn small primary')
     : gsBtn(signIn, () => signInHere(t, agent), st.on ? 'btn small' : 'btn small primary');
@@ -4681,6 +4681,10 @@ function openNew(target) {
   const pick = target ? keyOf(target) : state.sel?.key;
   if (pick && live.some((t) => keyOf(t) === pick)) sel.value = pick;
   if (!live.length) { toast('Add a greenhouse first: that’s where helpers live.', true); return; }
+  // One greenhouse: nothing to choose, so no field for it.
+  $('#new-garden-row').hidden = live.length < 2;
+  showWhere();
+  sizeLimits();
   setSource('git');
   newFolder = null;
   showFolder();
@@ -4703,9 +4707,90 @@ function setAgent(agent) {
   if (!(agent in AGENT_NAMES)) agent = '';
   $('#new-agent-value').value = agent;
   for (const b of $('#new-agent').querySelectorAll('button')) b.setAttribute('aria-checked', String(b.dataset.agent === agent));
+  modelOptions(agent);
   showFolder();
   agentNote();
 }
+
+// The models each assistant takes by a short name that keeps meaning its
+// newest of that kind. Codex has none it promises, so it gets Default and
+// Other.
+const MODELS = {
+  '': [['opus', 'Opus · most capable'], ['sonnet', 'Sonnet · balanced'], ['haiku', 'Haiku · fastest']],
+  gemini: [['pro', 'Pro · most capable'], ['flash', 'Flash · faster'], ['flash-lite', 'Flash Lite · fastest']],
+  codex: [],
+};
+const MODEL_OTHER = '__other__';
+function modelOptions(agent) {
+  const pick = $('#new-model-pick');
+  const keep = $('#new-model').value.trim();
+  pick.replaceChildren(new Option('Default', ''), ...(MODELS[agent] || []).map(([v, label]) => new Option(label, v)), new Option('Other…', MODEL_OTHER));
+  setModel((MODELS[agent] || []).some(([v]) => v === keep) || !keep ? keep : (pick.dataset.other === '1' ? keep : ''));
+}
+// setModel shows a model name: one of the list, or typed under Other.
+function setModel(name) {
+  const pick = $('#new-model-pick');
+  const input = $('#new-model');
+  const listed = [...pick.options].some((o) => o.value === name && o.value !== MODEL_OTHER);
+  pick.value = listed ? name : MODEL_OTHER;
+  pick.dataset.other = listed ? '' : '1';
+  input.value = name;
+  input.hidden = listed;
+}
+$('#new-model-pick').onchange = () => {
+  const pick = $('#new-model-pick');
+  if (pick.value === MODEL_OTHER) {
+    pick.dataset.other = '1';
+    $('#new-model').value = '';
+    $('#new-model').hidden = false;
+    $('#new-model').focus();
+  } else setModel(pick.value);
+};
+
+// The Greenhouse row holds only a preset picker when the greenhouse field
+// is hidden; with neither, it goes.
+function showWhere() {
+  $('#new-where').hidden = $('#new-garden-row').hidden && $('#new-preset-row').hidden;
+}
+
+// sizeLimits caps CPUs and memory at the greenhouse's biggest machine: a
+// helper asking for more than any machine has never starts.
+async function sizeLimits() {
+  const key = $('#new-garden').value;
+  const cpu = $('#new-cpu');
+  const mem = $('#new-memory');
+  const set = (maxCpu, maxMem) => {
+    cpu.placeholder = maxCpu ? `default · up to ${fmtNum(maxCpu)}` : 'default';
+    mem.placeholder = maxMem ? `default · up to ${fmtNum(maxMem)}` : 'default';
+    cpu.dataset.max = maxCpu || '';
+    mem.dataset.max = maxMem || '';
+    checkSize();
+  };
+  set(0, 0);
+  await loadMonitor(key);
+  if (key !== $('#new-garden').value) return;
+  const nodes = state.monitor[key]?.m?.nodes || [];
+  set(Math.floor(Math.max(0, ...nodes.map((n) => n.cpuTotal || 0)) * 2) / 2,
+    Math.floor(Math.max(0, ...nodes.map((n) => n.memTotalGB || 0)) * 2) / 2);
+}
+// checkSize says when a size is more than the biggest machine has, and
+// keeps the form from starting such a helper.
+function checkSize() {
+  const note = $('#new-size-note');
+  const bad = [];
+  for (const [input, what] of [[$('#new-cpu'), 'CPUs'], [$('#new-memory'), 'GB of memory']]) {
+    const max = Number(input.dataset.max) || 0;
+    const v = Number(input.value);
+    const over = !!(max && input.value.trim() && (!(v > 0) || v > max));
+    input.setCustomValidity(over ? `Up to ${fmtNum(max)}` : '');
+    if (over) bad.push(`${fmtNum(max)} ${what}`);
+  }
+  note.classList.toggle('warn', bad.length > 0);
+  note.textContent = bad.length ? `The biggest machine in ${gardenName(targetOf($('#new-garden').value))} has ${bad.join(' and ')}. A helper asking for more never starts.` : '';
+  note.hidden = !bad.length;
+}
+$('#new-cpu').addEventListener('input', checkSize);
+$('#new-memory').addEventListener('input', checkSize);
 async function agentNote() {
   const note = $('#new-agent-note');
   const key = $('#new-garden').value;
@@ -4732,7 +4817,7 @@ $('#new-agent').onclick = (e) => {
   const b = e.target.closest('button[data-agent]');
   if (b) setAgent(b.dataset.agent);
 };
-$('#new-garden').addEventListener('change', () => setAgent(lastAgent($('#new-garden').value)));
+$('#new-garden').addEventListener('change', () => { setAgent(lastAgent($('#new-garden').value)); sizeLimits(); });
 
 // Presets: saved New helper choices, kept on this Mac.
 const PRESET_FIELDS = ['repo', 'agent', 'model', 'image', 'cpu', 'memory', 'sandbox'];
@@ -4743,6 +4828,7 @@ async function loadPresets(pick = '') {
   sel.replaceChildren(new Option('None', ''), ...presets.map((p) => new Option(p.name, p.name)));
   sel.value = presets.some((p) => p.name === pick) ? pick : '';
   $('#new-preset-row').hidden = !presets.length;
+  showWhere();
   $('#preset-forget').hidden = !sel.value;
   $('#preset-name').value = sel.value;
 }
@@ -4751,8 +4837,10 @@ $('#new-preset').onchange = () => {
   const f = $('#new-form');
   for (const k of PRESET_FIELDS) if (f.elements[k]) f.elements[k].value = p?.[k] || '';
   setAgent(p ? p.agent || '' : lastAgent($('#new-garden').value));
+  setModel(p?.model || '');
+  checkSize();
   if (p?.repo) setSource('git');
-  if (p && PRESET_FIELDS.some((k) => k !== 'repo' && k !== 'agent' && p[k])) f.querySelector('details.advanced').open = true;
+  if (p && PRESET_FIELDS.some((k) => k !== 'repo' && k !== 'agent' && k !== 'model' && p[k])) f.querySelector('details.advanced').open = true;
   $('#preset-forget').hidden = !p;
   $('#preset-name').value = p?.name || '';
 };
