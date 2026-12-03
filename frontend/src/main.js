@@ -482,9 +482,13 @@ function select(key, name, mode = 'chat') {
   if (state.term && (state.term.key !== key || state.term.name !== name || state.term.kind !== mode)) closeTerminal();
   state.sel = { key, name };
   state.mode = mode;
+  // Switch at once: the new helper's pane shows straight away, loading,
+  // never the previous helper's conversation while this one's arrives.
+  state.convo = [];
   state.convoFor = '';
   markSeen(key, name);
   renderList();
+  renderPane();
   loadConvo().then(renderPane);
 }
 
@@ -556,10 +560,14 @@ async function loadConvo() {
   if (!r) { state.convo = []; return; }
   await Promise.all([
     (async () => {
-      try {
-        state.convo = (await App.Conversation(targetOf(r.key), r.name)) || [];
-        state.convoFor = `${r.key}/${r.name}`;
-      } catch { state.convo = []; }
+      const id = `${r.key}/${r.name}`;
+      let got = [];
+      try { got = (await App.Conversation(targetOf(r.key), r.name)) || []; } catch { /* shows as empty */ }
+      // Switched away meanwhile: this answer is for a helper not on screen.
+      const now = selectedRow();
+      if (!now || `${now.key}/${now.name}` !== id) return;
+      state.convo = got;
+      state.convoFor = id;
     })(),
     loadTranscript(r),
     loadStartup(r),
@@ -1578,7 +1586,14 @@ function helperMenu(r) {
 
 function renderChat(inner, r) {
   const tx = state.trx;
-  if (tx.for === `${r.key}/${r.name}` && !tx.none && tx.entries.length) { renderFullChat(inner, r, tx); return; }
+  const id = `${r.key}/${r.name}`;
+  if (tx.for === id && !tx.none && tx.entries.length) { renderFullChat(inner, r, tx); return; }
+  if (state.convoFor !== id && tx.for !== id) {
+    const wait = el('div', 'chat-loading');
+    wait.append(el('span', 'spin'), `Loading ${helperName(r.name)}’s conversation…`);
+    inner.replaceChildren(wait);
+    return;
+  }
   const msgs = state.convo;
   const out = [];
   let lastDay = '';
@@ -3388,6 +3403,11 @@ async function openTerminal(r, wrap, kind = 'terminal') {
   const host = el('div', 'term');
   wrap.append(host);
   const term = new Terminal({ fontFamily: "'Geist Mono Variable', ui-monospace, Menlo, monospace", fontSize: 12.5, lineHeight: 1.15, cursorBlink: true, allowProposedApi: true, theme, scrollback: 0 });
+  // The assistant's screen has no scrollback here, and xterm turns the
+  // wheel into ↑/↓ on such a screen: scrolling typed arrows into the
+  // assistant, which brought back old prompts into its input box (a
+  // message sent next then never got through). The wheel does nothing.
+  term.attachCustomWheelEventHandler(() => false);
   const fit = new FitAddon();
   term.loadAddon(fit);
   term.open(host);

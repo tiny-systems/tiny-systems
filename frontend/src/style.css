@@ -1064,3 +1064,5 @@ button.gp-hrow:hover { background: var(--hover); }
 .notif .gv-note { grid-column: auto; color: var(--text); font-size: 13px; line-height: 1.45; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .notif:not(.new) .gv-note { color: var(--text-2); }
 .notif.bad .gv-note { color: var(--red); }
+.chat-loading { display: flex; align-items: center; gap: 8px; padding: 24px 4px; color: var(--text-3); }
+.chat-loading .spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line-2); border-top-color: var(--leaf); animation: spin 1s linear infinite; }

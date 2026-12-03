@@ -160,8 +160,10 @@
     },
     CleanUp: async () => { await ready; const n = state.monitor.dead || 0; state.monitor.dead = 0; return n; },
     Local: async () => ({ lima: false, vms: [], hint: 'Get the app to add greenhouses.' }),
-    Conversation: async (t, name) => { await ready; return clone(convo(name)); },
-    Transcript: async (t, name, have) => { await ready; const v = state.transcripts?.[name]; if (!v) return { none: true, entries: [] }; return v.version === have ? { version: have, same: true } : clone(v); },
+    // ?slow=1 (tests): a helper's conversation takes a moment to arrive,
+    // as it does from a greenhouse far away.
+    Conversation: async (t, name) => { await ready; if (params.get('slow')) await new Promise((ok) => setTimeout(ok, 1500)); return clone(convo(name)); },
+    Transcript: async (t, name, have) => { await ready; if (params.get('slow')) await new Promise((ok) => setTimeout(ok, 1500)); const v = state.transcripts?.[name]; if (!v) return { none: true, entries: [] }; return v.version === have ? { version: have, same: true } : clone(v); },
     ReadShown: async (t, name, file) => { await ready; const f = state.shown?.[file]; if (!f) throw new Error(`no such file: ${file}`); return clone(f); },
     SaveShown: async () => '',
     Changes: async (t, name) => { await ready; return clone(state.changes?.[name] || { branch: 'main', files: [] }); },

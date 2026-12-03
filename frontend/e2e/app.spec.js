@@ -1248,3 +1248,13 @@ test('a starting helper’s Assistant tab shows the download on one line, then c
   expect(text.match(/downloading the assistant \(968 MB\)/g)).toHaveLength(1);
   expect(text).toMatch(/downloading the assistant \(968 MB\) · \ds…/);
 });
+
+test('switching helpers shows the new one at once, loading, never the old one’s chat', async ({ page }) => {
+  await page.goto('/?select=s-fern&slow=1');
+  const body = page.locator('#pane-body');
+  await expect(body).toContainText('local time zone', { timeout: 5000 });
+  await page.locator('.row[data-id$="/s-basil"]').click();
+  await expect(body).not.toContainText('local time zone');
+  await expect(body.locator('.chat-loading')).toContainText('Loading');
+  await expect(body.locator('.chat-loading')).toHaveCount(0, { timeout: 5000 });
+});

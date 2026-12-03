@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.42
+
+- **Switching helpers is instant.** The new helper's pane shows at once, saying it's loading its conversation, instead of the previous helper's chat staying up until the new one arrived.
+- **Scrolling the Assistant tab no longer types arrows into the assistant.** The wheel became ↑/↓ there, which brought an old prompt back into Gemini's input box, and a message sent next never got through. With tiny 0.19.41 a message to Gemini also clears anything left in its box first.
+
 ## 0.1.41
 
 - **New versions download ahead.** When the app sees a greenhouse missing the helper image this version starts helpers with, it has the greenhouse fetch it in the background (a short job per machine), so the first helper after an update starts in seconds instead of waiting on a 1 GB download.
