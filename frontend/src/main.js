@@ -1061,6 +1061,7 @@ function renderPane() {
     const anchor = atEnd ? null : scrollAnchor(chat);
     if (!typing) body.querySelector('.tabbar').replaceWith(tabbar(r));
     renderChat(body.querySelector('.chat-inner'), r);
+    body.querySelector('.composer')?.setSuggestion?.(suggestionFor(r));
     if (state.find.open && state.find.q) applyFind(false);
     else if (atEnd) chat.scrollTop = chat.scrollHeight;
     else if (anchor) keepAnchor(chat, anchor);
@@ -2543,7 +2544,7 @@ function composer(r) {
       if (e.key === 'Escape') { e.preventDefault(); menu.hidden = true; return; }
     }
     if (e.key === 'Escape' && dict.on && dict.for === c.dataset.for) { e.preventDefault(); stopDictation(); return; }
-    if (e.key === 'Tab' && !e.shiftKey && !ta.value && suggestionFor(r)) { e.preventDefault(); useSug(); return; }
+    if (e.key === 'Tab' && !e.shiftKey && !ta.value && sug) { e.preventDefault(); useSug(); return; }
     const plain = !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey;
     const list = sentLog[key] || [];
     const firstLine = !ta.value.slice(0, ta.selectionStart).includes('\n');
@@ -2585,14 +2586,22 @@ function composer(r) {
   if (dict.on && dict.for === c.dataset.for) mic.classList.add('on');
   inner.append(mic, later, send);
   // What the helper suggests saying next: one click or Tab puts it in.
-  const sug = suggestionFor(r);
+  // It can arrive after the box is drawn (a helper shows at once and
+  // loads behind), so redraws fill it in through setSuggestion.
+  let sug = '';
   const chip = el('button', 'suggest');
   chip.type = 'button';
-  chip.hidden = !sug || !!ta.value;
-  if (sug) {
-    chip.append(el('span', 'suggest-k', 'Suggested'), el('span', 'suggest-t', sug), el('kbd', '', 'Tab'));
-    chip.title = `${helperName(r.name)} suggests this. Click or press Tab to put it in the box.`;
-  }
+  c.setSuggestion = (text) => {
+    if (text === sug && chip.childElementCount) return;
+    sug = text || '';
+    chip.replaceChildren();
+    if (sug) {
+      chip.append(el('span', 'suggest-k', 'Suggested'), el('span', 'suggest-t', sug), el('kbd', '', 'Tab'));
+      chip.title = `${helperName(r.name)} suggests this. Click or press Tab to put it in the box.`;
+    }
+    chip.hidden = !sug || !!ta.value;
+  };
+  c.setSuggestion(suggestionFor(r));
   const useSug = () => { ta.value = sug; chip.hidden = true; ta.oninput(); ta.focus(); ta.setSelectionRange(sug.length, sug.length); };
   chip.onclick = useSug;
   c.append(menu, tray, chip, inner);
