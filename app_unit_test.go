@@ -120,3 +120,19 @@ func TestEngineVersionNamesTiny(t *testing.T) {
 		t.Fatalf("engineVersion() = %q, want tiny's release tag", v)
 	}
 }
+
+// A helper's report of why your message waits reaches the window.
+func TestFleetFromCarriesInboxWait(t *testing.T) {
+	since := time.Date(2026, 12, 3, 20, 0, 0, 0, time.UTC)
+	snap := fleet.Snapshot{Rows: []fleet.Row{
+		{Name: "fern", Phase: "Running", Pod: "fern-0", InboxWait: &agentsv1.InboxWait{Reason: agentsv1.InboxWaitInput, Since: metav1.NewTime(since)}},
+		{Name: "moss", Phase: "Running", Pod: "moss-0"},
+	}}
+	f := fleetFrom(Fleet{}, snap)
+	if w := f.Rows[0].Wait; w == nil || w.Reason != "input" || w.Since != "2026-12-03T20:00:00Z" {
+		t.Fatalf("wait = %+v", w)
+	}
+	if f.Rows[1].Wait != nil {
+		t.Fatal("nothing waits on moss")
+	}
+}

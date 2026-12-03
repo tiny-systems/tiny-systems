@@ -63,6 +63,16 @@ type Row struct {
 	// Stage is the startup step of a helper that isn't running yet:
 	// "waiting for a machine", "downloading agent:0.18.0 …".
 	Stage string `json:"stage,omitempty"`
+	// Wait is why a message you sent hasn't reached the assistant yet,
+	// nil when nothing is held up or the runtime is too old to say.
+	Wait *Wait `json:"wait,omitempty"`
+}
+
+// Wait is a held-up message's reason (starting, busy, approval, input)
+// and since when (RFC 3339).
+type Wait struct {
+	Reason string `json:"reason"`
+	Since  string `json:"since"`
 }
 
 // Asking is a question an agent is waiting on.
@@ -347,6 +357,9 @@ func fleetFrom(f Fleet, snap fleet.Snapshot) Fleet {
 			Title: r.Title, DisplayName: r.DisplayName, Activity: r.Activity, Turn: r.Turn, Message: r.Message, Task: r.Task, Agent: agentOr(r.Agent),
 			CPU: r.CPU, Mem: r.Mem, Age: shortAge(r.Age), Paused: r.Paused, Asleep: r.Asleep, Waking: r.Waking, Command: r.Command, Exit: r.Exit,
 			Attach: r.Pod != "" && r.Phase == "Running" && !r.Command,
+		}
+		if w := r.InboxWait; w != nil {
+			row.Wait = &Wait{Reason: w.Reason, Since: w.Since.UTC().Format(time.RFC3339)}
 		}
 		if r.Question != nil {
 			row.Question = &Asking{Name: r.Question.Name, Session: r.Name, Text: r.Question.Spec.Text,

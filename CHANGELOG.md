@@ -2,6 +2,7 @@
 
 ## 0.1.42
 
+- **A message that hasn't reached the assistant says why.** Under it: "Not delivered yet · 1m 20s · Gemini is still starting", "…approval prompt is open. Answer it first.", "Queued · goes in after the current step", or "Stuck · Gemini's input box has text tiny couldn't clear", with a button to the Assistant tab. The time counts up. The helper reports the reason itself (tiny 0.19.41); from an older one the note says only how long it has waited, instead of claiming it's read after the current step.
 - **Switching helpers is instant.** The new helper's pane shows at once, saying it's loading its conversation, instead of the previous helper's chat staying up until the new one arrived.
 - **Scrolling the Assistant tab no longer types arrows into the assistant.** The wheel became ↑/↓ there, which brought an old prompt back into Gemini's input box, and a message sent next never got through. With tiny 0.19.41 a message to Gemini also clears anything left in its box first.
 

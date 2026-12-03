@@ -107,6 +107,55 @@ async function run(done, fn, btn, busy) {
   }
 }
 
+// switchMode shows another tab of the open helper's pane.
+function switchMode(m) {
+  if (state.mode === m) return;
+  if (state.term) closeTerminal();
+  state.changes.for = '';
+  state.files.for = '';
+  state.mode = m;
+  $('#pane-body').dataset.for = '';
+  renderPane();
+}
+
+// waited says how long since iso, to the second: 45s, 2m 05s, 1h 10m.
+function waited(iso) {
+  const s = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+  if (!isFinite(s)) return '';
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
+  return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
+}
+
+// waitNote says under a message you sent why it hasn't reached the
+// assistant yet, as the helper itself reports it (row.wait). Without a
+// report (a runtime too old to say, or the first seconds) it says only
+// how long it has waited: never a guess dressed as a reason.
+function waitNote(r, m) {
+  if (r.paused) return null; // the resting line above says it
+  const who = AGENT_NAME[r.agent] || 'Claude Code';
+  const note = (cls, text) => el('div', `queued-note ${cls}`, text);
+  if (r.asleep || r.waking) return note('', 'Waking the helper to deliver this…');
+  const w = r.wait;
+  const late = w && w.since ? ` · ${waited(w.since)}` : '';
+  switch (w && w.reason) {
+    case 'starting': return note('', `Not delivered yet${late} · ${who} is still starting`);
+    case 'busy': return note('', 'Queued · goes in after the current step');
+    case 'approval': return note('warn', `Not delivered yet${late} · ${who}’s approval prompt is open. Answer it first.`);
+    case 'input': {
+      const n = note('warn', `Stuck${late} · ${who}’s input box has text tiny couldn’t clear. Clear it in the Assistant tab and this goes in. `);
+      if (r.attachable) {
+        const b = el('button', 'linkish', 'Open the Assistant tab');
+        b.onclick = () => switchMode('terminal');
+        n.append(b);
+      }
+      return n;
+    }
+  }
+  const age = m.at ? (Date.now() - new Date(m.at).getTime()) / 1000 : 0;
+  return note('', age < 20 ? 'Sending…' : `Not delivered yet · ${waited(m.at)}`);
+}
+
 function ago(iso) {
   const s = (Date.now() - new Date(iso).getTime()) / 1000;
   if (!isFinite(s)) return '';
@@ -1236,15 +1285,7 @@ function tabbar(r) {
     b.setAttribute('aria-pressed', String(state.mode === m));
     b.disabled = (m === 'terminal' && !r.attachable) || (m !== 'chat' && r.kind === 'seed') || (m === 'files' && (r.paused || r.asleep || r.phase !== 'Running'));
     b.title = b.disabled ? 'Available while the helper is running' : hint;
-    b.onclick = () => {
-      if (state.mode === m) return;
-      if (state.term) closeTerminal();
-      state.changes.for = '';
-      state.files.for = '';
-      state.mode = m;
-      $('#pane-body').dataset.for = '';
-      renderPane();
-    };
+    b.onclick = () => switchMode(m);
     seg.append(b);
   }
   const more = el('button', 'icon-btn');
@@ -1598,6 +1639,7 @@ function renderChat(inner, r) {
   const msgs = state.convo;
   const out = [];
   let lastDay = '';
+  const lastYou = [...msgs].reverse().find((m) => m.from === 'you');
   for (const m of msgs) {
     const day = new Date(m.at).toDateString();
     if (day !== lastDay) {
@@ -1606,7 +1648,16 @@ function renderChat(inner, r) {
       out.push(el('div', 'day', `${today ? 'Today' : new Date(m.at).toLocaleDateString([], { month: 'short', day: 'numeric' })} ${clock(m.at)}`));
     }
     const mid = `${m.at}|${m.from}|${m.question || m.file || ''}|${m.open ? 1 : 0}|${(m.text || '').slice(0, 60)}`;
-    if (m.from === 'you') { out.push(Object.assign(youEl(m.text), { _mid: mid })); continue; }
+    if (m.from === 'you') {
+      out.push(Object.assign(youEl(m.text), { _mid: mid }));
+      // Without its log nothing says which messages went in; a reason the
+      // helper reported belongs under the newest one.
+      if (r.wait && m === lastYou) {
+        const note = waitNote(r, m);
+        if (note) out.push(Object.assign(note, { _mid: `${mid}|wait|${r.wait.reason}|${waited(r.wait.since)}` }));
+      }
+      continue;
+    }
     const h = el('div', 'msg-helper');
     const meta = el('div', 'meta');
     meta.append(el('b', '', helperName(r.name)), clock(m.at));
@@ -1862,6 +1913,7 @@ function renderFullChat(inner, r, tx) {
   // asked: the helper may have carried on (ask_human timing out) and
   // buried the card under later work, leaving "Needs you" unexplained.
   for (const m of extra) items.push({ at: m.at, m, pin: !!(m.question && m.open && !m.idle) });
+  const lastExtraYou = [...extra].sort((a, b) => (a.at < b.at ? -1 : 1)).reverse().find((m) => m.from === 'you');
   items.sort((a, b) => (!!a.pin - !!b.pin) || (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
   const lastTodo = [...entries].reverse().find((e) => e.kind === 'todo');
 
@@ -1899,7 +1951,9 @@ function renderFullChat(inner, r, tx) {
       const m = it.m;
       if (m.from === 'you') {
         out.push(Object.assign(el('div', 'msg-you queued'), { textContent: m.text }));
-        if (!r.paused) out.push(el('div', 'queued-note', 'Sent · it reads this after the current step'));
+        // Messages wait in order: one note, under the newest, says why.
+        const note = m === lastExtraYou ? waitNote(r, m) : null;
+        if (note) out.push(note);
         helperOpen = false;
         continue;
       }

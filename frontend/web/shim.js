@@ -22,6 +22,16 @@
       d.fleet.needsYou += 1;
       ((d.conversations ||= {})[perm.name] ||= []).push({ from: 'helper', question: q.name, open: true, options: q.options, text, permission: true, at: new Date().toISOString() });
     }
+    // ?stuck=<helper>&why=<reason> starts that helper with a message you
+    // sent that hasn't gone in, for the reason given (starting, busy,
+    // approval, input), held up for 80 seconds so far. Without why= the
+    // helper says nothing about it, like an older runtime.
+    const stuck = d.fleet.rows.find((r) => r.name === params.get('stuck'));
+    if (stuck) {
+      const since = new Date(Date.now() - 80 * 1000).toISOString();
+      if (params.get('why')) stuck.wait = { reason: params.get('why'), since };
+      ((d.conversations ||= {})[stuck.name] ||= []).push({ from: 'you', text: 'Also add a test for the empty case.', at: since, id: 'm-stuck' });
+    }
     // ?remote=1 shows the demo garden as one on another computer (tests).
     if (params.get('remote')) for (const g of d.gardens || []) { g.local = false; g.vmStatus = ''; g.where = 'garden.example'; }
     return d;

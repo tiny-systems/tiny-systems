@@ -1258,3 +1258,24 @@ test('switching helpers shows the new one at once, loading, never the old one’
   await expect(body.locator('.chat-loading')).toContainText('Loading');
   await expect(body.locator('.chat-loading')).toHaveCount(0, { timeout: 5000 });
 });
+
+test('a message that hasn’t gone in says why, as the helper reports it', async ({ page }) => {
+  const note = page.locator('.queued-note');
+  await page.goto('/?select=s-basil&stuck=s-basil&why=input');
+  await expect(note).toContainText(/^Stuck · 1m \d\ds · Claude Code’s input box has text tiny couldn’t clear/);
+  // The wait counts up while you look.
+  const first = await note.innerText();
+  await expect(note).not.toHaveText(first, { timeout: 8000 });
+  await expect(note).toHaveClass(/warn/);
+  if (process.env.SHOTS) await page.locator('#pane-body').screenshot({ path: `${process.env.SHOTS}/wait-input.png` });
+  await note.getByRole('button', { name: 'Open the Assistant tab' }).click();
+  await expect(page.locator('#pane-body .tabbar .seg button', { hasText: 'Assistant' })).toHaveAttribute('aria-pressed', 'true');
+
+  await page.goto('/?select=s-basil&stuck=s-basil&why=starting');
+  await expect(note).toContainText(/^Not delivered yet · 1m \d\ds · Claude Code is still starting$/);
+  await page.goto('/?select=s-basil&stuck=s-basil&why=approval');
+  await expect(note).toContainText('approval prompt is open. Answer it first');
+  // No word from the helper: only how long it has waited, no made-up reason.
+  await page.goto('/?select=s-basil&stuck=s-basil');
+  await expect(note).toHaveText(/^Not delivered yet · 1m \d\ds$/);
+});
