@@ -117,8 +117,9 @@ picked.
   switch to Claude Console federation, where no key is stored at all.
   Codex signs in there too: with this Mac's ChatGPT login (or a fresh
   `codex login` it opens in Terminal), or with an OpenAI API key. So does
-  Gemini: with the Google login Gemini CLI saved on this Mac, or a Gemini
-  API key.
+  Gemini: with a Gemini API key from Google AI Studio. (Google ended free
+  Google-account sign-in for Gemini CLI in June 2026; only Code Assist
+  Standard and Enterprise accounts can still sign in that way.)
 - **A greenhouse's page.** Click a greenhouse's name (in the list or on Greenhouses)
   to open its own page: how busy its computer is (processor, memory,
   disk), what needs a look (a helper whose software won't download, one

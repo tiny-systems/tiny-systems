@@ -407,6 +407,10 @@ type NewSessionRequest struct {
 	// MCP names MCP servers from this Mac (MacMCPServers) the helper gets
 	// too; only ones it can reach go.
 	MCP []string `json:"mcp"`
+	// AllowHosts adds the sites the agent needs to the greenhouse's
+	// allow-list first; without it a list lacking them refuses with
+	// errAllowList and the hosts, and the app asks.
+	AllowHosts bool `json:"allowHosts"`
 }
 
 // NewSession starts a session and returns its name. With a Dir, the
@@ -443,7 +447,12 @@ func (a *App) NewSession(t Target, req NewSessionRequest) (string, error) {
 			Task: req.Task, Repo: req.Repo, Agent: req.Agent, Model: req.Model, Image: req.Image,
 			CPU: strings.TrimSpace(req.CPU), Memory: memoryQuantity(req.Memory), RuntimeClass: req.Sandbox,
 			Handoff: req.Dir != "", MCPServers: webMCP(a.MacMCPServers(req.Dir), req.MCP),
+			AllowHosts: req.AllowHosts,
 		})
+		var missing *fleet.MissingHostsError
+		if errors.As(err, &missing) {
+			return errors.New(errAllowList + strings.Join(missing.Hosts, " "))
+		}
 		if err == nil {
 			name, store = se.Name, s
 		}

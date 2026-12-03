@@ -17,6 +17,7 @@ func TestWithGeminiKeepsOthers(t *testing.T) {
 func TestGeminiAPIKey(t *testing.T) {
 	for key, ok := range map[string]bool{
 		"AIzaSyDemo123": true,
+		"AQ.Ab8RN6demo": true,
 		"":              false,
 		"sk-proj-x":     false,
 		"AIza x":        false,

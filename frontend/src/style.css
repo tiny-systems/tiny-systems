@@ -336,7 +336,7 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 .gv-head h1 { font-size: 22px; }
 .gv-head p { margin: 4px 0 0; color: var(--text-2); }
 .gv-rows { padding: 0 32px 32px; display: flex; flex-direction: column; gap: 8px; max-width: 980px; }
-.gv-row { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; grid-template-columns: 36px 1.4fr 1fr 1fr 150px auto; gap: 12px; align-items: center; }
+.gv-row { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; grid-template-columns: 36px 1.4fr 1fr 1fr 150px 160px; gap: 12px; align-items: center; }
 .gv-row .gname b { display: block; font-weight: 600; }
 .gv-row .gname { min-width: 0; }
 .gv-row .gname span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

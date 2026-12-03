@@ -288,6 +288,19 @@ test('greenhouse settings: the allow-list, a refused site and the key', async ({
   await page.locator('.rail-btn[data-view=gardens]').click();
   // Notes fold into one (i) per garden row; the list opens in a window.
   await expect(page.locator('.gv-row .gv-note')).toHaveCount(0);
+  // The (i) never shifts a row's columns, and the buttons still fit.
+  const layout = await page.locator('.gv-row:has(.gv-tips)').first().evaluate((r) => {
+    const at = () => [...r.children].map((c) => Math.round(c.getBoundingClientRect().left)).join(',');
+    const a = r.querySelector('.gv-actions');
+    const tips = r.querySelector('.gv-tips');
+    const fits = a.scrollWidth <= a.clientWidth;
+    const withTips = at();
+    tips.style.display = 'none';
+    const without = at();
+    tips.style.display = '';
+    return { same: withTips === without, fits };
+  });
+  expect(layout).toEqual({ same: true, fits: true });
   await page.locator('.gv-tips').first().click();
   const tips = page.locator('#wizard .gv-tips-list');
   await expect(tips.locator('.gv-note').filter({ hasText: 'turned away from 2 sites' })).toBeVisible();
@@ -582,13 +595,23 @@ test('Gemini is the third assistant: not signed in on the demo greenhouse until 
   await card.getByRole('button', { name: 'Use an API key' }).click();
   await card.getByLabel('Gemini API key').fill('sk-nope');
   await card.getByRole('button', { name: 'Use this key' }).click();
-  await expect(page.locator('#toast')).toContainText('AIza');
+  await expect(page.locator('#toast')).toContainText('OpenAI or Claude key');
   await card.getByLabel('Gemini API key').fill('AIzaSyDemo');
   await card.getByRole('button', { name: 'Use this key' }).click();
   await expect(card).toContainText('With a Gemini API key');
   await page.locator('#gp').getByRole('button', { name: 'New helper' }).click();
   await page.locator('#new-agent').getByRole('radio', { name: /Gemini/ }).click();
   await expect(note).toBeHidden();
+  // The greenhouse's site list predates Gemini: starting asks to allow
+  // its sites, then starts.
+  await page.locator('#new-form textarea[name=task]').fill('Tidy the README');
+  await page.getByRole('button', { name: 'Start helper' }).click();
+  const confirm = page.locator('#confirm-dialog');
+  await expect(confirm).toContainText('Let Gemini CLI reach its service?');
+  await expect(confirm).toContainText('cloudcode-pa.googleapis.com');
+  await confirm.getByRole('button', { name: 'Allow and start' }).click();
+  await expect(page.locator('#rows .row')).toHaveCount(10);
+  await expect(page.locator('#rows')).toContainText('Tidy the README');
 });
 
 test('a greenhouse row opens its page from anywhere but its buttons', async ({ page }) => {

@@ -90,6 +90,7 @@
   function termWrite(id, s) { emit(`term:${id}`, b64(s)); }
   function prompt(id) { termWrite(id, `\r\n${green('>')} `); }
 
+  let geminiAllowed = false;
   window.go = { main: { App: {
     Version: async () => 'web demo',
     CheckUpdate: async () => ({ available: false }),
@@ -247,7 +248,7 @@
     GeminiUseMacLogin: notInDemo,
     GeminiSignInKey: async (t, key) => {
       await ready;
-      if (!/^AIza/.test((key || '').trim())) throw new Error('that doesn’t look like a Gemini API key: it should start with AIza');
+      if (/^sk-/.test((key || '').trim())) throw new Error('that’s an OpenAI or Claude key: paste the key from Google AI Studio');
       state.gardenSettings.gemini = { kind: 'apikey' };
       state.health.gemini = true;
     },
@@ -356,6 +357,12 @@
     },
     NewSession: async (t, req) => {
       await ready;
+      // The demo greenhouse's site list predates Gemini, like a real one
+      // set up before it: the first Gemini helper asks to allow its sites.
+      if (req.agent === 'gemini' && !geminiAllowed) {
+        if (!req.allowHosts) throw new Error('allow-list: cloudcode-pa.googleapis.com generativelanguage.googleapis.com');
+        geminiAllowed = true;
+      }
       const name = names.find((n) => !row(n)) || `s-${Date.now().toString(36)}`;
       const title = (req.task || '').trim() || 'Waiting for instructions';
       state.fleet.rows.unshift({ name, depth: 0, phase: 'starting', glyph: '◌', title, activity: '', message: '', task: req.task || '', cpu: '', mem: '', age: 'now', paused: false, command: false, agent: req.agent || 'claude', attachable: false, stage: 'waiting for a machine' });

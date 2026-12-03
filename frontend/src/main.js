@@ -3510,7 +3510,7 @@ function gardenRow(g, f, h, gs) {
   const n = h?.nodes?.[0];
   if (n && n.diskTotalGB > 0) {
     const used = 1 - n.diskFreeGB / n.diskTotalGB;
-    disk.append(el('span', '', `${n.diskFreeGB.toFixed(0)} GB free of ${n.diskTotalGB.toFixed(0)}`));
+    disk.append(el('span', '', `${(n.diskTotalGB - n.diskFreeGB).toFixed(0)} of ${n.diskTotalGB.toFixed(0)} GB used`));
     const bar = el('div', 'disk' + (n.diskPressure ? ' full' : diskLow(n) ? ' low' : ''));
     disk.title = diskSay(n);
     const fill = el('i');
@@ -3690,7 +3690,7 @@ async function renderGardenPage(g) {
       meters.append(
         meter('Processor', n.cpuUsed, n.cpuTotal, (u, tot) => `${u.toFixed(1)} of ${fmtNum(tot)} cores busy`),
         meter('Memory', n.memUsedGB, n.memTotalGB, (u, tot) => `${u.toFixed(1)} of ${tot.toFixed(0)} GB in use`, n.memoryPressure),
-        meter('Disk', n.diskTotalGB - n.diskFreeGB, n.diskTotalGB, (u, tot) => `${(tot - u).toFixed(0)} GB free of ${tot.toFixed(0)}`, n.diskPressure, n.diskFreeGB < 0),
+        meter('Disk', n.diskTotalGB - n.diskFreeGB, n.diskTotalGB, (u, tot) => `${u.toFixed(0)} of ${tot.toFixed(0)} GB used, ${(tot - u).toFixed(0)} free`, n.diskPressure, n.diskFreeGB < 0),
       );
       card.append(meters);
       sec.append(card);
@@ -3928,7 +3928,7 @@ const ASSIST = {
   },
   gemini: {
     hosts: ['generativelanguage.googleapis.com', 'cloudcode-pa.googleapis.com', 'oauth2.googleapis.com'],
-    key: { label: 'Gemini API key', ph: 'AIza…', save: (t, v) => App.GeminiSignInKey(t, v), link: ['Create one in Google AI Studio', 'https://aistudio.google.com/apikey'], note: 'Free tier limits apply, then billed per use.' },
+    key: { label: 'Gemini API key', ph: 'Paste the key', save: (t, v) => App.GeminiSignInKey(t, v), link: ['Create one in Google AI Studio', 'https://aistudio.google.com/apikey'], note: 'Free tier limits apply, then billed per use.' },
     mac: (t) => App.GeminiUseMacLogin(t),
     signOut: (t) => App.GeminiSignOut(t),
   },
@@ -4733,7 +4733,25 @@ $('#new-form').onsubmit = async (e) => {
   rememberAgent(d.garden, d.agent || '');
   try {
     const task = (d.task || '').trim();
-    const name = await App.NewSession(t, { task, repo: fromMac ? '' : d.repo, dir: fromMac ? newFolder.path : '', continue: fromMac && $('#new-continue').checked, mcp: pickedMCP($('#new-mcp')), agent: d.agent, model: d.model, image: d.image, cpu: d.cpu || '', memory: d.memory || '', sandbox: d.sandbox || '' });
+    const req = { task, repo: fromMac ? '' : d.repo, dir: fromMac ? newFolder.path : '', continue: fromMac && $('#new-continue').checked, mcp: pickedMCP($('#new-mcp')), agent: d.agent, model: d.model, image: d.image, cpu: d.cpu || '', memory: d.memory || '', sandbox: d.sandbox || '' };
+    let name;
+    try {
+      name = await App.NewSession(t, req);
+    } catch (err) {
+      // The greenhouse's list of allowed sites predates this assistant:
+      // say which sites it needs and start once they're allowed.
+      const msg = String(err?.message || err);
+      if (!msg.startsWith('allow-list: ')) throw err;
+      const hosts = msg.slice(12).split(' ').filter(Boolean);
+      const who = AGENT_NAME[d.agent] || 'Claude Code';
+      const yes = await ask({
+        title: `Let ${who} reach its service?`,
+        body: `${gardenName(t)} lets helpers reach only the sites on its list, and ${who} needs ${hosts.join(', ')}, which aren’t on it. Allow them for every helper in this greenhouse?`,
+        ok: 'Allow and start', keep: 'Cancel',
+      });
+      if (!yes) return;
+      name = await App.NewSession(t, { ...req, allowHosts: true });
+    }
     toast(`${helperName(name)} started`);
     setView('helpers');
     await refresh();

@@ -80,16 +80,17 @@ func checkGeminiLogin(raw []byte) error {
 	return nil
 }
 
-// geminiAPIKey checks a pasted Gemini API key (Google AI Studio keys start
-// with AIza).
+// geminiAPIKey checks a pasted Gemini API key. Google has changed its key
+// format before, so only catch what is plainly not one: nothing, stray
+// whitespace, or another provider's key.
 func geminiAPIKey(key string) error {
 	switch {
 	case key == "":
 		return errors.New("paste a Gemini API key first")
 	case strings.ContainsAny(key, " \t\r\n"):
 		return errors.New("that has spaces or line breaks in it: paste just the key")
-	case !strings.HasPrefix(key, "AIza"):
-		return errors.New("that doesn't look like a Gemini API key: it should start with AIza")
+	case strings.HasPrefix(key, "sk-"):
+		return errors.New("that's an OpenAI or Claude key: paste the key from Google AI Studio")
 	}
 	return nil
 }

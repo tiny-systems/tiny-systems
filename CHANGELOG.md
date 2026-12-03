@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.38
+
+- Starting a helper whose assistant can't reach its own service (Gemini on a greenhouse set up before Gemini existed) asks once: **Allow and start** adds those sites to the greenhouse's list and starts it. Needs the greenhouse's tiny 0.19.38 (the app offers it).
+- **Gemini API keys** in any format are accepted; the check no longer insists they start with AIza. Google ended free Google-account sign-in for Gemini CLI in June 2026, so a key from Google AI Studio is the way to use Gemini now.
+- Disk bars say what they show: "177 of 219 GB used", not the free space beside a bar of the used space.
+- The (i) on a greenhouse card no longer pushes the card's other columns to the left.
+
 ## 0.1.37
 
 - The message box keeps a **draft** for each helper: switch away, or quit, and what you typed is still there when you come back (pasted images until you quit).
