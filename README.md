@@ -100,8 +100,13 @@ picked.
   that's starting shows each stage (finding a machine, downloading its
   software, preparing the workspace, starting the agent) with the one
   it's on, and under **Details** what Kubernetes recorded about it and
-  the first lines it printed; the first one on a greenhouse waits a minute
-  or two while the helper image downloads.
+  the first lines it printed. A download says how big it is and how long
+  it has taken ("downloading the assistant (968 MB) · 1m 20s"; on a
+  greenhouse on this Mac, how much has arrived), on one line that keeps
+  updating in the Assistant tab too. The app has each greenhouse fetch a
+  new version's helper image in the background as soon as it sees it, so
+  the first helper after an update starts in seconds instead of waiting
+  on that download.
 - **Greenhouses.** Add a greenhouse on this Mac or on another computer, see how
   each one is doing (disk, memory, runtime version, sign-in), with the fix
   beside what's wrong: start a stopped VM, upgrade the runtime, copy the

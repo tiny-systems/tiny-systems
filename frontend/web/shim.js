@@ -395,6 +395,12 @@
 
     OpenTerminal: async (t, name) => {
       await ready;
+      // ?downloading=1 (tests): the terminal answers "not yet" a few
+      // times, as the app does while a helper's software downloads.
+      if (params.get('downloading')) {
+        terms.tries = (terms.tries || 0) + 1;
+        if (terms.tries <= 3) throw new Error('starting: downloading the assistant (968 MB)');
+      }
       const id = `t${Math.random().toString(36).slice(2, 8)}`;
       terms.set(id, { name, line: '' });
       const r = row(name);

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.41
+
+- **New versions download ahead.** When the app sees a greenhouse missing the helper image this version starts helpers with, it has the greenhouse fetch it in the background (a short job per machine), so the first helper after an update starts in seconds instead of waiting on a 1 GB download.
+- **Downloads say how big they are and how long they've taken:** "downloading the assistant (968 MB) · 1m 20s", and on a greenhouse on this Mac how much has arrived. In the Assistant tab it's one line that keeps updating, and the same download no longer shows twice.
+- The Assistant tab waits for the assistant's terminal instead of failing with "no sessions" when it opens the moment a helper starts.
+- A helper started without a task no longer shows tiny's own start-up instruction as your message, and doesn't offer Continue once while it waits for its first task.
+
 ## 0.1.40
 
 - **Notifications.** A greenhouse's notes (an update, refused sites, sign-in, disk, a stuck helper, leftover containers) sit behind a bell with an unread count, on the Greenhouses list and on the greenhouse's page. Click it for the list, each with its button; opening it reads them, and a note that changes counts again. Nothing about them is spread across the page any more, and the page's "Needs a look" box is gone into the list.

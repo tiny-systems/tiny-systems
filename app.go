@@ -119,6 +119,9 @@ type App struct {
 	stores map[string]*fleet.Client
 	terms  map[string]*terminal
 	nextID int
+	// prepulled is when each greenhouse was last asked to fetch this
+	// version's images ahead of time, by "context/namespace".
+	prepulled map[string]time.Time
 	// shipping is the step of helpers receiving a folder from this Mac,
 	// by "context/namespace/name".
 	shipping map[string]string
@@ -278,6 +281,7 @@ func (a *App) Fleet(t Target) Fleet {
 		return f
 	}
 	f = fleetFrom(f, *snap)
+	a.prepullSoon(t, store)
 	for i, r := range snap.Rows {
 		if st := a.shippingStage(t, r.Name); st != "" {
 			f.Rows[i].Stage = st
@@ -300,6 +304,40 @@ func starting(r fleet.Row) bool {
 
 // reasonPermission marks the assistant's own approval prompt.
 const reasonPermission = "permission"
+
+// prepullEvery is how often a reachable greenhouse is asked again to
+// fetch this version's images: a machine added since, or images cleared
+// off a full disk, get them back.
+const prepullEvery = 30 * time.Minute
+
+// prepullSoon asks a greenhouse, in the background, to fetch the images
+// this version's helpers start with, so the first helper after an app
+// update doesn't wait on a gigabyte download. It runs at most every
+// prepullEvery per greenhouse; a failure (no right to create jobs, say)
+// only means helpers download as before.
+func (a *App) prepullSoon(t Target, store *fleet.Client) {
+	key := t.Context + "/" + t.Namespace
+	a.mu.Lock()
+	if a.prepulled == nil {
+		a.prepulled = map[string]time.Time{}
+	}
+	if time.Since(a.prepulled[key]) < prepullEvery {
+		a.mu.Unlock()
+		return
+	}
+	a.prepulled[key] = time.Now()
+	a.mu.Unlock()
+	go func() {
+		defer guard("prepull", nil)
+		ctx, cancel := context.WithTimeout(a.ctx, time.Minute)
+		defer cancel()
+		if got, err := store.Prepull(ctx); err != nil {
+			log.Printf("prepull %s: %v", key, err)
+		} else if len(got) > 0 {
+			log.Printf("prepull %s: %v", key, got)
+		}
+	}()
+}
 
 // fleetFrom turns one read of the cluster into what the window shows.
 func fleetFrom(f Fleet, snap fleet.Snapshot) Fleet {

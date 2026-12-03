@@ -40,16 +40,19 @@ func plainStartup(s fleet.Startup) fleet.Startup {
 }
 
 // plainStage names tiny's images in a startup stage ("downloading
-// agent:0.19.27") by what they are.
+// agent:0.19.27") by what they are. Without a real size, the assistant's
+// download gets a guess at it.
 func plainStage(s string) string {
-	for _, w := range []struct{ image, say string }{
-		{"agent", "the assistant (about 1 GB the first time)"},
-		{"controller", "its controller"},
-	} {
-		s = imageRef(w.image).ReplaceAllString(s, w.say)
+	s = imageRef("agent").ReplaceAllString(s, "the assistant")
+	s = imageRef("controller").ReplaceAllString(s, "its controller")
+	if strings.Contains(s, "downloading the assistant") && !sizeShown.MatchString(s) {
+		s = strings.Replace(s, "downloading the assistant", "downloading the assistant (about 1 GB the first time)", 1)
 	}
-	return strings.Replace(s, "(about 1 GB the first time) (this takes a minute when it's new)", "(about 1 GB the first time)", 1)
+	return s
 }
+
+// sizeShown matches a size already in a stage ("968 MB", "1.2 GB").
+var sizeShown = regexp.MustCompile(`\d [KMG]B\b`)
 
 // withPullProgress adds how much has arrived to a download running in a
 // VM on this Mac: "downloading the assistant: 412 MB of 1.1 GB".
@@ -73,6 +76,9 @@ func withPullProgress(ctx context.Context, s *fleet.Startup) {
 // arrived of the real one.
 func pullDetail(detail string, done, total int64) string {
 	detail = strings.Replace(detail, " (about 1 GB the first time)", "", 1)
+	if i := strings.Index(detail, " ("); i >= 0 && sizeShown.MatchString(detail[i:]) {
+		detail = detail[:i] // the registry's size: what has arrived says it better
+	}
 	pct := done * 100 / max(total, 1)
 	return fmt.Sprintf("%s: %s of %s (%d%%)", detail, sizeSays(done), sizeSays(total), pct)
 }

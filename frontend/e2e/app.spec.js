@@ -1238,3 +1238,13 @@ test('a greenhouse page rings the same bell, with the list dropping down from it
   await page.mouse.click(5, 5);
   await expect(page.locator('#notif-pop')).toBeHidden();
 });
+
+test('a starting helper’s Assistant tab shows the download on one line, then connects', async ({ page }) => {
+  await page.goto('/?select=s-basil&downloading=1');
+  await page.locator('#pane-body .tabbar .seg button', { hasText: 'Assistant' }).click();
+  const term = page.locator('.term .xterm-rows');
+  await expect(term).toContainText('ready', { timeout: 15000 });
+  const text = await term.innerText();
+  expect(text.match(/downloading the assistant \(968 MB\)/g)).toHaveLength(1);
+  expect(text).toMatch(/downloading the assistant \(968 MB\) · \ds…/);
+});

@@ -914,7 +914,7 @@ async function keepWorking(r) {
 // a line while it keeps going on its own.
 // It ended its turn saying the work is done, or that it waits on you:
 // sending it back would only make it say so again.
-const SAYS_DONE = /\b(idle until|waiting (?:for|on) (?:you|your)|until you (?:send|tell|pick|decide|reply)|needs your (?:call|decision|input|pick)|your call|let me know|tell me (?:which|what|if)|all done|nothing (?:left|more) to do|task (?:is )?(?:done|complete))/i;
+const SAYS_DONE = /\b(idle until|waiting (?:for|on) (?:you|your|instructions|a task|the human)|until you (?:send|tell|pick|decide|reply)|needs your (?:call|decision|input|pick)|your call|let me know|tell me (?:which|what|if)|all done|nothing (?:left|more) to do|task (?:is )?(?:done|complete))/i;
 function lastSaid(r) {
   if (state.trx.for !== `${r.key}/${r.name}`) return r.message || '';
   const t = [...state.trx.entries].reverse().find((e) => e.kind === 'text' || e.kind === 'you');
@@ -3399,7 +3399,17 @@ async function openTerminal(r, wrap, kind = 'terminal') {
   // A helper that was just started isn't attachable until its agent
   // container runs. The app answers "starting: <step>" meanwhile; show each
   // new step and try again. Other errors get a few retries, then show.
+  // Each step is one line. The step on screen is rewritten in place as it
+  // goes: a download gains how long it has taken, and on a greenhouse on
+  // this Mac how much has arrived, without a new line every two seconds.
   let last = '';
+  let since = 0;
+  const stepKey = (step) => step.replace(/: [\d.]+ [KMG]B of .*$/, '');
+  const showStep = (step) => {
+    const secs = Math.round((Date.now() - since) / 1000);
+    const took = step.startsWith('downloading') && secs >= 3 ? ` · ${secs < 60 ? `${secs}s` : `${Math.floor(secs / 60)}m ${String(secs % 60).padStart(2, '0')}s`}` : '';
+    term.write(`\r\x1b[2K\x1b[2m${step}${took}…\x1b[0m`);
+  };
   for (let fails = 0; ;) {
     try {
       entry.id = await (shell ? App.OpenShell : App.OpenTerminal)(targetOf(r.key), r.name, term.cols, term.rows);
@@ -3410,8 +3420,12 @@ async function openTerminal(r, wrap, kind = 'terminal') {
       const msg = String(e?.message ?? e);
       if (msg.startsWith('starting: ')) {
         const step = msg.slice(10);
-        if (step !== last) term.write(`\x1b[2m${step}…\x1b[0m\r\n`);
+        if (stepKey(step) !== stepKey(last)) {
+          if (last) term.write('\r\n');
+          since = Date.now();
+        }
         last = step;
+        showStep(step);
       } else if (++fails >= 5) {
         term.write(`\r\n\x1b[31m${friendly(e)}\x1b[0m\r\n`);
         entry.closed = true;
@@ -3421,7 +3435,7 @@ async function openTerminal(r, wrap, kind = 'terminal') {
       if (state.term !== entry) return;
     }
   }
-  if (last) term.write('\x1b[2mready\x1b[0m\r\n');
+  if (last) term.write('\r\n\x1b[2mready\x1b[0m\r\n');
   EventsOn(`term:${entry.id}`, (b64) => term.write(fromB64(b64)));
   EventsOn(`term-closed:${entry.id}`, (reason) => {
     entry.closed = true;
