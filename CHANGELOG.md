@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.43
+
+- **A greenhouse still connecting shows its helpers loading.** Under its name: "Loading Home's helpers…" and placeholder rows, as many as it had last time, instead of an empty gap its helpers drop into seconds later.
+
 ## 0.1.42
 
 - **A message that hasn't reached the assistant says why.** Under it: "Not delivered yet · 1m 20s · Gemini is still starting", "…approval prompt is open. Answer it first.", "Queued · goes in after the current step", or "Stuck · Gemini's input box has text tiny couldn't clear", with a button to the Assistant tab. The time counts up. The helper reports the reason itself (tiny 0.19.41); from an older one the note says only how long it has waited, instead of claiming it's read after the current step.

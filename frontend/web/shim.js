@@ -119,7 +119,8 @@
     DemoSelect: async () => params.get('select') || '',
     Targets: async () => { await ready; return clone(state.targets); },
     Contexts: async () => [],
-    Fleet: async () => { await ready; recount(); return clone({ ...state.fleet, readAt: new Date().toLocaleTimeString() }); },
+    // ?slowfleet=1 (tests): the greenhouse takes 2 s to answer, like a far one.
+    Fleet: async () => { await ready; if (params.get('slowfleet') && !state.fleetOnce) { state.fleetOnce = true; await new Promise((ok) => setTimeout(ok, 2000)); } recount(); return clone({ ...state.fleet, readAt: new Date().toLocaleTimeString() }); },
     Gardens: async () => { await ready; return clone(state.gardens); },
     Health: async () => { await ready; return clone(state.health); },
     Monitor: async () => { await ready; return clone(state.monitor); },

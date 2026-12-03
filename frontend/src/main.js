@@ -200,6 +200,7 @@ function refresh() {
     if (!state.fleets[key] || state.fleets[key].error) renderList(); // show it's being asked
     try {
       state.fleets[key] = await App.Fleet(t);
+      rememberCount(key, (state.fleets[key].rows || []).length);
       loadPlans(t);
     } catch (e) {
       state.fleets[key] = { error: String(e?.message || e), rows: [] };
@@ -303,6 +304,28 @@ async function shown(key) {
 
 /* Helper list */
 
+// rememberCount keeps how many helpers a greenhouse had, for the
+// placeholders shown while it's next asked.
+function rememberCount(key, n) {
+  try { localStorage.setItem(`rowsSeen:${key}`, String(n)); } catch { /* private window */ }
+}
+
+function skeletonRows(key, t) {
+  let n = 1;
+  try { const v = localStorage.getItem(`rowsSeen:${key}`); if (v !== null) n = Number(v) || 0; } catch { /* none */ }
+  n = Math.min(n, 4);
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const r = el('div', 'row skel');
+    r.setAttribute('aria-hidden', 'true');
+    r.append(el('span', 'sk-tile'), el('span', 'sk-bar sk-name'), el('span', 'sk-bar sk-prev'));
+    out.push(r);
+  }
+  const label = el('div', 'skel-label');
+  label.append(el('span', 'spin'), `Loading ${gardenName(t)}’s helpers…`);
+  return n ? [label, ...out] : [label];
+}
+
 function renderList() {
   syncPhase();
   const rows = allRows();
@@ -327,7 +350,7 @@ function renderList() {
     const dot = el('span', 'gdot' + (asleep ? ' asleep' : !f ? ' wait' : '') + (asking ? ' asking' : ''));
     const gn = el('span', 'gn');
     // Only states that need saying: the rows already show how many.
-    const meta = !f ? 'connecting…' : asleep ? (asking ? 'trying again…' : 'asleep') : empty ? 'empty' : '';
+    const meta = !f ? (q ? 'connecting…' : '') : asleep ? (asking ? 'trying again…' : 'asleep') : empty ? 'empty' : '';
     gn.append(el('b', '', gardenName(t)));
     if (meta) gn.append(el('span', 'gm', meta));
     gn.classList.add('golink');
@@ -344,6 +367,9 @@ function renderList() {
       g.append(add);
     }
     out.push(g);
+    // Not heard from yet: placeholder rows, as many as it had last time,
+    // so its helpers don't drop in out of nowhere seconds later.
+    if (!f && !q) out.push(...skeletonRows(key, t));
     const kids = {};
     for (const r of f?.rows || []) if (r.parent) kids[r.parent] = (kids[r.parent] || 0) + 1;
     for (const r of needsYouFirst(mine)) {

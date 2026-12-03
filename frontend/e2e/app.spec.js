@@ -1279,3 +1279,14 @@ test('a message that hasn’t gone in says why, as the helper reports it', async
   await page.goto('/?select=s-basil&stuck=s-basil');
   await expect(note).toHaveText(/^Not delivered yet · 1m \d\ds$/);
 });
+
+test('a greenhouse still connecting shows placeholder rows, as many as it had', async ({ page }) => {
+  await page.goto('/');
+  const real = await page.locator('#rows .row:not(.skel)[data-id]').count();
+  await page.goto('/?slowfleet=1');
+  await expect(page.locator('.skel-label')).toContainText('helpers…');
+  await expect(page.locator('#rows .row.skel')).toHaveCount(Math.min(real, 4));
+  if (process.env.SHOTS) await page.locator('#rows').screenshot({ path: `${process.env.SHOTS}/skeleton.png` });
+  await expect(page.locator('#rows .row.skel')).toHaveCount(0, { timeout: 5000 });
+  await expect(page.locator('.skel-label')).toHaveCount(0);
+});
