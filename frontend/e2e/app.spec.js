@@ -452,11 +452,13 @@ test('opening a helper that finished its turn clears its badge; a real question 
   await expect(page.locator('#rail-badge')).toHaveText('2');
 });
 
-test('a helper that finished its turn says Waiting, without a spinner, once its card is seen', async ({ page }) => {
+test('a helper that finished its turn says nothing about it, without a spinner, once its card is seen', async ({ page }) => {
   await page.goto('/?idle=s-basil');
   const row = page.locator('#rows .row').filter({ hasText: 'Welcome email draft' });
   await row.click();
-  await expect(row.locator('.st')).toHaveText('Waiting');
+  // Waiting is the quiet default: no state word in the row or the header.
+  await expect(row.locator('.st')).toHaveCount(0);
+  await expect(page.locator('#pane-body .status')).toHaveText('');
   await expect(page.locator('#pane-body .working')).toHaveCount(0);
 });
 
@@ -1147,7 +1149,7 @@ test('a helper that fell asleep says so, and a message wakes it', async ({ page 
   // Until its agent is ready, it says it is waking, not waiting.
   await expect(row.locator('.st')).toHaveText('Waking up');
   await expect(page.locator('.working')).toContainText('Waking up');
-  await expect(row.locator('.st')).not.toHaveText(/Asleep|Waking up/, { timeout: 8000 });
+  await expect(row.locator('.st', { hasText: /Asleep|Waking up/ })).toHaveCount(0, { timeout: 8000 });
 });
 
 test('the message box sends once, keeps drafts and brings back what was sent', async ({ page }) => {
@@ -1319,4 +1321,14 @@ test('New helper: models by name, no greenhouse field with one, sizes capped at 
   await expect(dlg).toBeVisible(); // refused: no machine that big
   await dlg.locator('#new-cpu').fill('2');
   await expect(dlg.locator('#new-size-note')).toBeHidden();
+});
+
+test('a greenhouse failing its first asks after launch is connecting, not asleep', async ({ page }) => {
+  await page.goto('/?fleetfail=2');
+  const group = page.locator('.group').first();
+  await expect(page.locator('.skel-label')).toBeVisible();
+  await expect(group).not.toHaveClass(/asleep/);
+  await expect(group).not.toContainText('asleep');
+  await expect(page.locator('#rows .row:not(.skel)[data-id]').first()).toBeVisible({ timeout: 6000 });
+  await expect(page.locator('.skel-label')).toHaveCount(0);
 });

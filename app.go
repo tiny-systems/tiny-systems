@@ -132,6 +132,9 @@ type App struct {
 	// prepulled is when each greenhouse was last asked to fetch this
 	// version's images ahead of time, by "context/namespace".
 	prepulled map[string]time.Time
+	// fleetErr is the last read error per greenhouse ("" answering), for
+	// logging only its changes.
+	fleetErr map[string]string
 	// shipping is the step of helpers receiving a folder from this Mac,
 	// by "context/namespace/name".
 	shipping map[string]string
@@ -281,6 +284,7 @@ func (a *App) Fleet(t Target) Fleet {
 	store, err := a.store(t)
 	if err != nil {
 		f.ErrorText = err.Error()
+		a.logFleetError(t, err)
 		return f
 	}
 	ctx, cancel := context.WithTimeout(a.ctx, 15*time.Second)
@@ -288,8 +292,10 @@ func (a *App) Fleet(t Target) Fleet {
 	snap, err := store.Load(ctx)
 	if err != nil {
 		f.ErrorText = err.Error()
+		a.logFleetError(t, err)
 		return f
 	}
+	a.logFleetError(t, nil)
 	f = fleetFrom(f, *snap)
 	a.prepullSoon(t, store)
 	for i, r := range snap.Rows {
@@ -300,6 +306,30 @@ func (a *App) Fleet(t Target) Fleet {
 		}
 	}
 	return f
+}
+
+// logFleetError writes a greenhouse's read failure to the log once per
+// new error, and once when it answers again, so a slow start after launch
+// says why without a line every few seconds.
+func (a *App) logFleetError(t Target, err error) {
+	key := t.Context + "/" + t.Namespace
+	msg := ""
+	if err != nil {
+		msg = err.Error()
+	}
+	a.mu.Lock()
+	if a.fleetErr == nil {
+		a.fleetErr = map[string]string{}
+	}
+	last, seen := a.fleetErr[key]
+	a.fleetErr[key] = msg
+	a.mu.Unlock()
+	switch {
+	case msg != "" && msg != last:
+		log.Printf("fleet %s: %s", key, msg)
+	case msg == "" && seen && last != "":
+		log.Printf("fleet %s: answering again", key)
+	}
 }
 
 // starting is a helper on its way up: not running, not paused, not

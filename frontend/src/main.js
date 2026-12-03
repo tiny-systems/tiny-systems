@@ -192,23 +192,44 @@ function selectedRow() {
 // others; a garden still being asked isn't asked again on top.
 const inflight = new Set();
 
+// A greenhouse that hasn't answered since launch is still connecting,
+// not asleep, for this long: macOS holds a new app build off the local
+// network for a few seconds while it checks it, and a greenhouse on the
+// network failed its first asks after every update.
+const CONNECT_GRACE_MS = 20000;
+const launchedAt = Date.now();
+const answered = new Set();
+
 function refresh() {
-  return Promise.all(state.targets.map(async (t) => {
-    const key = keyOf(t);
-    if (inflight.has(key)) return;
-    inflight.add(key);
-    if (!state.fleets[key] || state.fleets[key].error) renderList(); // show it's being asked
-    try {
-      state.fleets[key] = await App.Fleet(t);
-      rememberCount(key, (state.fleets[key].rows || []).length);
-      loadPlans(t);
-    } catch (e) {
-      state.fleets[key] = { error: String(e?.message || e), rows: [] };
-    } finally {
-      inflight.delete(key);
-    }
-    await shown(key);
-  }));
+  return Promise.all(state.targets.map((t) => askFleet(t)));
+}
+
+async function askFleet(t) {
+  const key = keyOf(t);
+  if (inflight.has(key)) return;
+  inflight.add(key);
+  if (!state.fleets[key] || state.fleets[key].error) renderList(); // show it's being asked
+  let f;
+  try {
+    f = await App.Fleet(t);
+  } catch (e) {
+    f = { error: String(e?.message || e), rows: [] };
+  } finally {
+    inflight.delete(key);
+  }
+  if (f.error && !answered.has(key) && Date.now() - launchedAt < CONNECT_GRACE_MS) {
+    // Still connecting: keep the loading rows, ask again in a second.
+    delete state.fleets[key];
+    setTimeout(() => askFleet(t), 1000);
+    return;
+  }
+  state.fleets[key] = f;
+  if (!f.error) {
+    answered.add(key);
+    rememberCount(key, (f.rows || []).length);
+    loadPlans(t);
+  }
+  await shown(key);
 }
 
 // Plan limits are read from the helpers themselves, so once a minute is
@@ -522,13 +543,14 @@ function rowEl(r, kids = 0) {
   name.append(rn, agentMark(r.agent));
   const chipText = repoLabel(r.task) || (r.command ? 'command' : '');
   if (chipText) name.append(el('span', 'chip', chipText));
-  // The state is always spelled out, in its colour, before what it's doing:
-  // a grey tile alone didn't say "resting".
+  // The state is spelled out, in its colour, before what it's doing (a
+  // grey tile alone didn't say "resting"), except plain waiting: a helper
+  // that finished its turn is the quiet default, and says nothing.
   const detail = r.question ? (r.question.idle ? 'finished its turn' : r.question.text)
     : r.kind === 'fail' ? (r.message || '') : (r.kind === 'grow' && r.stage ? cap(r.stage) : '') || r.activity || r.title || r.task || '';
   const preview = el('div', 'preview');
-  preview.append(el('span', `st st-${r.kind}`, STATE[r.kind] || r.phase));
-  if (detail) preview.append(el('span', 'sep', ' · '), detail);
+  if (r.kind !== 'wait') preview.append(el('span', `st st-${r.kind}`, STATE[r.kind] || r.phase));
+  if (detail) preview.append(...(r.kind !== 'wait' ? [el('span', 'sep', ' · ')] : []), detail);
   b.append(glyph(r.kind, 20, { tile: true }), name, el('span', 'time', r.age), preview);
   if (r.question) b.append(el('span', 'badge', '1'));
   if (kids) {
@@ -1296,7 +1318,7 @@ function tabbar(r) {
     who.append(p);
   }
   const st = el('div', `status ${r.kind}`);
-  st.append(el('span', 'sd'), STATE[r.kind]);
+  if (r.kind !== 'wait') st.append(el('span', 'sd'), STATE[r.kind]);
   const seg = el('div', 'seg');
   const agentName = AGENT_NAME[r.agent] || 'Claude Code';
   for (const [m, label, hint] of [
@@ -3920,7 +3942,7 @@ async function renderGardenPage(g) {
         const line = el('button', 'gp-hrow');
         line.onclick = () => openHelper(key, r.name);
         const nm = el('span', 'gp-hname');
-        const what = r.kind === 'seed' ? cap(r.stage || u?.stage || 'Starting') : r.kind === 'grow' ? (r.title || STATE.grow) : STATE[r.kind] + (r.title ? ` · ${r.title}` : '');
+        const what = r.kind === 'seed' ? cap(r.stage || u?.stage || 'Starting') : r.kind === 'grow' ? (r.title || STATE.grow) : r.kind === 'wait' ? (r.title || '') : STATE[r.kind] + (r.title ? ` · ${r.title}` : '');
         nm.append(el('b', '', helperName(r.name)), el('span', '', what));
         line.append(glyph(r.kind, 18, { tile: true }), nm,
           el('span', 'gp-num', u ? fmtCores(u.cpu) : '—'),

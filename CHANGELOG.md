@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.44
+
+- **"Waiting" is gone.** A helper that finished its turn shows just what it last said: no state word in the list or above the chat. Every other state (Working, Needs you, Starting, Stuck, Resting, Asleep, Finished) still says so.
+- **A greenhouse on your network no longer shows as asleep right after launch.** After an update macOS holds the app off the local network for a few seconds while it checks the new build; a greenhouse that hasn't answered yet keeps its loading rows and is asked again every second for the first 20 seconds. Its failures go to the app's log, once each.
+
 ## 0.1.43
 
 - **A greenhouse still connecting shows its helpers loading.** Under its name: "Loading Home's helpers…" and placeholder rows, as many as it had last time, instead of an empty gap its helpers drop into seconds later.
