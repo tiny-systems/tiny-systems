@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.45
+
+- **A conversation on this Mac opens before you copy it.** Clicking one under On this Mac, or a This Mac search result, shows it in the pane read-only: what you said, what Claude Code or Codex answered, and the steps it took, the same conversation Copy to greenhouse would send. **Copy to greenhouse** sits under it instead of on the row. One still open on the Mac is read again every few seconds.
+
 ## 0.1.44
 
 - **Switching helpers shows no in-between chat.** The pane waited only for tiny's short record of the helper, drew a bare version of the chat from it, then redrew when the helper's own log arrived. It now waits for both behind a chat-shaped skeleton, and a helper you looked at before shows its conversation at once and catches up underneath.

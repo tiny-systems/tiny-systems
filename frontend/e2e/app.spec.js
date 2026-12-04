@@ -581,14 +581,23 @@ test('new helper: the assistant is picked up front, remembered per greenhouse, a
   await expect(picker.locator('[aria-checked=true]')).toContainText('Codex');
 });
 
-test('Claude Code and Codex sessions on this Mac are listed and copy into a greenhouse', async ({ page }) => {
+test('Claude Code and Codex sessions on this Mac are listed, open read-only, and copy into a greenhouse', async ({ page }) => {
   await page.goto('/');
   const group = page.locator('.mac-group');
   await expect(group).toContainText('3 sessions');
   await group.click();
   const row = page.locator('.mac-row', { hasText: 'storefront' });
   await expect(row).toContainText('Add Apple Pay');
-  await row.getByRole('button', { name: 'Copy to greenhouse' }).click();
+  // Opening one shows what would be copied, with no box to type in.
+  await row.click();
+  await expect(row).toHaveAttribute('aria-current', 'true');
+  const pane = page.locator('#pane-body');
+  await expect(pane.locator('.mac-bar')).toContainText('storefront');
+  await expect(pane.locator('.mac-bar')).toContainText('This Mac');
+  await expect(pane.locator('.msg-you').first()).toContainText('Add Apple Pay');
+  await expect(pane.locator('.md', { hasText: 'LEGACY=1' })).toBeVisible();
+  await expect(pane.locator('.composer')).toHaveCount(0);
+  await pane.getByRole('button', { name: 'Copy to greenhouse' }).click();
   await expect(page.locator('#new-dialog')).toBeVisible();
   await expect(page.locator('#new-folder-name')).toContainText('storefront');
   await expect(page.locator('#new-continue')).toBeChecked();
@@ -601,10 +610,18 @@ test('Claude Code and Codex sessions on this Mac are listed and copy into a gree
   const codex = page.locator('.mac-row', { hasText: 'api' });
   await expect(codex.locator('.agent-codex')).toBeVisible();
   await expect(page.locator('.mac-row', { hasText: 'storefront' }).locator('.agent-claude')).toBeVisible();
-  await codex.getByRole('button', { name: 'Copy to greenhouse' }).click();
+  await codex.click();
+  await expect(pane.locator('.mac-bar')).toContainText('api');
+  await pane.getByRole('button', { name: 'Copy to greenhouse' }).click();
   await expect(page.locator('#new-agent').getByRole('radio', { name: /Codex/ })).toHaveAttribute('aria-checked', 'true');
   await expect(page.locator('#new-continue-label')).toHaveText('Continue its Codex conversation');
   await expect(page.locator('#new-continue')).toBeChecked();
+  await page.locator('#new-cancel').click();
+  await page.getByRole('button', { name: 'Discard' }).click();
+  // Picking a helper leaves the Mac conversation.
+  await page.locator('.row').first().click();
+  await expect(pane.locator('.mac-bar')).toHaveCount(0);
+  await expect(page.locator('.mac-row[aria-current=true]')).toHaveCount(0);
 });
 
 test('Gemini is the third assistant: not signed in on the demo greenhouse until a key is added', async ({ page }) => {
@@ -947,7 +964,10 @@ test('search also finds conversations on this Mac', async ({ page }) => {
   await expect(hit).toHaveCount(1);
   await expect(hit).toContainText('This Mac');
   await expect(hit.locator('mark')).toHaveText('colour');
-  await expect(hit.getByRole('button', { name: 'Copy to greenhouse' })).toBeVisible();
+  await hit.click();
+  await expect(page.locator('#pane-body .mac-bar')).toContainText('shop');
+  await expect(page.locator('#pane-body .msg-you').first()).toContainText('button colour');
+  await expect(page.locator('#pane-body').getByRole('button', { name: 'Copy to greenhouse' })).toBeVisible();
   await page.locator('#search').fill('zzqx nothing');
   await expect(page.locator('.search-none')).toContainText('no conversation on this Mac');
 });

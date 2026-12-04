@@ -214,6 +214,10 @@ export function MacMCPServers(arg1) {
   return window['go']['main']['App']['MacMCPServers'](arg1);
 }
 
+export function MacConversation(arg1, arg2) {
+  return window['go']['main']['App']['MacConversation'](arg1, arg2);
+}
+
 export function MacSessions() {
   return window['go']['main']['App']['MacSessions']();
 }

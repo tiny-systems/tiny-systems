@@ -754,13 +754,15 @@ button.gp-hrow:hover { background: var(--hover); }
 .mac-txt b { color: var(--text); font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mac-txt span { color: var(--text-3); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mac-at { color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
-.mac-row { grid-template-rows: auto; align-items: center; }
-/* The copy button appears on hover or keyboard focus, in the time's place:
-   a full button on every row made the list heavy. */
-.mac-row .mac-at, .mac-row .btn { grid-column: 2; grid-row: 1; justify-self: end; }
-.mac-row .btn { opacity: 0; }
-.mac-row:hover .btn, .mac-row:focus-within .btn { opacity: 1; }
-.mac-row:hover .mac-at, .mac-row:focus-within .mac-at { visibility: hidden; }
+.mac-row { grid-template-rows: auto; align-items: center; width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.mac-row[aria-current="true"] { background: var(--active); }
+.mac-row:focus-visible { outline: 2px solid var(--leaf); outline-offset: -2px; }
+/* A conversation on this Mac, open in the pane: where it is, what was
+   said, and the one thing to do with it. */
+.mac-bar .who { flex: none; }
+.mac-bar .mac-path { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); font-size: 12.5px; }
+.mac-foot { flex: none; display: flex; align-items: center; gap: 16px; padding: 12px 28px 16px; border-top: 1px solid var(--line); }
+.mac-foot p { flex: 1; margin: 0; color: var(--text-3); font-size: 12.5px; line-height: 1.45; }
 @media (prefers-reduced-motion: reduce) { .mac-chev { transition: none; } }
 
 /* Which assistant a helper runs: a small mark beside its name, quiet
@@ -904,9 +906,6 @@ button.gp-hrow:hover { background: var(--hover); }
 .sched-when b { font-weight: 600; color: var(--text); }
 .sched-text { font-size: 12.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sched-item .btn { font-size: 12px; padding: 4px 9px; }
-.mac-hit { cursor: default; }
-.mac-hit:hover { background: none; }
-.mac-hit .btn { margin-top: 6px; font-size: 12px; padding: 4px 9px; }
 
 /* The helper's bar: one line of who and how it is, a quiet cluster of
    gauges, and tabs that are words with a line under the open one. */

@@ -2,12 +2,16 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/tiny-systems/tiny/pkg/fleet"
 )
 
 // MacSession is a Claude Code conversation on this Mac that a helper
@@ -161,4 +165,49 @@ func promptText(raw json.RawMessage) string {
 		s = string(r[:firstPromptMax-1]) + "…"
 	}
 	return s
+}
+
+// MacConversation is a conversation on this Mac as the window shows it,
+// read-only: the one Copy to greenhouse would send for that folder and
+// assistant, so you see what goes before you copy it.
+func (a *App) MacConversation(dir, agent string) (TranscriptView, error) {
+	find := conversationFor
+	if agent == agentCodex {
+		find = codexConversationFor
+	}
+	path, err := find(dir)
+	if err != nil {
+		return TranscriptView{}, err
+	}
+	return localTranscript(path)
+}
+
+// localTranscript reads the recent part of a session log on this Mac
+// the way a helper's log is read from its container.
+func localTranscript(path string) (TranscriptView, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return TranscriptView{}, err
+	}
+	defer func() { _ = f.Close() }()
+	st, err := f.Stat()
+	if err != nil {
+		return TranscriptView{}, err
+	}
+	start := max(st.Size()-firstRead, 0)
+	data := make([]byte, st.Size()-start)
+	if _, err := f.ReadAt(data, start); err != nil && err != io.EOF {
+		return TranscriptView{}, err
+	}
+	ts := &transcriptState{log: &fleet.TranscriptLog{}}
+	ts.apply(fleet.TranscriptChunk{Path: path, Start: start, Data: data}, -1)
+	if line := bytes.TrimSpace(ts.partial); len(line) > 0 {
+		// The file is whole: its last line needs no newline to count.
+		ts.log.Feed(line)
+	}
+	v := ts.view(0)
+	if v.Entries == nil {
+		v.Entries = []fleet.TranscriptEntry{}
+	}
+	return v, nil
 }

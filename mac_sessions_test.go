@@ -44,3 +44,26 @@ func TestMacSessions(t *testing.T) {
 		t.Errorf("got %+v", got[0])
 	}
 }
+
+func TestLocalTranscript(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "a.jsonl")
+	body := `{"type":"user","timestamp":"2026-12-01T10:00:00Z","message":{"role":"user","content":"Fix the checkout test"}}
+{"type":"assistant","timestamp":"2026-12-01T10:00:05Z","message":{"role":"assistant","content":[{"type":"text","text":"On it."}]}}
+{"type":"assistant","timestamp":"2026-12-01T10:00:09Z","message":{"role":"assistant","content":[{"type":"text","text":"Done: the test passes."}]}}`
+	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	v, err := localTranscript(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kinds, last string
+	for _, e := range v.Entries {
+		kinds += e.Kind + " "
+		last = e.Text
+	}
+	// The last line has no newline and still counts.
+	if kinds != "you text text " || last != "Done: the test passes." || v.Earlier || v.Agent != agentClaude {
+		t.Errorf("got %q last %q earlier %v agent %q", kinds, last, v.Earlier, v.Agent)
+	}
+}

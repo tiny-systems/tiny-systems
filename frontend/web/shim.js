@@ -315,6 +315,23 @@
         { agent: 'claude', dir: '/Users/you/code/blog', name: 'blog', first: 'Move the blog from Jekyll to Astro without breaking any old links', at: ago(60 * 26), recent: false },
       ];
     },
+    MacConversation: async (dir, agent) => {
+      const at = (m) => new Date(Date.now() - m * 60000).toISOString();
+      const name = dir.split('/').pop();
+      const first = { api: 'Rate-limit the public search endpoint per API key', storefront: 'Add Apple Pay to checkout and keep the old card form as a fallback', blog: 'Move the blog from Jekyll to Astro without breaking any old links', shop: 'Fix the checkout button colour on mobile' }[name];
+      if (!first) throw new Error(`No ${agent === 'codex' ? 'Codex' : 'Claude Code'} conversation in ${dir}`);
+      return {
+        version: 1, earlier: false, none: false, agent, usage: {},
+        entries: [
+          { kind: 'you', text: first, at: at(40) },
+          { kind: 'text', text: `Looking at how \`${name}\` is laid out first.`, at: at(39) },
+          { kind: 'tool', tool: { verb: 'Read', target: 'README.md', done: true }, at: at(39) },
+          { kind: 'text', text: 'Found the spot. I’ll make the change and run the tests.', at: at(38) },
+          { kind: 'you', text: 'Keep the old behaviour behind a flag for now.', at: at(30) },
+          { kind: 'text', text: 'Done: the new path is on by default and `LEGACY=1` brings back the old one. Tests pass.', at: at(29) },
+        ],
+      };
+    },
     Upload: notInDemo,
     PickUpload: notInDemo,
 

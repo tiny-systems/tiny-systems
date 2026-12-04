@@ -17,6 +17,7 @@ const REFRESH_MS = 2500;
 
 const state = {
   view: 'helpers',
+  macSel: null,        // a conversation on this Mac open in the pane: { dir, agent, name, recent }
   garden: null,        // key of the garden whose page is open, on the Gardens view
   gardenTab: 'overview', // that page's tab: overview | assistants | internet | advanced
   monitor: {},         // garden key -> { m: fleet.Monitor, at } or { err, at }
@@ -496,7 +497,7 @@ function searchEls() {
   }
   for (const m of s.mac || []) {
     n++;
-    const b = el('div', 'hit mac-hit');
+    const b = el('button', 'hit mac-hit');
     const top = el('div', 'hit-top');
     top.append(el('b', '', m.name), agentMark(m.agent || 'claude'), el('span', 'chip', 'This Mac'), el('span', 'time', ago(m.hits[0].at)));
     b.append(top);
@@ -507,12 +508,9 @@ function searchEls() {
     }
     if (m.hits.length > 2) b.append(el('div', 'hit-more', `${m.hits.length - 2} more`));
     b.title = m.dir;
-    // Any match can go, not only the newest sessions listed under On this
-    // Mac: copying reads the folder afresh (and says so if it's gone).
-    const mv = el('button', 'btn small', 'Copy to greenhouse');
-    mv.type = 'button';
-    mv.onclick = () => copyToGarden({ dir: m.dir, agent: m.agent || 'claude' });
-    b.append(mv);
+    // Any match opens, not only the newest sessions listed under On this
+    // Mac: its pane reads the folder afresh (and says so if it's gone).
+    b.onclick = () => openMac({ dir: m.dir, agent: m.agent || 'claude', name: m.name });
     out.push(b);
   }
   if (!n && !s.asking.size) out.push(el('div', 'search-none', 'Nobody said that: no running helper, and no conversation on this Mac from the last 90 days.'));
@@ -578,6 +576,7 @@ function repoLabel(task) {
 function select(key, name, mode = 'chat') {
   if (state.term && (state.term.key !== key || state.term.name !== name || state.term.kind !== mode)) closeTerminal();
   state.sel = { key, name };
+  state.macSel = null;
   state.mode = mode;
   // Switch at once: the new helper's pane shows straight away, loading,
   // never the previous helper's conversation while this one's arrives.
@@ -630,17 +629,16 @@ function macGroup(q) {
   const out = [g];
   if (!macOpen && !q) return out;
   for (const m of list) {
-    const r = el('div', 'mac-row');
+    const r = el('button', 'mac-row');
+    r.type = 'button';
+    r.setAttribute('aria-current', String(macKey(state.macSel) === macKey(m)));
     const txt = el('div', 'mac-txt');
     const head = el('b', '', m.name);
     head.append(agentMark(m.agent || 'claude'));
     txt.append(head, el('span', '', m.first || m.dir));
     r.title = m.dir;
-    const when = el('span', 'mac-at', m.recent ? 'open now' : ago(m.at));
-    const mv = el('button', 'btn small', 'Copy to greenhouse');
-    mv.type = 'button';
-    mv.onclick = () => copyToGarden(m);
-    r.append(txt, when, mv);
+    r.append(txt, el('span', 'mac-at', m.recent ? 'open now' : ago(m.at)));
+    r.onclick = () => openMac(m);
     out.push(r);
   }
   return out;
@@ -653,6 +651,112 @@ async function copyToGarden(m) {
   setAgent(m.agent === 'codex' ? 'codex' : '');
   setSource('folder');
   showFolder();
+}
+
+/* A conversation on this Mac opens in the pane read-only, the part Copy
+   to greenhouse would send, so you see what you're copying first. One
+   still open in Claude Code or Codex is read again every few seconds. */
+const macKey = (m) => (m ? `mac:${m.agent || 'claude'}:${m.dir}` : '');
+let macView = { for: '', v: null, err: '' };
+function openMac(m) {
+  closeTerminal();
+  state.sel = null;
+  state.macSel = { dir: m.dir, agent: m.agent || 'claude', name: m.name || m.dir.split('/').pop(), recent: !!m.recent };
+  if (macView.for !== macKey(state.macSel)) macView = { for: '', v: null, err: '' };
+  renderList();
+  renderPane();
+  loadMac();
+}
+async function loadMac() {
+  const m = state.macSel;
+  if (!m) return;
+  const key = macKey(m);
+  let got = { v: null, err: '' };
+  try { got.v = await App.MacConversation(m.dir, m.agent); } catch (e) { got.err = friendly(e); }
+  if (macKey(state.macSel) !== key) return;
+  macView = { for: key, ...got };
+  renderPane();
+}
+setInterval(() => { if (state.macSel?.recent && !document.hidden) loadMac(); }, 5000);
+
+function renderMacPane(body) {
+  const m = state.macSel;
+  const key = macKey(m);
+  const shown = body.dataset.for === key && body.querySelector('.mac-chat .chat-inner');
+  if (shown) {
+    const chat = body.querySelector('.mac-chat');
+    const atEnd = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 60;
+    const anchor = atEnd ? null : scrollAnchor(chat);
+    renderMacChat(shown, m);
+    if (atEnd) chat.scrollTop = chat.scrollHeight;
+    else if (anchor) keepAnchor(chat, anchor);
+    return;
+  }
+  body.dataset.for = key;
+  body.dataset.kind = 'mac';
+  const bar = el('div', 'tabbar mac-bar');
+  const who = el('div', 'who');
+  who.append(el('span', 'who-name', m.name), agentMark(m.agent, 13));
+  const path = el('span', 'mac-path', `This Mac · ${m.dir}`);
+  path.title = m.dir;
+  bar.append(who, path, el('div', 'fill'));
+  const chat = el('div', 'chat mac-chat enter');
+  const inner = el('div', 'chat-inner');
+  chat.append(inner, toEndEl(chat));
+  renderMacChat(inner, m);
+  const foot = el('div', 'mac-foot');
+  const go = el('button', 'btn primary', 'Copy to greenhouse');
+  go.type = 'button';
+  go.onclick = () => copyToGarden(m);
+  foot.append(el('p', '', `This conversation is on this Mac. A helper in a greenhouse can carry on from here; ${AGENT_NAME[m.agent] || 'Claude Code'} on this Mac keeps its own.`), go);
+  body.replaceChildren(bar, chat, foot);
+  chat.scrollTop = chat.scrollHeight;
+}
+
+function renderMacChat(inner, m) {
+  const key = macKey(m);
+  if (macView.for !== key) { inner.replaceChildren(chatSkeleton({ name: m.name })); return; }
+  if (macView.err) { inner.replaceChildren(el('div', 'day', macView.err)); return; }
+  const v = macView.v || { entries: [] };
+  const who = AGENT_NAME[m.agent] || 'Claude Code';
+  const out = [];
+  if (v.earlier) out.push(el('div', 'day', 'Only the latest part shows here. The copy takes the whole conversation.'));
+  if (!v.entries.length) out.push(el('div', 'day', 'Nothing said in this conversation yet.'));
+  let lastDay = '', lastAt = '', open = false, look = [];
+  const flush = () => { if (look.length) out.push(look.length === 1 ? stepEl(look[0]) : lookEl(look)); look = []; };
+  const head = (at) => {
+    if (open) return;
+    const h = el('div', 'msg-helper head');
+    const meta = el('div', 'meta');
+    meta.append(el('b', '', who), at ? clock(at) : '');
+    h.append(agentMark(m.agent, 16), meta);
+    out.push(h);
+    open = true;
+  };
+  const lastTodo = [...v.entries].reverse().find((e) => e.kind === 'todo');
+  for (const e of v.entries) {
+    const at = e.at && !e.at.startsWith('0001') ? e.at : lastAt;
+    lastAt = at;
+    const day = at ? new Date(at).toDateString() : lastDay;
+    if (day !== lastDay && at) {
+      flush();
+      lastDay = day;
+      const today = day === new Date().toDateString();
+      out.push(el('div', 'day', `${today ? 'Today' : new Date(at).toLocaleDateString([], { month: 'short', day: 'numeric' })} ${clock(at)}`));
+      open = false;
+    }
+    if (e.kind === 'tool' && LOOKING.has(e.tool.verb)) { head(at); look.push(e); continue; }
+    flush();
+    switch (e.kind) {
+      case 'you': out.push(youEl(e.text)); open = false; break;
+      case 'text': head(at); out.push(Object.assign(mdEl(e.text), { className: 'md indent' })); break;
+      case 'tool': head(at); out.push(stepEl(e)); break;
+      case 'todo': head(at); out.push(todoEl(e, e === lastTodo)); break;
+      case 'note': out.push(el('div', 'day', e.text)); open = false; break;
+    }
+  }
+  flush();
+  inner.replaceChildren(...out);
 }
 
 /* Helper pane */
@@ -1148,6 +1252,7 @@ async function loadTranscript(r) {
 function renderPane() {
   syncPhase();
   const body = $('#pane-body');
+  if (state.macSel) { renderMacPane(body); return; }
   const r = selectedRow();
   if (!r) {
     const e = el('div', 'pane-empty');

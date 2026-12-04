@@ -111,6 +111,8 @@ export function Local():Promise<main.LocalStatus>;
 
 export function MacMCPServers(arg1:string):Promise<Array<main.MacMCP>>;
 
+export function MacConversation(arg1:string,arg2:string):Promise<main.TranscriptView>;
+
 export function MacSessions():Promise<Array<main.MacSession>>;
 
 export function Monitor(arg1:main.Target):Promise<fleet.Monitor>;
