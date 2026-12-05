@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.46
+
+- **"Copy session ID" is now "Copy name for the command line".** It copies the same thing, and the message after says what it's for: `tiny attach <name>`.
+
 ## 0.1.45
 
 - **A conversation on this Mac opens before you copy it.** Clicking one under On this Mac, or a This Mac search result, shows it in the pane read-only: what you said, what Claude Code or Codex answered, and the steps it took, the same conversation Copy to greenhouse would send. **Copy to greenhouse** sits under it instead of on the row. One still open on the Mac is read again every few seconds.

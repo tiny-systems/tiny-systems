@@ -1789,7 +1789,9 @@ function helperMenu(r) {
   if (!r.command && otherGardens(r.key).length) items.push(['Copy to another greenhouse…', '', () => copyDialog(r)]);
   if (!r.command) items.push(['Copy to this Mac…', '', () => copyHome(r)]);
   items.push(['Export conversation…', '', () => App.ExportConversation(t, r.name).then((p) => { if (p) toast(`Saved to ${p.replace(/^\/Users\/[^/]+/, '~')}`); }, (e) => toast(friendly(e), true))]);
-  items.push(['Copy session ID', '', () => navigator.clipboard?.writeText(r.name).then(() => toast('Copied'))]);
+  // The name tiny's command line knows it by (tiny attach, tiny logs);
+  // "session ID" meant nothing to anyone not using the command line.
+  items.push(['Copy name for the command line', '', () => navigator.clipboard?.writeText(r.name).then(() => toast(`Copied ${r.name}: use it as tiny attach ${r.name}`))]);
   items.push(['Remove helper…', 'danger', () => confirmRemove(r)]);
   return items;
 }
