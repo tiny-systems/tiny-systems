@@ -32,6 +32,12 @@
       if (params.get('why')) stuck.wait = { reason: params.get('why'), since };
       ((d.conversations ||= {})[stuck.name] ||= []).push({ from: 'you', text: 'Also add a test for the empty case.', at: since, id: 'm-stuck' });
     }
+    // ?oldplan=1 makes the Claude plan reading four days old (tests).
+    if (params.get('oldplan') && d.plans?.[0]) {
+      const p = d.plans[0], t = (h) => new Date(Date.now() + h * 3600e3).toISOString();
+      p.at = t(-96);
+      for (const w of p.windows) if (w.minutes === 300) w.resetsAt = t(-93);
+    }
     // ?remote=1 shows the demo garden as one on another computer (tests).
     if (params.get('remote')) for (const g of d.gardens || []) { g.local = false; g.vmStatus = ''; g.where = 'garden.example'; }
     return d;

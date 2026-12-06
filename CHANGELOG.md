@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.48
+
+- **An old plan reading no longer passes for current.** The ring beside a greenhouse shows what the plan stood at when one of its helpers last heard, which can be days ago while you keep using the same account on your Mac. A reading older than 30 minutes now dims and says “at least” (≥18%), because use only adds up until a reset, and its tooltip says when it was heard and which limits have reset since.
+
 ## 0.1.47
 
 - **Federation sets up without the command line.** Under Advanced → Set up federation, the greenhouse now shows what the Claude Console asks for, read from the greenhouse itself: its issuer URL, the subject and audience helpers' tokens carry, each with a Copy button, and **Copy keys** for its signing keys. It also says which Console option to pick: a greenhouse only reachable on your network goes in as Custom OIDC with the keys pasted, because the Console's Kubernetes option only takes issuers on the internet.

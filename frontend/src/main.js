@@ -262,12 +262,22 @@ function whenReset(iso) {
 // planRing is one plan's limits beside a garden's name: the outer arc is
 // the shortest window (5 hours), the inner one the longest (the week). A
 // window whose reset has passed counts as unused again.
+//
+// A reading only says what the plan stood at when a helper last heard.
+// Use since then (more helpers, Claude on this Mac, the same account
+// anywhere) only adds to it until a reset, so an old reading is a floor:
+// the ring dims and the number says "at least".
+const planStale = 30 * 60 * 1000;
 function planRing(p) {
   const now = Date.now();
+  const stale = now - Date.parse(p.at) > planStale;
   const wins = [...(p.windows || [])].sort((a, b) => a.minutes - b.minutes)
-    .map((w) => ({ ...w, used: w.resetsAt && Date.parse(w.resetsAt) < now ? 0 : Math.max(0, Math.min(100, w.used)) }));
+    .map((w) => {
+      const reset = w.resetsAt && Date.parse(w.resetsAt) < now;
+      return { ...w, reset, used: reset ? 0 : Math.max(0, Math.min(100, w.used)) };
+    });
   const top = Math.max(...wins.map((w) => w.used));
-  const b = el('span', 'plan' + (top >= 90 ? ' crit' : top >= 75 ? ' warn' : ''));
+  const b = el('span', 'plan' + (top >= 90 ? ' crit' : top >= 75 ? ' warn' : '') + (stale ? ' stale' : ''));
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
   svg.setAttribute('viewBox', '0 0 20 20');
@@ -289,13 +299,19 @@ function planRing(p) {
   if (wins.length > 1) arc(4.5, wins[wins.length - 1].used, 'long');
   // The number says it's a meter, not a label on the garden: the fuller of
   // the two limits, which is the one that stops work first.
-  b.append(agentMark(p.agent, 11), svg, el('span', 'plan-pct', `${Math.round(top)}%`));
+  b.append(agentMark(p.agent, 11), svg, el('span', 'plan-pct', `${stale ? '≥' : ''}${Math.round(top)}%`));
   // The limits belong to the account, not the assistant: Codex runs on a
   // ChatGPT plan.
   const name = { claude: 'Claude', codex: 'ChatGPT' }[p.agent] || p.agent;
-  const parts = wins.map((w) => `${Math.round(w.used)}% of ${windowName(w.minutes)} used${w.resetsAt && w.used ? `, ${whenReset(w.resetsAt)}` : ''}`);
   const when = ago(p.at);
-  b.title = `${name} plan: ${parts.join('; ')}.\nAs ${helperName(p.from)} last heard, ${when === 'now' ? 'just now' : `${when} ago`}.`;
+  if (stale) {
+    const parts = wins.map((w) => w.reset ? `${windowName(w.minutes)} has reset since`
+      : `at least ${Math.round(w.used)}% of ${windowName(w.minutes)} used${w.used ? `, ${whenReset(w.resetsAt)}` : ''}`);
+    b.title = `${name} plan: ${parts.join('; ')}.\nLast heard ${when} ago, from ${helperName(p.from)}. Use since then elsewhere on the account isn’t counted, so it’s likely higher.`;
+  } else {
+    const parts = wins.map((w) => `${Math.round(w.used)}% of ${windowName(w.minutes)} used${w.resetsAt && w.used ? `, ${whenReset(w.resetsAt)}` : ''}`);
+    b.title = `${name} plan: ${parts.join('; ')}.\nAs ${helperName(p.from)} last heard, ${when === 'now' ? 'just now' : `${when} ago`}.`;
+  }
   b.setAttribute('aria-label', b.title);
   return b;
 }

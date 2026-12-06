@@ -111,6 +111,7 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 .group .plan .long { stroke: var(--leaf-2); }
 .group .plan.warn .short, .group .plan.warn .long { stroke: var(--amber); }
 .group .plan.crit .short, .group .plan.crit .long { stroke: var(--red); }
+.group .plan.stale svg, .group .plan.stale .plan-pct { opacity: .55; }
 .group .gadd { display: grid; opacity: 0; place-items: center; width: 20px; height: 20px; margin: -4px -2px -4px 0; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--text-3); cursor: pointer; }
 .group:hover .gadd, .group .gadd:focus-visible, .group.empty .gadd { opacity: 1; }
 .group .golink { cursor: pointer; }

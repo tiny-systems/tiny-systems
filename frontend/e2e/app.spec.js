@@ -865,6 +865,17 @@ test('each greenhouse shows how much of its plans is used', async ({ page }) => 
   // The fuller limit, as a number, so it reads as a meter.
   await expect(rings.first().locator('.plan-pct')).toHaveText('62%');
   await expect(rings.nth(1).locator('.plan-pct')).toHaveText('44%');
+  await expect(rings.first()).not.toHaveClass(/stale/);
+});
+
+test('an old plan reading shows as a floor, not as current', async ({ page }) => {
+  await page.goto('/?oldplan=1');
+  const ring = page.locator('.group .plan').first();
+  await expect(ring).toHaveClass(/stale/);
+  // Four days on, the 5-hour window has reset; the week only grew since.
+  await expect(ring.locator('.plan-pct')).toHaveText('≥31%');
+  await expect(ring).toHaveAttribute('title', /^Claude plan: the 5-hour limit has reset since; at least 31% of the week used/);
+  await expect(ring).toHaveAttribute('title', /Last heard 4d ago, from .*likely higher/);
 });
 
 test('a helper that stopped can be sent back to work, or keep going on its own', async ({ page }) => {
