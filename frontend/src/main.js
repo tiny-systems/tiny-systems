@@ -4626,7 +4626,7 @@ function advancedTab(t, gs, h, g, f) {
       field('Organization', 'organization', { placeholder: 'the organization ID from the Claude Console', required: true }),
       field('Service account', 'serviceAccount', { placeholder: 'svac_…' }, 'optional'),
       field('Workspace', 'workspace', { placeholder: 'wrkspc_…' }, 'needed when the rule covers several'),
-      el('p', 'hint', 'Create the rule in the Claude Console for this greenhouse’s service account tokens. None of these IDs is a secret.'),
+      el('p', 'hint', 'None of these IDs is a secret.'),
     );
     const save = el('button', 'btn small', 'Use federation');
     save.type = 'submit';
@@ -4638,7 +4638,9 @@ function advancedTab(t, gs, h, g, f) {
       save.disabled = false;
     };
     const more = el('details', 'advanced');
-    more.append(el('summary', '', 'Set up federation'), form);
+    const steps = el('div', 'gs-fed-steps');
+    more.append(el('summary', '', 'Set up federation'), steps, form);
+    more.addEventListener('toggle', () => { if (more.open && !steps.childElementCount) fedSteps(t, steps); });
     fed.append(more);
   }
   box.append(gw, fed);
@@ -4654,6 +4656,35 @@ function advancedTab(t, gs, h, g, f) {
     box.append(del);
   }
   return box;
+}
+
+// fedSteps is what the Claude Console asks for, read from the greenhouse
+// itself, each value with its own copy button: no command line needed.
+async function fedSteps(t, box) {
+  box.replaceChildren(el('p', 'hint', 'Reading this greenhouse’s identity…'));
+  let f;
+  try { f = await App.FederationSetup(t); } catch (err) {
+    box.replaceChildren(el('p', 'hint warn', `Couldn’t read this greenhouse’s identity: ${friendly(err)}`));
+    return;
+  }
+  const copy = (label, value, what) => gsBtn(label, () => navigator.clipboard?.writeText(value).then(() => toast(`${what} copied`)));
+  const row = (name, value) => {
+    const r = el('div', 'gs-fed-val');
+    r.append(el('span', 'k', name), el('code', '', value), copy('Copy', value, name));
+    return r;
+  };
+  const tile = f.public ? 'Kubernetes' : 'Custom OIDC';
+  box.replaceChildren(...[
+    el('p', '', `In the Claude Console, open Settings → Workload identity → Connect workload, and choose ${tile}.`),
+    el('p', 'hint', f.public
+      ? 'This greenhouse’s issuer is on the internet, so the Console can fetch its keys itself.'
+      : 'This greenhouse is only reachable on your network, and the Kubernetes tile only takes public issuers. Custom OIDC takes its keys pasted in instead: paste them, and tick the box about being reachable. Anthropic never fetches keys you paste.'),
+    row('Issuer URL', f.issuer),
+    row('Subject', f.subject),
+    row('Audience', f.audience),
+    f.public ? null : gsRow(copy('Copy keys', f.keys, 'Signing keys')),
+    el('p', 'hint', 'Enable the rule in one workspace, create a service account for it, then fill in the IDs the Console shows.'),
+  ].filter(Boolean));
 }
 
 /* Views */

@@ -339,6 +339,17 @@ test('greenhouse settings: the allow-list, a refused site and the key', async ({
   await gp.getByRole('tab', { name: 'Advanced' }).click();
   await gp.getByRole('button', { name: 'Give helpers the key again' }).click();
   await expect(gp).toContainText('Off. Each Claude helper holds the key');
+  // Federation setup reads what the Console needs from the greenhouse:
+  // a cluster only on this network goes in as Custom OIDC, keys pasted.
+  await gp.getByText('Set up federation').click();
+  const steps = gp.locator('.gs-fed-steps');
+  await expect(steps).toContainText('choose Custom OIDC');
+  await expect(steps.locator('.gs-fed-val', { hasText: 'Subject' })).toContainText('system:serviceaccount:tiny:tiny-session');
+  await page.evaluate(() => { navigator.clipboard.writeText = async (v) => { window.__copied = v; }; });
+  await steps.getByRole('button', { name: 'Copy keys' }).click();
+  await expect(page.locator('#toast')).toContainText('Signing keys copied');
+  const keys = await page.evaluate(() => JSON.parse(window.__copied));
+  expect(Array.isArray(keys) && keys[0].kty).toBe('RSA');
   await gp.getByRole('tab', { name: 'Assistants' }).click();
   await expect(gp.locator('.as-card[data-agent=claude]')).toContainText('With your Claude subscription');
   await gp.getByRole('button', { name: 'Greenhouses' }).click();

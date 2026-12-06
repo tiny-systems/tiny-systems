@@ -201,6 +201,8 @@ export function SetBadge(arg1:number):Promise<void>;
 
 export function SetEgressMode(arg1:main.Target,arg2:string):Promise<void>;
 
+export function FederationSetup(arg1:main.Target):Promise<main.FederationSetup>;
+
 export function SetFederation(arg1:main.Target,arg2:main.FederationInfo):Promise<void>;
 
 export function SetGateway(arg1:main.Target,arg2:boolean):Promise<void>;

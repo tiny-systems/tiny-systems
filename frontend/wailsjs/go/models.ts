@@ -450,6 +450,26 @@ export namespace main {
 	        this.unknown = source["unknown"];
 	    }
 	}
+	export class FederationSetup {
+	    issuer: string;
+	    subject: string;
+	    audience: string;
+	    keys: string;
+	    public: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new FederationSetup(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.issuer = source["issuer"];
+	        this.subject = source["subject"];
+	        this.audience = source["audience"];
+	        this.keys = source["keys"];
+	        this.public = source["public"];
+	    }
+	}
 	export class FederationInfo {
 	    rule: string;
 	    organization: string;

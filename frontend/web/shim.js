@@ -291,6 +291,7 @@
     },
     AgentSignInAccount: async () => { await ready; throw new Error('Not available in the demo: get the app to do this on your own computers.'); },
     RemoveClaudeAccount: async (t, label) => { await ready; const m = state.gardenSettings.model; m.accounts = (m.accounts || []).filter((a) => a.label !== label); },
+    FederationSetup: async () => { await ready; return { issuer: 'https://kubernetes.default.svc.cluster.local', subject: 'system:serviceaccount:tiny:tiny-session', audience: 'https://api.anthropic.com', public: false, keys: '[\n  {\n    "use": "sig",\n    "kty": "RSA",\n    "kid": "demo",\n    "alg": "RS256",\n    "n": "0oSIyBP3R7ETxHgM",\n    "e": "AQAB"\n  }\n]' }; },
     SetFederation: notInDemo,
     ClearFederation: notInDemo,
     RemoveStoredKey: notInDemo,

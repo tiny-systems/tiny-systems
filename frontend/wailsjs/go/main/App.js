@@ -394,6 +394,10 @@ export function SetEgressMode(arg1, arg2) {
   return window['go']['main']['App']['SetEgressMode'](arg1, arg2);
 }
 
+export function FederationSetup(arg1) {
+  return window['go']['main']['App']['FederationSetup'](arg1);
+}
+
 export function SetFederation(arg1, arg2) {
   return window['go']['main']['App']['SetFederation'](arg1, arg2);
 }

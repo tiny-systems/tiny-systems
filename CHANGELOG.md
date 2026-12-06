@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.47
+
+- **Federation sets up without the command line.** Under Advanced → Set up federation, the greenhouse now shows what the Claude Console asks for, read from the greenhouse itself: its issuer URL, the subject and audience helpers' tokens carry, each with a Copy button, and **Copy keys** for its signing keys. It also says which Console option to pick: a greenhouse only reachable on your network goes in as Custom OIDC with the keys pasted, because the Console's Kubernetes option only takes issuers on the internet.
+
 ## 0.1.46
 
 - **"Copy session ID" is now "Copy name for the command line".** It copies the same thing, and the message after says what it's for: `tiny attach <name>`.
