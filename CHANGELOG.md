@@ -1,7 +1,8 @@
 # Changelog
 
-## 0.1.49 (unreleased)
+## 0.1.49
 
+- **Helpers can talk to each other.** With tiny 0.19.42 on the greenhouse, a helper can message another helper and wait for its answer, and can start a helper running a different assistant (a Claude helper can ask for a Codex one to review its work). Starting a helper still asks you first. Run the greenhouse's upgrade (tiny init) to get it.
 - **Messages between helpers show as theirs.** When one helper messages another (tiny's new `session_send`), the conversation shows it as coming from that helper, with its name, instead of as something you typed.
 
 ## 0.1.48
