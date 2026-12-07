@@ -1404,3 +1404,12 @@ test('going back to a helper shows its conversation at once', async ({ page }) =
   await expect(body.locator('.chat-skel')).toHaveCount(0, { timeout: 300 });
   await expect(body.locator('.msg-you').first()).toBeVisible({ timeout: 300 });
 });
+
+test('a message from another helper shows as theirs, not yours', async ({ page }) => {
+  await page.goto('/?select=s-fern&peer=s-fern');
+  const peer = page.locator('.msg-peer');
+  await expect(peer).toBeVisible();
+  await expect(peer.locator('.peer-who')).toHaveText(/^From /);
+  await expect(peer.locator('.peer-text')).toHaveText('Can you review the checkout fix on branch fix-wait?');
+  await expect(page.locator('.msg-you', { hasText: 'another coding agent' })).toHaveCount(0);
+});

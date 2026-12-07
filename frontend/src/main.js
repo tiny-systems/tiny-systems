@@ -1403,6 +1403,10 @@ function compactedText(t) {
     .replace(/^Summary:\s*\n/, '')
     .trim();
 }
+// tiny's framing for a message from another session (images/agent notify.go
+// framePeer): [Message|Reply … from session NAME, another coding agent …] text
+const PEER_MSG = /^\[(?:Message|(Reply)[^\]]*?) from session ([a-z0-9][a-z0-9.-]*), another coding agent[^\]]*\] ([^]*)$/;
+
 function youEl(raw) {
   const key = raw.slice(0, 120);
   const text = raw.startsWith(COMPACTED) ? compactedText(raw) : unnoted(raw) || raw;
@@ -1421,6 +1425,16 @@ function youEl(raw) {
     const b = el('div', 'msg-you answered');
     b.append(el('div', 'ans-q', ans[1].trim()), el('div', 'ans-a', ans[2].replace(/\nResult: [^]*$/, '')));
     b.title = 'Your answer to its question';
+    return b;
+  }
+  // Another helper's message, typed in by tiny as one framed line: shown
+  // as that helper's words, not yours.
+  const peer = PEER_MSG.exec(text);
+  if (peer) {
+    const b = el('div', 'msg-peer');
+    const who = el('div', 'peer-who', `${peer[1] ? 'Reply from' : 'From'} ${helperName(peer[2])}`);
+    b.append(who, el('div', 'peer-text', peer[3]));
+    b.title = 'Sent by another helper with session_send, not by you';
     return b;
   }
   const b = el('div', 'msg-you', text);
