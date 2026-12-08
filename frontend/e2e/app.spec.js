@@ -845,6 +845,10 @@ test('a turned-away site can be dismissed; the sandbox has its own switch', asyn
   await expect(gp.locator('.gs-refused')).toContainText('registry.yarnpkg.com');
   await gp.getByRole('tab', { name: 'Advanced' }).click();
   await expect(gp.locator('.gs-sec', { hasText: 'Sandbox' }).first()).toContainText('On.');
+  // The runtime update is always reachable, not only through a note.
+  const rt = gp.locator('.gs-sec', { hasText: 'Greenhouse runtime' });
+  await expect(rt).toContainText('Up to date');
+  await expect(rt.getByRole('button', { name: 'Reinstall runtime' })).toBeVisible();
 });
 
 test('message several says who is left out and why', async ({ page }) => {

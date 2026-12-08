@@ -3875,7 +3875,7 @@ function gardenNotes(g, f, h, gs, done = () => {}, m = state.monitor[keyOf(g.tar
   const out = [];
   if (asleep) h = null;
   if (n?.diskPressure) notes.push(['bad', 'Out of disk: new helpers can’t start until space is freed on this computer.']);
-  if (h && (h.runtimeMissing || []).length) notes.push(['', 'An update is available for this greenhouse.', 'Update', async () => { await App.UpgradeRuntime(t); toast('Updated'); state.health = {}; renderGardens(); }]);
+  if (h && ((h.runtimeMissing || []).length || h.runtimeOutdated)) notes.push(['', 'An update is available for this greenhouse.', 'Update', async () => { await App.UpgradeRuntime(t); toast('Updated'); state.health = {}; renderGardens(); }]);
   if (h && !h.sandbox && h.sandboxAvailable) notes.push(['', 'Helpers here run without the sandbox, though it’s installed.', 'Turn on', async () => { await App.SetSandbox(t, true); toast('Sandbox on: new helpers run sealed off'); state.health = {}; renderGardens(); }]);
   if (h && h.signIn === 'none') notes.push(['', 'Helpers can’t sign in here yet.', 'copy']);
   const fresh = unseenRefusals(t, gs);
@@ -4253,6 +4253,24 @@ async function rereadSettings(t) {
   try { cur.h = await App.Health(t); } catch { /* unreachable */ }
   state.health[key] = cur;
   if (state.view === 'gardens' && state.garden === key) renderGardens();
+}
+
+// runtimeSection is the greenhouse's own copy of tiny: which release set
+// it up, and the button that brings it to this app's. Always there, so an
+// update is never stuck behind a note that didn't fire.
+function runtimeSection(t, h) {
+  const sec = el('section', 'gp-sec gs-sec');
+  sec.append(el('h2', '', 'Greenhouse runtime'));
+  const have = h.runtimeVersion ? `tiny ${h.runtimeVersion.replace(/^v/, '')}` : 'an earlier tiny';
+  const latest = h.runtimeLatest ? `tiny ${h.runtimeLatest.replace(/^v/, '')}` : 'this app’s copy';
+  const behind = h.runtimeOutdated || (h.runtimeMissing || []).length;
+  sec.append(el('p', '', behind
+    ? `Set up by ${have}. This app carries ${latest}, with newer rules for helpers.`
+    : h.runtimeVersion ? `Up to date: set up by ${have}.` : 'Up to date.'));
+  sec.append(el('p', 'hint', 'Updating keeps your settings and helpers. Running helpers pick up changes when they restart.'));
+  sec.append(gsRow(gsBtn(behind ? 'Update runtime' : 'Reinstall runtime',
+    gsAct(t, () => App.UpgradeRuntime(t), 'Runtime updated'), behind ? 'btn small primary' : 'btn small')));
+  return sec;
 }
 
 // gsAct runs a settings change, says done, and redraws.
@@ -4674,6 +4692,7 @@ function advancedTab(t, gs, h, g, f) {
     fed.append(more);
   }
   box.append(gw, fed);
+  if (h) box.append(runtimeSection(t, h));
   if (g) {
     const n = (f?.rows || []).length;
     const del = el('section', 'gp-sec gs-sec gs-danger');
