@@ -5353,7 +5353,15 @@ async function findGreenhouses() {
 
 function mapFound() {
   const sec = el('section', 'gp-sec mv-found');
-  sec.append(el('h2', '', 'Also in your clusters'));
+  const again = el('button', 'icon-btn mv-again' + (mapState.finding ? ' busy' : ''));
+  again.title = mapState.finding ? 'Looking…' : 'Look again';
+  again.setAttribute('aria-label', again.title);
+  again.disabled = mapState.finding;
+  again.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M19.5 4.5v4h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  again.onclick = () => { again.disabled = true; again.classList.add('busy'); findGreenhouses(); };
+  const head = el('div', 'gp-sec-head');
+  head.append(el('h2', '', 'Also in your clusters'), again);
+  sec.append(head);
   const fr = mapState.found;
   if (!fr) { sec.append(el('p', 'hint', 'Looking through your clusters for other greenhouses…')); return sec; }
   const list = fr.found || [];
@@ -5375,9 +5383,6 @@ function mapFound() {
     sec.append(row);
   }
   for (const [ctx, err] of Object.entries(fr.errors || {})) sec.append(el('p', 'hint warn', `${ctx ? `${ctx}: ` : ''}${err}`));
-  const again = gsBtn(mapState.finding ? 'Looking…' : 'Look again', () => findGreenhouses());
-  again.disabled = mapState.finding;
-  sec.append(gsRow(again));
   return sec;
 }
 

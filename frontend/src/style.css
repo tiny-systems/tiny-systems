@@ -1204,3 +1204,6 @@ button.gp-hrow:hover { background: var(--hover); }
 /* The first tab's text sits on the page's left edge, like everything else. */
 .gp-tab:first-child { padding-left: 0; }
 .gp-tab:first-child[aria-selected="true"]::after { left: 0; }
+.mv-found .gp-sec-head { align-items: center; }
+.mv-again.busy svg { animation: spin 1s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .mv-again.busy svg { animation-duration: 3s; } }

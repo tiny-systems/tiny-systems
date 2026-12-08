@@ -1463,6 +1463,12 @@ test('the map shows each greenhouse with its runs, and offers ones found beside 
   await expect(found).toContainText('tiny 0.19.45');
   await found.getByRole('button', { name: 'Add' }).click();
   await expect(mv.locator('.mv-found-row')).toHaveCount(0);
+  // Looking again is an icon in the heading's corner, not a text button.
+  const again = mv.locator('.mv-found .gp-sec-head').getByRole('button', { name: 'Look again' });
+  await expect(again).toBeVisible();
+  await expect(again).toHaveText('');
+  await again.click();
+  await expect(mv.locator('.mv-found').getByRole('button', { name: 'Look again' })).toBeEnabled();
   // A run opens its greenhouse's Runs tab.
   await zone.locator('.mv-star', { hasText: 'Council' }).click();
   await expect(page.locator('#gp').getByRole('tab', { name: 'Runs' })).toHaveAttribute('aria-selected', 'true');
