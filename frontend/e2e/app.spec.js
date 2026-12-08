@@ -1451,3 +1451,22 @@ test('a run starts from the Runs tab and shows its seats voting', async ({ page 
   await expect(gp.locator('.run-form')).toHaveCount(0);
   await expect(gp.locator('.run').first()).toContainText('Monorepo or split repos?');
 });
+
+test('the map shows each greenhouse with its runs, and offers ones found beside them', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('.rail-btn[data-view="map"]').click();
+  const mv = page.locator('#mv');
+  const zone = mv.locator('.mv-zone').first();
+  await expect(zone.locator('.mv-star')).toHaveCount(2);
+  // A run's seats sit on its ring; the council is still voting.
+  await expect(zone.locator('.mv-star', { hasText: 'Council' }).locator('.mv-seat')).toHaveCount(3);
+  await expect(zone.locator('.mv-star', { hasText: 'Council' }).locator('.mv-seat.s-pending')).toHaveCount(2);
+  await expect(zone.locator('.mv-star', { hasText: 'Review panel' }).locator('rect.mv-seat')).toHaveCount(1);
+  const found = mv.locator('.mv-found-row', { hasText: 'design-team' });
+  await expect(found).toContainText('tiny 0.19.45');
+  await found.getByRole('button', { name: 'Add' }).click();
+  await expect(mv.locator('.mv-found-row')).toHaveCount(0);
+  // A run opens its greenhouse's Runs tab.
+  await zone.locator('.mv-star', { hasText: 'Council' }).click();
+  await expect(page.locator('#gp').getByRole('tab', { name: 'Runs' })).toHaveAttribute('aria-selected', 'true');
+});

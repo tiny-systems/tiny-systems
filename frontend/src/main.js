@@ -333,6 +333,8 @@ async function shown(key) {
       const r = selectedRow();
       if (r && state.mode === 'changes' && state.changes.for === `${r.key}/${r.name}` && !state.changes.loading && Date.now() - state.changes.at > 8000) loadChanges(r, true, true);
     }
+  } else if (state.view === 'map') {
+    renderMap();
   } else if (state.garden && state.gardenTab === 'runs') {
     // Only the list redraws: the new-run form may be half-typed.
     refreshRuns(state.garden);
@@ -4781,11 +4783,12 @@ async function fedSteps(t, box) {
 function setView(v) {
   state.view = v;
   // Gardens and Settings are whole pages: no helper list beside them.
-  $('#app').classList.toggle('gardens', v === 'gardens' || v === 'settings');
+  $('#app').classList.toggle('gardens', v === 'gardens' || v === 'settings' || v === 'map');
   $('#gardens-view').hidden = v !== 'gardens';
+  $('#map-view').hidden = v !== 'map';
   $('#settings-view').hidden = v !== 'settings';
   for (const b of document.querySelectorAll('.rail-btn[data-view]')) b.setAttribute('aria-current', String(b.dataset.view === v));
-  if (v === 'gardens') { closeTerminal(); renderGardens(); } else if (v === 'settings') { closeTerminal(); renderSettings(); } else { renderPane(); }
+  if (v === 'gardens') { closeTerminal(); renderGardens(); } else if (v === 'map') { closeTerminal(); renderMap(); } else if (v === 'settings') { closeTerminal(); renderSettings(); } else { renderPane(); }
 }
 for (const b of document.querySelectorAll('.rail-btn[data-view]')) b.onclick = () => { state.garden = null; setView(b.dataset.view); };
 $('#help').onclick = (e) => {
@@ -5205,6 +5208,160 @@ function runForm(t, h) {
     renderGardens();
   };
   sec.append(form);
+  return sec;
+}
+
+/* Map */
+
+// The map draws every greenhouse at once: a zone per namespace, each run
+// as its lead joined to its seats (coloured by vote as votes land), the
+// other helpers as dots, and teammates as people. Under it, greenhouses
+// found in the same clusters that aren't added yet.
+const mapState = { found: null, finding: false, at: 0 };
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const svg = (tag, attrs = {}) => { const n = document.createElementNS(SVG_NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); return n; };
+
+async function renderMap() {
+  if (state.view !== 'map') return;
+  const mv = $('#mv');
+  const targets = state.targets || [];
+  // Runs for every reachable greenhouse, read at most every 10 s here.
+  await Promise.all(targets.map((t) => {
+    const key = keyOf(t);
+    const r = state.runs[key];
+    if (state.fleets[key]?.error || (r && (r.reading || Date.now() - r.at < 10000))) return null;
+    state.runs[key] = { ...(r || {}), reading: true, at: r?.at || 0 };
+    return readRuns(key, t).finally(() => { if (state.runs[key]) state.runs[key].reading = false; });
+  }));
+  if (state.view !== 'map') return;
+  if (!mapState.found && !mapState.finding) findGreenhouses();
+
+  const out = [];
+  const head = el('header', 'gv-head mv-head');
+  const hd = el('div');
+  hd.append(el('h1', '', 'Map'), el('p', '', 'Every greenhouse you’ve added, live: who is working, which runs are voting, and who has answered.'));
+  head.append(hd);
+  out.push(head);
+
+  const zones = el('div', 'mv-zones');
+  for (const t of targets) zones.append(mapZone(t));
+  if (!targets.length) zones.append(el('p', 'runs-empty', 'No greenhouses yet.'));
+  out.push(zones);
+  out.push(mapFound());
+  mv.replaceChildren(...out);
+}
+
+function mapZone(t) {
+  const key = keyOf(t);
+  const f = state.fleets[key];
+  const runs = state.runs[key]?.list || [];
+  const zone = el('section', 'mv-zone' + (f?.error ? ' off' : ''));
+  const top = el('button', 'mv-zone-head');
+  top.onclick = () => { state.garden = key; state.gardenTab = 'overview'; setView('gardens'); };
+  const live = runs.filter((r) => r.open).length;
+  top.append(el('b', '', gardenName(t)), el('span', '', `${t.namespace} · ${t.context}`),
+    el('span', 'mv-zone-count', f?.error ? 'unreachable' : `${(f?.rows || []).length} helpers${runs.length ? ` · ${live ? `${live} voting` : `${runs.length} run${runs.length === 1 ? '' : 's'}`}` : ''}`));
+  zone.append(top);
+  if (f?.error) return zone;
+  const body = el('div', 'mv-zone-body');
+  const inRun = new Set();
+  for (const r of runs) { inRun.add(r.lead); for (const s of r.seats || []) inRun.add(s.name); }
+  const shown = runs.filter((r) => !r.cleaned || r.open).slice(0, 4);
+  if (shown.length) {
+    const stars = el('div', 'mv-stars');
+    for (const r of shown) stars.append(runStar(key, r));
+    body.append(stars);
+  }
+  const rows = (f?.rows || []).filter((r) => !inRun.has(r.name) && !inRun.has(r.parent));
+  if (rows.length) {
+    const dots = el('div', 'mv-dots');
+    for (const r of rows) {
+      const kind = plantKind(r);
+      const d = el('button', `mv-dot k-${kind}`);
+      d.title = `${helperName(r.name)} · ${STATE[kind]}${r.title ? ` · ${r.title}` : ''}`;
+      d.onclick = () => openHelper(key, r.name);
+      d.append(el('i'), el('span', '', helperName(r.name)));
+      dots.append(d);
+    }
+    body.append(dots);
+  }
+  if (!shown.length && !rows.length) body.append(el('p', 'mv-quiet', 'Quiet: no helpers or runs.'));
+  zone.append(body);
+  return zone;
+}
+
+// runStar draws a run: its lead in the middle, a seat on a ring around
+// it, a line from each. A seat that voted takes its option's colour; a
+// teammate is a rounded square; a pending seat breathes.
+function runStar(key, run) {
+  const W = 220, H = 196, cx = W / 2, cy = 92, R = 64;
+  const wrap = el('button', 'mv-star');
+  wrap.title = `${run.title || run.playbook}: ${run.input}`;
+  wrap.onclick = () => { state.garden = key; state.gardenTab = 'runs'; setView('gardens'); };
+  const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img', 'aria-label': `${run.title || run.playbook}, ${run.decided ? `decided ${run.decision}` : run.open ? 'voting' : 'no decision'}` });
+  const opts = run.options?.length ? run.options : Object.keys(run.votes || {});
+  const seats = run.seats || [];
+  seats.forEach((seat, i) => {
+    const a = -Math.PI / 2 + (2 * Math.PI * i) / Math.max(seats.length, 1);
+    const x = cx + R * Math.cos(a), y = cy + R * Math.sin(a);
+    const voted = seat.state === 'voted';
+    const cls = voted ? `o${Math.max(0, opts.indexOf(seat.decision)) % 4}` : `s-${seat.state.replace(/\s+/g, '-')}`;
+    s.append(svg('line', { x1: cx, y1: cy, x2: x, y2: y, class: `mv-edge ${cls}` }));
+    const node = seat.human
+      ? svg('rect', { x: x - 10, y: y - 10, width: 20, height: 20, rx: 6, class: `mv-seat ${cls}` })
+      : svg('circle', { cx: x, cy: y, r: 10, class: `mv-seat ${cls}` });
+    const tip = svg('title');
+    tip.textContent = `${seat.human ? (seat.by ? `Teammate ${seat.by}` : 'Teammate') : seat.who}: ${voted ? seat.decision : seat.state}`;
+    node.append(tip);
+    s.append(node);
+    const label = svg('text', { x, y: y + (Math.sin(a) > 0.3 ? 24 : -15), class: 'mv-label', 'text-anchor': 'middle' });
+    label.textContent = seat.human ? (seat.by || 'teammate') : seat.who.replace(/^Claude (?=\S)/, '');
+    s.append(label);
+  });
+  const decided = run.decided ? `o${Math.max(0, opts.indexOf(run.decision)) % 4}` : run.open ? 'live' : 'off';
+  s.append(svg('circle', { cx, cy, r: 25, class: `mv-lead ${decided}` }));
+  const center = svg('text', { x: cx, y: cy + 4, class: 'mv-lead-text', 'text-anchor': 'middle' });
+  center.textContent = run.decided ? run.decision : run.open ? `${Object.values(run.votes || {}).reduce((a, b) => a + b, 0)}/${run.quorum}` : '—';
+  s.append(center);
+  wrap.append(s, el('b', '', run.title || run.playbook), el('span', '', run.inputKind === 'pr' ? run.input : run.input.length > 48 ? run.input.slice(0, 46) + '…' : run.input));
+  return wrap;
+}
+
+async function findGreenhouses() {
+  mapState.finding = true;
+  try { mapState.found = await App.Discover(); } catch (e) { mapState.found = { found: [], errors: { '': friendly(e) } }; }
+  mapState.finding = false;
+  mapState.at = Date.now();
+  if (state.view === 'map') renderMap();
+}
+
+function mapFound() {
+  const sec = el('section', 'gp-sec mv-found');
+  sec.append(el('h2', '', 'Also in your clusters'));
+  const fr = mapState.found;
+  if (!fr) { sec.append(el('p', 'hint', 'Looking through your clusters for other greenhouses…')); return sec; }
+  const list = fr.found || [];
+  if (!list.length) sec.append(el('p', 'hint', 'No other greenhouses found in the clusters you reach.'));
+  for (const f of list) {
+    const row = el('div', 'mv-found-row');
+    const who = el('div');
+    who.append(el('b', '', f.namespace), el('span', '', `${f.context}${f.version ? ` · tiny ${f.version.replace(/^v/, '')}` : ''}${f.helpers >= 0 ? ` · ${f.helpers} helper${f.helpers === 1 ? '' : 's'}` : ''}`));
+    row.append(who, gsBtn('Add', async (e) => {
+      e.target.disabled = true;
+      try {
+        await App.AddFound(f);
+        toast(`Added ${f.namespace}`);
+        mapState.found = { ...fr, found: list.filter((x) => x !== f) };
+        await reloadTargets();
+      } catch (err) { toast(friendly(err), true); e.target.disabled = false; }
+      renderMap();
+    }));
+    sec.append(row);
+  }
+  for (const [ctx, err] of Object.entries(fr.errors || {})) sec.append(el('p', 'hint warn', `${ctx ? `${ctx}: ` : ''}${err}`));
+  const again = gsBtn(mapState.finding ? 'Looking…' : 'Look again', () => findGreenhouses());
+  again.disabled = mapState.finding;
+  sec.append(gsRow(again));
   return sec;
 }
 

@@ -6,6 +6,10 @@ export function AddClaudeAccount(arg1, arg2, arg3) {
   return window['go']['main']['App']['AddClaudeAccount'](arg1, arg2, arg3);
 }
 
+export function AddFound(arg1) {
+  return window['go']['main']['App']['AddFound'](arg1);
+}
+
 export function AddSchedule(arg1, arg2, arg3) {
   return window['go']['main']['App']['AddSchedule'](arg1, arg2, arg3);
 }
@@ -124,6 +128,10 @@ export function DemoSelect() {
 
 export function Diagnostics() {
   return window['go']['main']['App']['Diagnostics']();
+}
+
+export function Discover() {
+  return window['go']['main']['App']['Discover']();
 }
 
 export function ExportConversation(arg1, arg2) {

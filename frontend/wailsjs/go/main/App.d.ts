@@ -7,6 +7,8 @@ import {sessions} from '../models';
 
 export function AddClaudeAccount(arg1:main.Target,arg2:string,arg3:string):Promise<void>;
 
+export function AddFound(arg1:main.FoundGreenhouse):Promise<main.Target>;
+
 export function AddSchedule(arg1:main.Target,arg2:string,arg3:v1alpha1.Schedule):Promise<void>;
 
 export function AgentSignIn(arg1:main.Target,arg2:string):Promise<void>;
@@ -66,6 +68,8 @@ export function Deliver(arg1:main.Recipient,arg2:main.Recipient,arg3:string,arg4
 export function DemoSelect():Promise<string>;
 
 export function Diagnostics():Promise<string>;
+
+export function Discover():Promise<main.DiscoverResult>;
 
 export function ExportConversation(arg1:main.Target,arg2:string):Promise<string>;
 

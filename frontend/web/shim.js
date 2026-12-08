@@ -487,6 +487,8 @@
     CloseTerminal: async (id) => { terms.delete(id); },
 
     Notify: async () => {},
+    Discover: async () => { await ready; return { found: state.added ? [] : [{ context: 'demo', namespace: 'design-team', version: 'v0.19.45', helpers: 3 }] }; },
+    AddFound: async (f) => { await ready; state.added = true; return { name: f.namespace, context: f.context, namespace: f.namespace }; },
     Playbooks: async () => { await ready; return clone(state.playbooks || []); },
     CheckRun: async (t, r) => { await ready; if (!(r.input || '').trim()) throw new Error(`playbook ${r.playbook} needs a question or text to work on`); return `${r.playbook} on \u201c${r.input}\u201d: 3 members (Claude, Codex, Gemini) answer independently, quorum 2, at most 30 minutes, 4Gi of memory.`; },
     StartRun: async (t, r) => {
