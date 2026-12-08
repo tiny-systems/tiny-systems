@@ -20,7 +20,7 @@ type FoundGreenhouse struct {
 // DiscoverResult is what looking through the clusters found, and the
 // clusters it couldn't look through, with why.
 type DiscoverResult struct {
-	Found  []FoundGreenhouse  `json:"found"`
+	Found  []FoundGreenhouse `json:"found"`
 	Errors map[string]string `json:"errors,omitempty"`
 }
 
