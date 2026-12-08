@@ -42,12 +42,20 @@ export function CheckForUpdates() {
   return window['go']['main']['App']['CheckForUpdates']();
 }
 
+export function CheckRun(arg1, arg2) {
+  return window['go']['main']['App']['CheckRun'](arg1, arg2);
+}
+
 export function CheckUpdate() {
   return window['go']['main']['App']['CheckUpdate']();
 }
 
 export function ClaudeSignOut(arg1) {
   return window['go']['main']['App']['ClaudeSignOut'](arg1);
+}
+
+export function CleanRuns(arg1) {
+  return window['go']['main']['App']['CleanRuns'](arg1);
 }
 
 export function CleanUp(arg1) {
@@ -120,6 +128,10 @@ export function Diagnostics() {
 
 export function ExportConversation(arg1, arg2) {
   return window['go']['main']['App']['ExportConversation'](arg1, arg2);
+}
+
+export function FederationSetup(arg1) {
+  return window['go']['main']['App']['FederationSetup'](arg1);
 }
 
 export function FilePatch(arg1, arg2, arg3) {
@@ -210,12 +222,12 @@ export function Local() {
   return window['go']['main']['App']['Local']();
 }
 
-export function MacMCPServers(arg1) {
-  return window['go']['main']['App']['MacMCPServers'](arg1);
-}
-
 export function MacConversation(arg1, arg2) {
   return window['go']['main']['App']['MacConversation'](arg1, arg2);
+}
+
+export function MacMCPServers(arg1) {
+  return window['go']['main']['App']['MacMCPServers'](arg1);
 }
 
 export function MacSessions() {
@@ -286,6 +298,10 @@ export function Plans(arg1) {
   return window['go']['main']['App']['Plans'](arg1);
 }
 
+export function Playbooks(arg1) {
+  return window['go']['main']['App']['Playbooks'](arg1);
+}
+
 export function Presets() {
   return window['go']['main']['App']['Presets']();
 }
@@ -336,6 +352,10 @@ export function Restart(arg1, arg2) {
 
 export function Resume(arg1, arg2) {
   return window['go']['main']['App']['Resume'](arg1, arg2);
+}
+
+export function Runs(arg1) {
+  return window['go']['main']['App']['Runs'](arg1);
 }
 
 export function SaveFile(arg1, arg2, arg3) {
@@ -394,10 +414,6 @@ export function SetEgressMode(arg1, arg2) {
   return window['go']['main']['App']['SetEgressMode'](arg1, arg2);
 }
 
-export function FederationSetup(arg1) {
-  return window['go']['main']['App']['FederationSetup'](arg1);
-}
-
 export function SetFederation(arg1, arg2) {
   return window['go']['main']['App']['SetFederation'](arg1, arg2);
 }
@@ -440,6 +456,10 @@ export function SignInMCP(arg1, arg2, arg3) {
 
 export function StartDictation() {
   return window['go']['main']['App']['StartDictation']();
+}
+
+export function StartRun(arg1, arg2) {
+  return window['go']['main']['App']['StartRun'](arg1, arg2);
 }
 
 export function StartVM(arg1) {

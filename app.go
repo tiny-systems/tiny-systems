@@ -296,6 +296,7 @@ func (a *App) Fleet(t Target) Fleet {
 		return f
 	}
 	a.logFleetError(t, nil)
+	a.addressed(ctx, t, store, snap)
 	f = fleetFrom(f, *snap)
 	a.prepullSoon(t, store)
 	for i, r := range snap.Rows {

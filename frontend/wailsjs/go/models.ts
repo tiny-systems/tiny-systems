@@ -25,6 +25,9 @@ export namespace fleet {
 	export class Health {
 	    nodes: NodeHealth[];
 	    runtimeMissing?: string[];
+	    runtimeVersion?: string;
+	    runtimeLatest?: string;
+	    runtimeOutdated?: boolean;
 	    signIn: string;
 	    codex: boolean;
 	    gemini: boolean;
@@ -39,6 +42,9 @@ export namespace fleet {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.nodes = this.convertValues(source["nodes"], NodeHealth);
 	        this.runtimeMissing = source["runtimeMissing"];
+	        this.runtimeVersion = source["runtimeVersion"];
+	        this.runtimeLatest = source["runtimeLatest"];
+	        this.runtimeOutdated = source["runtimeOutdated"];
 	        this.signIn = source["signIn"];
 	        this.codex = source["codex"];
 	        this.gemini = source["gemini"];
@@ -172,6 +178,153 @@ export namespace fleet {
 	}
 	
 	
+	export class PlaybookInfo {
+	    name: string;
+	    title: string;
+	    description: string;
+	    input: string;
+	    team?: boolean;
+	    seats: number;
+	    people?: number;
+	    quorum: number;
+	    assistants?: string[];
+	    maxMinutes: number;
+	    error?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PlaybookInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.title = source["title"];
+	        this.description = source["description"];
+	        this.input = source["input"];
+	        this.team = source["team"];
+	        this.seats = source["seats"];
+	        this.people = source["people"];
+	        this.quorum = source["quorum"];
+	        this.assistants = source["assistants"];
+	        this.maxMinutes = source["maxMinutes"];
+	        this.error = source["error"];
+	    }
+	}
+	
+	export class RunRequest {
+	    playbook: string;
+	    input: string;
+	    seats?: number;
+	    quorum?: number;
+	    for?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new RunRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.playbook = source["playbook"];
+	        this.input = source["input"];
+	        this.seats = source["seats"];
+	        this.quorum = source["quorum"];
+	        this.for = source["for"];
+	    }
+	}
+	export class SeatView {
+	    name: string;
+	    role?: string;
+	    who: string;
+	    human?: boolean;
+	    by?: string;
+	    state: string;
+	    decision?: string;
+	    confidence?: number;
+	    findings?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new SeatView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.role = source["role"];
+	        this.who = source["who"];
+	        this.human = source["human"];
+	        this.by = source["by"];
+	        this.state = source["state"];
+	        this.decision = source["decision"];
+	        this.confidence = source["confidence"];
+	        this.findings = source["findings"];
+	    }
+	}
+	export class RunView {
+	    lead: string;
+	    playbook: string;
+	    title?: string;
+	    input: string;
+	    inputKind?: string;
+	    // Go type: time
+	    startedAt: any;
+	    // Go type: time
+	    deadline: any;
+	    seats: SeatView[];
+	    votes: Record<string, number>;
+	    options?: string[];
+	    quorum: number;
+	    decided?: boolean;
+	    decision?: string;
+	    open?: boolean;
+	    over?: boolean;
+	    cleaned?: boolean;
+	    summary?: string;
+	    error?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RunView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.lead = source["lead"];
+	        this.playbook = source["playbook"];
+	        this.title = source["title"];
+	        this.input = source["input"];
+	        this.inputKind = source["inputKind"];
+	        this.startedAt = this.convertValues(source["startedAt"], null);
+	        this.deadline = this.convertValues(source["deadline"], null);
+	        this.seats = this.convertValues(source["seats"], SeatView);
+	        this.votes = source["votes"];
+	        this.options = source["options"];
+	        this.quorum = source["quorum"];
+	        this.decided = source["decided"];
+	        this.decision = source["decision"];
+	        this.open = source["open"];
+	        this.over = source["over"];
+	        this.cleaned = source["cleaned"];
+	        this.summary = source["summary"];
+	        this.error = source["error"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	
 	export class StartEvent {
 	    // Go type: time
@@ -300,6 +453,7 @@ export namespace main {
 	    text: string;
 	    options?: string[];
 	    idle: boolean;
+	    permission?: boolean;
 	    action?: Action;
 	
 	    static createFrom(source: any = {}) {
@@ -313,6 +467,7 @@ export namespace main {
 	        this.text = source["text"];
 	        this.options = source["options"];
 	        this.idle = source["idle"];
+	        this.permission = source["permission"];
 	        this.action = this.convertValues(source["action"], Action);
 	    }
 	
@@ -450,6 +605,24 @@ export namespace main {
 	        this.unknown = source["unknown"];
 	    }
 	}
+	export class FederationInfo {
+	    rule: string;
+	    organization: string;
+	    serviceAccount: string;
+	    workspace: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new FederationInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.rule = source["rule"];
+	        this.organization = source["organization"];
+	        this.serviceAccount = source["serviceAccount"];
+	        this.workspace = source["workspace"];
+	    }
+	}
 	export class FederationSetup {
 	    issuer: string;
 	    subject: string;
@@ -470,25 +643,21 @@ export namespace main {
 	        this.public = source["public"];
 	    }
 	}
-	export class FederationInfo {
-	    rule: string;
-	    organization: string;
-	    serviceAccount: string;
-	    workspace: string;
+	
+	export class Wait {
+	    reason: string;
+	    since: string;
 	
 	    static createFrom(source: any = {}) {
-	        return new FederationInfo(source);
+	        return new Wait(source);
 	    }
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.rule = source["rule"];
-	        this.organization = source["organization"];
-	        this.serviceAccount = source["serviceAccount"];
-	        this.workspace = source["workspace"];
+	        this.reason = source["reason"];
+	        this.since = source["since"];
 	    }
 	}
-	
 	export class Row {
 	    name: string;
 	    parent?: string;
@@ -506,12 +675,15 @@ export namespace main {
 	    mem: string;
 	    age: string;
 	    paused: boolean;
+	    asleep?: boolean;
+	    waking?: boolean;
 	    command: boolean;
 	    question?: Asking;
 	    exit?: number;
 	    attachable: boolean;
 	    tags?: string[];
 	    stage?: string;
+	    wait?: Wait;
 	
 	    static createFrom(source: any = {}) {
 	        return new Row(source);
@@ -535,12 +707,15 @@ export namespace main {
 	        this.mem = source["mem"];
 	        this.age = source["age"];
 	        this.paused = source["paused"];
+	        this.asleep = source["asleep"];
+	        this.waking = source["waking"];
 	        this.command = source["command"];
 	        this.question = this.convertValues(source["question"], Asking);
 	        this.exit = source["exit"];
 	        this.attachable = source["attachable"];
 	        this.tags = source["tags"];
 	        this.stage = source["stage"];
+	        this.wait = this.convertValues(source["wait"], Wait);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -679,6 +854,7 @@ export namespace main {
 	}
 	export class GeminiSignIn {
 	    kind: string;
+	    gateway: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new GeminiSignIn(source);
@@ -687,6 +863,7 @@ export namespace main {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.kind = source["kind"];
+	        this.gateway = source["gateway"];
 	    }
 	}
 	export class ModelKey {
@@ -1058,6 +1235,7 @@ export namespace main {
 	    answer?: string;
 	    open?: boolean;
 	    idle?: boolean;
+	    permission?: boolean;
 	    file?: string;
 	    action?: Action;
 	    id?: string;
@@ -1076,6 +1254,7 @@ export namespace main {
 	        this.answer = source["answer"];
 	        this.open = source["open"];
 	        this.idle = source["idle"];
+	        this.permission = source["permission"];
 	        this.file = source["file"];
 	        this.action = this.convertValues(source["action"], Action);
 	        this.id = source["id"];
@@ -1148,6 +1327,7 @@ export namespace main {
 	    dir: string;
 	    continue: boolean;
 	    mcp: string[];
+	    allowHosts: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new NewSessionRequest(source);
@@ -1166,6 +1346,7 @@ export namespace main {
 	        this.dir = source["dir"];
 	        this.continue = source["continue"];
 	        this.mcp = source["mcp"];
+	        this.allowHosts = source["allowHosts"];
 	    }
 	}
 	export class PR {
@@ -1534,6 +1715,7 @@ export namespace main {
 	        this.notes = source["notes"];
 	    }
 	}
+	
 
 }
 

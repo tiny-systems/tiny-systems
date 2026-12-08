@@ -1422,3 +1422,32 @@ test('a message from another helper shows as theirs, not yours', async ({ page }
   await expect(peer.locator('.peer-text')).toHaveText('Can you review the checkout fix on branch fix-wait?');
   await expect(page.locator('.msg-you', { hasText: 'another coding agent' })).toHaveCount(0);
 });
+
+test('a run starts from the Runs tab and shows its seats voting', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('.group .gn.golink').first().click();
+  const gp = page.locator('#gp');
+  await gp.getByRole('tab', { name: 'Runs' }).click();
+  // The decided panel shows its winner and the summary; the open council is voting.
+  const panel = gp.locator('.run', { hasText: 'Review panel' });
+  await expect(panel.locator('.run-pill')).toHaveText('Decided: approve');
+  await expect(panel.locator('.run-summary')).toContainText('retry loop');
+  const council = gp.locator('.run', { hasText: 'Council' }).first();
+  await expect(council.locator('.run-pill')).toContainText('Voting');
+  await expect(council.locator('.run-seat')).toHaveCount(3);
+  // Clean up is offered for the finished run only.
+  await gp.locator('.runs-clean').getByRole('button', { name: 'Clean up' }).click();
+  await expect(gp.locator('.runs-clean')).toHaveCount(0);
+
+  await gp.getByRole('button', { name: 'New run' }).click();
+  const form = gp.locator('.run-form');
+  await form.getByText('Dispute').click();
+  // Checking first: an empty question is refused before anything starts.
+  await form.getByRole('button', { name: 'Check' }).click();
+  await form.locator('textarea').fill('Monorepo or split repos?');
+  await form.getByRole('button', { name: 'Check' }).click();
+  await expect(form.locator('.run-check')).toContainText('Monorepo or split repos?');
+  await form.getByRole('button', { name: 'Start run' }).click();
+  await expect(gp.locator('.run-form')).toHaveCount(0);
+  await expect(gp.locator('.run').first()).toContainText('Monorepo or split repos?');
+});

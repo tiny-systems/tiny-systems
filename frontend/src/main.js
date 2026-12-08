@@ -333,6 +333,9 @@ async function shown(key) {
       const r = selectedRow();
       if (r && state.mode === 'changes' && state.changes.for === `${r.key}/${r.name}` && !state.changes.loading && Date.now() - state.changes.at > 8000) loadChanges(r, true, true);
     }
+  } else if (state.garden && state.gardenTab === 'runs') {
+    // Only the list redraws: the new-run form may be half-typed.
+    refreshRuns(state.garden);
   } else if (!state.garden || state.gardenTab === 'overview') {
     // A settings tab redraws on its own changes: a refresh would wipe
     // whatever is half-typed there.
@@ -4053,6 +4056,11 @@ async function renderGardenPage(g) {
     out.push(n);
   }
   if (!asleep) out.push(gardenTabs(t, gs));
+  if (tab === 'runs') {
+    out.push(runsTab(t, hh.h));
+    $('#gp').replaceChildren(...out);
+    return;
+  }
   if (tab !== 'overview') {
     const mac = tab === 'assistants' ? await readMacLogins() : null;
     if (state.view !== 'gardens' || state.garden !== key || state.gardenTab !== tab) return;
@@ -4219,7 +4227,7 @@ const EGRESS = {
 
 /* Garden settings: tabs on the garden's own page */
 
-const GARDEN_TABS = [['overview', 'Overview'], ['assistants', 'Assistants'], ['internet', 'Internet'], ['advanced', 'Advanced']];
+const GARDEN_TABS = [['overview', 'Overview'], ['runs', 'Runs'], ['assistants', 'Assistants'], ['internet', 'Internet'], ['advanced', 'Advanced']];
 
 // gardenSettings opens a garden's page on one of its settings tabs.
 function gardenSettings(t, tab = 'assistants') {
@@ -4942,6 +4950,262 @@ function notify() {
     if (lastAsk[k] !== undefined && now > lastAsk[k]) App.Notify('Tiny Systems', `A helper in ${gardenName(t)} needs you`);
     lastAsk[k] = now;
   }
+  watchRuns();
+}
+
+/* Playbook runs */
+
+// state.runs[key] = { list, at, err } is the last read of a greenhouse's
+// runs; runForms[key] is its new-run form while open.
+state.runs = {};
+const runForms = {};
+const runDecided = {}; // `${key}/${lead}` → decision, for the notification
+
+async function readRuns(key, t) {
+  const cur = state.runs[key] || {};
+  try {
+    const list = await App.Runs(t);
+    for (const r of list || []) {
+      const id = `${key}/${r.lead}`;
+      if (r.decided && runDecided[id] === null) {
+        App.Notify('Tiny Systems', `${r.title || r.playbook} decided: ${r.decision} (${voteWords(r)})`);
+        toast(`${r.title || r.playbook} decided: ${r.decision}`);
+      }
+      runDecided[id] = r.decided ? r.decision : null;
+    }
+    state.runs[key] = { list: list || [], at: Date.now() };
+  } catch (e) {
+    state.runs[key] = { ...cur, err: friendly(e), at: Date.now() };
+  }
+  return state.runs[key];
+}
+
+// watchRuns rereads, every half minute, the greenhouses with a run still
+// voting, so its decision notifies even when the Runs tab is closed.
+function watchRuns() {
+  for (const t of state.targets) {
+    const key = keyOf(t);
+    const r = state.runs[key];
+    if (r?.list?.some((x) => x.open) && Date.now() - r.at > 30000 && !r.reading) {
+      r.reading = true;
+      readRuns(key, t).finally(() => { if (state.runs[key]) state.runs[key].reading = false; });
+    }
+  }
+}
+
+function voteWords(r) {
+  const n = Object.values(r.votes || {}).reduce((a, b) => a + b, 0);
+  return `${r.votes?.[r.decision] || 0} of ${n}, quorum ${r.quorum}`;
+}
+
+function runsTab(t, h) {
+  const key = keyOf(t);
+  const box = el('div', 'runs');
+  const head = el('section', 'gp-sec runs-head');
+  head.append(el('h2', '', 'Runs'),
+    el('p', '', 'A run puts one question or pull request to several assistants, and teammates if you add them. Each votes on its own and the run counts the votes.'));
+  const acts = el('div', 'gs-acts');
+  const nb = gsBtn('New run', () => { runForms[key] = runForms[key] || { open: true }; runForms[key].open = true; renderGardens(); }, 'btn small primary');
+  acts.append(nb);
+  head.append(acts);
+  box.append(head);
+  if (runForms[key]?.open) box.append(runForm(t, h));
+  const list = el('div', 'runs-list');
+  list.id = 'runs-list';
+  box.append(list);
+  fillRuns(list, key, t);
+  return box;
+}
+
+async function fillRuns(list, key, t) {
+  let r = state.runs[key];
+  if (r) drawRuns(list, key, t, r);
+  else list.append(el('p', 'hint', 'Reading runs…'));
+  if (!r || Date.now() - r.at > 4000) {
+    r = await readRuns(key, t);
+    if (list.isConnected) drawRuns(list, key, t, r);
+  }
+}
+
+function refreshRuns(key) {
+  const list = document.getElementById('runs-list');
+  const t = state.targets.find((x) => keyOf(x) === key);
+  if (list && t) fillRuns(list, key, t);
+}
+
+function drawRuns(list, key, t, r) {
+  const out = [];
+  if (r.err) out.push(el('div', 'gv-note', `Couldn’t read the runs: ${r.err}`));
+  const runs = r.list || [];
+  if (!runs.length && !r.err) out.push(el('p', 'runs-empty', 'No runs here yet. Start one with New run.'));
+  const done = runs.filter((x) => x.over && !x.cleaned);
+  if (done.length) {
+    const row = el('div', 'runs-clean');
+    row.append(el('span', '', `${done.length === 1 ? 'A finished run still holds' : `${done.length} finished runs still hold`} its seats.`),
+      gsBtn('Clean up', async (e) => {
+        e.target.disabled = true;
+        try { const gone = await App.CleanRuns(t); toast(gone?.length ? `Deleted ${gone.length} finished ${gone.length === 1 ? 'seat' : 'seats'}; the counts are kept` : 'Nothing to clean'); } catch (err) { toast(friendly(err), true); }
+        await readRuns(key, t);
+        refreshRuns(key);
+      }));
+    out.push(row);
+  }
+  for (const run of runs) out.push(runCard(key, run));
+  list.replaceChildren(...out);
+}
+
+// runCard draws a run as its table: one tile per seat, coloured by its
+// vote, and a bar per option filling toward the quorum line.
+function runCard(key, run) {
+  const card = el('article', 'run');
+  const top = el('div', 'run-top');
+  const name = el('div', 'run-name');
+  name.append(el('b', '', run.title || run.playbook), el('span', '', run.inputKind === 'pr' ? `on ${run.input}` : run.input));
+  let status, cls;
+  if (run.decided) { status = `Decided: ${run.decision}`; cls = 'ok'; }
+  else if (run.open) { status = `Voting · ${left(run.deadline)}`; cls = 'live'; }
+  else { status = 'No decision'; cls = 'off'; }
+  top.append(name, el('span', `pill run-pill ${cls}`, status));
+  card.append(top);
+
+  const opts = run.options?.length ? run.options : Object.keys(run.votes || {});
+  const total = (run.seats || []).length || 1;
+  const bars = el('div', 'run-bars');
+  for (const o of opts) {
+    const n = run.votes?.[o] || 0;
+    const b = el('div', 'run-bar' + (run.decided && run.decision === o ? ' won' : ''));
+    const track = el('div', 'run-track');
+    const fill = el('div', `run-fill o${opts.indexOf(o) % 4}`);
+    fill.style.width = `${(n / total) * 100}%`;
+    const q = el('div', 'run-quorum');
+    q.style.left = `${Math.min(run.quorum / total, 1) * 100}%`;
+    q.title = `Quorum: ${run.quorum}`;
+    track.append(fill, q);
+    b.append(el('span', 'run-opt', o), track, el('span', 'run-n', String(n)));
+    bars.append(b);
+  }
+  card.append(bars, el('p', 'hint', `Needs ${run.quorum} of ${total} votes to decide.`));
+
+  const seats = el('div', 'run-seats');
+  for (const s of run.seats || []) {
+    const voted = s.state === 'voted';
+    const c = el('div', `run-seat ${voted ? `o${Math.max(0, opts.indexOf(s.decision)) % 4}` : 's-' + s.state.replace(/\s+/g, '-')}`);
+    c.title = [s.role, s.state, voted && !s.human ? `confidence ${s.confidence}, ${s.findings} findings` : '', s.by ? `by ${s.by}` : ''].filter(Boolean).join(' · ');
+    c.append(el('b', '', s.human ? (s.by ? `Teammate ${s.by}` : 'Teammate') : s.who), el('span', '', voted ? s.decision : s.state));
+    seats.append(c);
+  }
+  card.append(seats);
+
+  if (run.summary) {
+    const d = el('details', 'run-summary');
+    d.open = run.decided || !run.open;
+    d.append(el('summary', '', 'Lead’s summary'), el('p', '', run.summary));
+    card.append(d);
+  }
+  if (run.error) card.append(el('p', 'hint warn', run.error));
+  const acts = el('div', 'gs-acts');
+  acts.append(gsBtn('Open the lead', () => openHelper(key, run.lead)));
+  card.append(acts);
+  return card;
+}
+
+function left(deadline) {
+  const m = Math.round((new Date(deadline).getTime() - Date.now()) / 60000);
+  if (!isFinite(m)) return '';
+  if (m <= 0) return 'time’s up';
+  return m < 60 ? `${m}m left` : `${Math.floor(m / 60)}h ${m % 60}m left`;
+}
+
+function runForm(t, h) {
+  const key = keyOf(t);
+  const st = runForms[key];
+  const sec = el('section', 'gp-sec gs-sec run-form');
+  sec.append(el('h2', '', 'New run'));
+  if (!st.books) {
+    sec.append(el('p', 'hint', 'Reading playbooks…'));
+    App.Playbooks(t).then((b) => { st.books = b || []; st.playbook = st.playbook || st.books.find((x) => !x.error)?.name; renderGardens(); })
+      .catch((e) => { st.books = []; st.err = friendly(e); renderGardens(); });
+    return sec;
+  }
+  const form = el('form', 'run-fields');
+  const pick = el('div', 'run-books');
+  pick.setAttribute('role', 'radiogroup');
+  pick.setAttribute('aria-label', 'Playbook');
+  for (const b of st.books) {
+    const l = el('label', 'run-book' + (b.error ? ' broken' : '') + (st.playbook === b.name ? ' on' : ''));
+    const r = el('input');
+    r.type = 'radio'; r.name = 'playbook'; r.value = b.name; r.checked = st.playbook === b.name; r.disabled = !!b.error;
+    r.onchange = () => { st.playbook = b.name; st.check = st.checkErr = ''; renderGardens(); };
+    const shape = b.error ? `Can’t be used: ${b.error}` : `${b.seats} assistant${b.seats === 1 ? '' : 's'}${b.people ? ` + ${b.people} teammate${b.people === 1 ? '' : 's'}` : ''} · quorum ${b.quorum} · up to ${b.maxMinutes} min`;
+    l.append(r, el('b', '', b.title || b.name), el('span', '', b.description || ''), el('span', 'hint', shape + (b.team ? ' · this greenhouse’s own' : '')));
+    pick.append(l);
+  }
+  form.append(pick);
+  const book = st.books.find((b) => b.name === st.playbook);
+  if (book) {
+    const missing = (book.assistants || []).filter((a) => (a === 'codex' && h && !h.codex) || (a === 'gemini' && h && !h.gemini));
+    if (missing.length) form.append(el('p', 'hint warn', `This greenhouse isn’t signed in to ${missing.map(cap).join(' and ')}, which this playbook uses. Sign in under Assistants, or pick another.`));
+    const isPR = book.input === 'pr';
+    const inp = isPR ? el('input') : el('textarea');
+    inp.name = 'input';
+    inp.required = true;
+    inp.value = st.input || '';
+    inp.placeholder = isPR ? 'owner/repo#123' : 'The question to decide, e.g. Should we commit vendor/ for the CLI?';
+    if (!isPR) inp.rows = 3;
+    inp.oninput = () => { st.input = inp.value; st.check = st.checkErr = ''; };
+    const l = el('label', 'field');
+    l.append(isPR ? 'Pull request' : 'Question', inp);
+    form.append(l);
+    const more = el('details', 'advanced');
+    more.open = !!(st.seats || st.quorum || st.for);
+    more.append(el('summary', '', 'Seats and quorum'));
+    const num = (label, k, ph) => { const f = field(label, k, { type: 'number', min: 1, max: 12, placeholder: String(ph), value: st[k] || '' }, 'optional'); f.querySelector('input').oninput = (e) => { st[k] = e.target.value; st.check = ''; }; return f; };
+    const row = el('div', 'row2');
+    row.append(num('Assistant seats', 'seats', book.seats), num('Votes to decide', 'quorum', book.quorum));
+    more.append(row);
+    if (book.people) {
+      const f = field('Teammate seats are for', 'for', { placeholder: 'anyone with access, or e.g. anna, group:backend', value: st.for || '' }, 'optional');
+      f.querySelector('input').oninput = (e) => { st.for = e.target.value; st.check = ''; };
+      more.append(f);
+    }
+    form.append(more);
+  }
+  const req = () => ({ playbook: st.playbook, input: (st.input || '').trim(), seats: Number(st.seats) || 0, quorum: Number(st.quorum) || 0,
+    for: (st.for || '').split(',').map((x) => x.trim()).filter(Boolean) });
+  if (st.check) {
+    const c = el('div', 'run-check');
+    c.append(el('p', '', st.check));
+    form.append(c);
+  }
+  if (st.checkErr) form.append(el('p', 'hint warn', st.checkErr));
+  if (st.err) form.append(el('p', 'hint warn', st.err));
+  const go = el('button', 'btn small primary', st.starting ? 'Starting…' : st.check ? 'Start run' : st.checking ? 'Checking…' : 'Check');
+  go.type = 'submit';
+  go.disabled = !book || st.checking || st.starting;
+  const cancel = gsBtn('Cancel', () => { runForms[key] = { open: false, books: st.books }; renderGardens(); });
+  form.append(gsRow(go, cancel));
+  if (st.check) form.append(el('p', 'hint', book?.input === 'pr' ? 'The pull request is fetched with this Mac’s git access and copied into each seat; no helper gets a GitHub token.' : 'Each seat is a helper in this greenhouse until the run is cleaned up.'));
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    if (!st.check) {
+      st.checking = true; st.checkErr = ''; renderGardens();
+      try { st.check = await App.CheckRun(t, req()); } catch (err) { st.checkErr = friendly(err); }
+      st.checking = false; renderGardens();
+      return;
+    }
+    st.starting = true; renderGardens();
+    try {
+      await App.StartRun(t, req());
+      toast('Run started');
+      runForms[key] = { open: false, books: st.books };
+      await readRuns(key, t);
+    } catch (err) {
+      st.starting = false; st.check = ''; st.checkErr = friendly(err);
+    }
+    renderGardens();
+  };
+  sec.append(form);
+  return sec;
 }
 
 /* New helper */

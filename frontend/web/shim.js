@@ -487,6 +487,21 @@
     CloseTerminal: async (id) => { terms.delete(id); },
 
     Notify: async () => {},
+    Playbooks: async () => { await ready; return clone(state.playbooks || []); },
+    CheckRun: async (t, r) => { await ready; if (!(r.input || '').trim()) throw new Error(`playbook ${r.playbook} needs a question or text to work on`); return `${r.playbook} on \u201c${r.input}\u201d: 3 members (Claude, Codex, Gemini) answer independently, quorum 2, at most 30 minutes, 4Gi of memory.`; },
+    StartRun: async (t, r) => {
+      await ready;
+      const now = Date.now();
+      const run = { lead: 's-new-run', playbook: r.playbook, title: r.playbook.charAt(0).toUpperCase() + r.playbook.slice(1), input: r.input, inputKind: 'text',
+        startedAt: new Date(now).toISOString(), deadline: new Date(now + 30 * 60000).toISOString(), options: ['yes', 'no'], votes: {}, quorum: 2, open: true,
+        seats: [{ name: 's-n1', who: 'Claude', state: 'pending' }, { name: 's-n2', who: 'Codex', state: 'pending' }, { name: 's-n3', who: 'Gemini', state: 'pending' }] };
+      state.runs = [run, ...(state.runs || [])];
+      return run.lead;
+    },
+    // The data was written at some point; a run still voting keeps 24
+    // minutes left from when the page opened.
+    Runs: async () => { await ready; if (!state.runsShifted) { state.runsShifted = true; for (const r of state.runs || []) if (r.open) { r.startedAt = new Date(Date.now() - 6 * 60000).toISOString(); r.deadline = new Date(Date.now() + 24 * 60000).toISOString(); } } return clone(state.runs || []); },
+    CleanRuns: async () => { await ready; const gone = []; for (const r of state.runs || []) if (r.over && !r.cleaned) { r.cleaned = true; gone.push(...r.seats.map((s) => s.name)); } return gone; },
     SetBadge: async () => {},
     // Settings stay in this page while it's open, so the switches work.
     GetSettings: async () => ({ ...appSettings }),
