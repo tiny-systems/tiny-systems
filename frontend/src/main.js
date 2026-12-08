@@ -3875,7 +3875,7 @@ function gardenNotes(g, f, h, gs, done = () => {}, m = state.monitor[keyOf(g.tar
   const out = [];
   if (asleep) h = null;
   if (n?.diskPressure) notes.push(['bad', 'Out of disk: new helpers can’t start until space is freed on this computer.']);
-  if (h && ((h.runtimeMissing || []).length || h.runtimeOutdated)) notes.push(['', 'An update is available for this greenhouse.', 'Update', async () => { await App.UpgradeRuntime(t); toast('Updated'); state.health = {}; renderGardens(); }]);
+  if (h && ((h.runtimeMissing || []).length || h.runtimeOutdated)) notes.push(['', 'An update is available for this greenhouse.', 'Update', async () => { gardenSettings(t, 'advanced'); updateRuntime(t); }]);
   if (h && !h.sandbox && h.sandboxAvailable) notes.push(['', 'Helpers here run without the sandbox, though it’s installed.', 'Turn on', async () => { await App.SetSandbox(t, true); toast('Sandbox on: new helpers run sealed off'); state.health = {}; renderGardens(); }]);
   if (h && h.signIn === 'none') notes.push(['', 'Helpers can’t sign in here yet.', 'copy']);
   const fresh = unseenRefusals(t, gs);
@@ -4257,20 +4257,52 @@ async function rereadSettings(t) {
 
 // runtimeSection is the greenhouse's own copy of tiny: which release set
 // it up, and the button that brings it to this app's. Always there, so an
-// update is never stuck behind a note that didn't fire.
+// update is never stuck behind a note that didn't fire. While it runs the
+// section says so; afterwards it says what happened and when.
+const runtimeRuns = {}; // keyOf(t) → { busy } | { at, version } | { at, error }
 function runtimeSection(t, h) {
+  const key = keyOf(t);
+  const run = runtimeRuns[key];
   const sec = el('section', 'gp-sec gs-sec');
   sec.append(el('h2', '', 'Greenhouse runtime'));
-  const have = h.runtimeVersion ? `tiny ${h.runtimeVersion.replace(/^v/, '')}` : 'an earlier tiny';
-  const latest = h.runtimeLatest ? `tiny ${h.runtimeLatest.replace(/^v/, '')}` : 'this app’s copy';
+  const v = (x) => `tiny ${x.replace(/^v/, '')}`;
+  const have = h.runtimeVersion ? v(h.runtimeVersion) : 'an earlier tiny';
+  const latest = h.runtimeLatest ? v(h.runtimeLatest) : 'this app’s copy';
   const behind = h.runtimeOutdated || (h.runtimeMissing || []).length;
-  sec.append(el('p', '', behind
+  if (run?.busy) {
+    const w = el('div', 'signin-wait');
+    w.append(el('span', 'spinner', ''), el('p', '', `Updating to ${latest}: session definitions, admission policies, roles and add-ons. This takes a few seconds.`));
+    sec.append(w);
+    const b = gsBtn('Updating…', null);
+    b.disabled = true;
+    sec.append(gsRow(b));
+    return sec;
+  }
+  if (run?.error) sec.append(el('p', 'hint warn', `The last update stopped: ${run.error}`));
+  else if (run?.at && !behind) sec.append(el('p', '', `Updated at ${clock(run.at)}: this greenhouse now runs ${h.runtimeVersion ? have : latest}.`));
+  else sec.append(el('p', '', behind
     ? `Set up by ${have}. This app carries ${latest}, with newer rules for helpers.`
     : h.runtimeVersion ? `Up to date: set up by ${have}.` : 'Up to date.'));
   sec.append(el('p', 'hint', 'Updating keeps your settings and helpers. Running helpers pick up changes when they restart.'));
-  sec.append(gsRow(gsBtn(behind ? 'Update runtime' : 'Reinstall runtime',
-    gsAct(t, () => App.UpgradeRuntime(t), 'Runtime updated'), behind ? 'btn small primary' : 'btn small')));
+  sec.append(gsRow(gsBtn(behind || run?.error ? 'Update runtime' : 'Reinstall runtime', () => updateRuntime(t),
+    behind || run?.error ? 'btn small primary' : 'btn small')));
   return sec;
+}
+
+async function updateRuntime(t) {
+  const key = keyOf(t);
+  if (runtimeRuns[key]?.busy) return;
+  runtimeRuns[key] = { busy: true };
+  if (state.view === 'gardens' && state.garden === key) renderGardens();
+  try {
+    await App.UpgradeRuntime(t);
+    runtimeRuns[key] = { at: Date.now() };
+    toast('Runtime updated');
+  } catch (e) {
+    runtimeRuns[key] = { at: Date.now(), error: friendly(e) };
+    toast(friendly(e), true);
+  }
+  await rereadSettings(t);
 }
 
 // gsAct runs a settings change, says done, and redraws.

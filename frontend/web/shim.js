@@ -502,7 +502,8 @@
     SetSandbox: async () => {},
     CopyCredentials: notInDemo,
     SignIn: notInDemo,
-    UpgradeRuntime: notInDemo,
+    // Takes a moment, like a real one, so the busy state shows.
+    UpgradeRuntime: async () => { await new Promise((ok) => setTimeout(ok, 800)); },
     StartVM: notInDemo,
     StopVM: notInDemo,
     Install: notInDemo,

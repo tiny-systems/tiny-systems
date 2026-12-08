@@ -848,7 +848,12 @@ test('a turned-away site can be dismissed; the sandbox has its own switch', asyn
   // The runtime update is always reachable, not only through a note.
   const rt = gp.locator('.gs-sec', { hasText: 'Greenhouse runtime' });
   await expect(rt).toContainText('Up to date');
-  await expect(rt.getByRole('button', { name: 'Reinstall runtime' })).toBeVisible();
+  await rt.getByRole('button', { name: 'Reinstall runtime' }).click();
+  // While it runs the section says so; then it says when it finished.
+  await expect(rt.getByRole('button', { name: 'Updating…' })).toBeDisabled();
+  await expect(rt).toContainText('session definitions, admission policies');
+  await expect(rt).toContainText('Updated at');
+  await expect(rt.getByRole('button', { name: 'Reinstall runtime' })).toBeEnabled();
 });
 
 test('message several says who is left out and why', async ({ page }) => {
