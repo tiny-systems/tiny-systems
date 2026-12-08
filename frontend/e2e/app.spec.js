@@ -320,9 +320,8 @@ test('greenhouse settings: the allow-list, a refused site and the key', async ({
   await expect(page.locator('#notif-pop')).toBeHidden();
   const gp = page.locator('#gp');
   await expect(gp.getByRole('tab', { name: 'Internet' })).toHaveAttribute('aria-selected', 'true');
-  // The page puts its notifications behind the same bell, not lines.
-  await expect(gp.locator('.gp-notes')).toHaveCount(0);
-  await expect(gp.locator('.gv-note')).toHaveCount(0);
+  // A settings tab carries no notices; Overview lists them.
+  await expect(gp.locator('.gp-look')).toHaveCount(0);
   await expect(gp.getByRole('button', { name: 'Sites you allow' })).toHaveAttribute('aria-pressed', 'true');
   await expect(gp.locator('.gs-hosts')).toContainText('github.com');
   await gp.locator('.gs-refused li').filter({ hasText: 'registry.yarnpkg.com' }).getByRole('button', { name: 'Allow' }).click();
@@ -437,14 +436,11 @@ test('a greenhouse has its own page: its computer, leftovers, helpers', async ({
   await expect(gp.locator('.meter')).toHaveCount(3);
   await expect(gp).toContainText('1.3 of 4 cores busy');
   await expect(gp).toContainText('Downloading the assistant');
-  // Leftovers are a notification behind the bell, not a box on the page.
-  await expect(gp).not.toContainText('old containers');
-  await gp.locator('.notif-btn').click();
-  const pop = page.locator('#notif-pop');
-  await expect(pop).toContainText('3 old containers');
-  await pop.getByRole('button', { name: 'Clean up' }).click();
+  // Leftovers are listed under Needs a look, with their button.
+  const look = gp.locator('.gp-look');
+  await expect(look).toContainText('3 old containers');
+  await look.getByRole('button', { name: 'Clean up' }).click();
   await expect(page.locator('.toast').last()).toContainText('Removed 3 old containers');
-  await expect(pop).toBeHidden();
   await expect(gp).not.toContainText('old containers');
   await page.screenshot({ path: 'test-results/garden-page.png', fullPage: true });
   await gp.locator('button.gp-hrow').nth(0).click();
@@ -1278,18 +1274,19 @@ test('an assistant’s own approval prompt is a card with its choices, not a mes
   await expect(page.locator('.ask-card.answered')).toContainText('You answered Allow once');
 });
 
-test('a greenhouse page rings the same bell, with the list dropping down from it', async ({ page }) => {
+test('a greenhouse page lists what needs a look on Overview, counted on its tab elsewhere', async ({ page }) => {
   await page.goto('/');
   await page.locator('.rail-btn[data-view=gardens]').click();
   await page.locator('.gv-row .glink').first().click();
   const gp = page.locator('#gp');
-  await expect(gp.locator('.gv-note')).toHaveCount(0);
-  const bell = gp.locator('.gp-acts .notif-btn');
-  await expect(bell.locator('.notif-n')).toBeVisible();
-  await bell.click();
-  await expect(page.locator('#notif-pop .notif-head')).toContainText('Notifications');
-  await page.mouse.click(5, 5);
-  await expect(page.locator('#notif-pop')).toBeHidden();
+  // No bell beside New helper: one primary action.
+  await expect(gp.locator('.gp-acts .notif-btn')).toHaveCount(0);
+  await expect(gp.locator('.gp-acts button')).toHaveCount(1);
+  await expect(gp.locator('.gp-look .gv-note')).not.toHaveCount(0);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/greenhouse-page.png` });
+  // Seen on Overview, so another tab doesn't count them again.
+  await gp.getByRole('tab', { name: 'Advanced' }).click();
+  await expect(gp.getByRole('tab', { name: /^Overview/ }).locator('.gp-badge')).toHaveCount(0);
 });
 
 test('a starting helper’s Assistant tab shows the download on one line, then connects', async ({ page }) => {

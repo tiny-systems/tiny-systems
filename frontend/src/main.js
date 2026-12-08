@@ -4010,15 +4010,20 @@ async function renderGardenPage(g) {
   back.onclick = () => { state.garden = null; renderGardens(); };
   out.push(back);
 
+  // One left edge: the name with its glyph, the facts under it, one
+  // primary action on the right. What needs a look is a list at the top
+  // of Overview, counted on its tab, not a bell beside the button.
   const head = el('header', 'gp-head');
   const who = el('div', 'gp-who');
-  who.append(el('h1', '', gardenName(t)), el('p', '', g.where || t.context));
+  const title = el('div', 'gp-title');
+  title.append(glyph(asleep ? 'rest' : 'grow', 20), el('h1', '', gardenName(t)));
   const facts = el('div', 'gp-facts');
+  facts.append(el('span', 'fact', g.where || t.context));
   facts.append(el('span', 'pill' + (asleep ? ' off' : ''), asleep ? (g.local ? 'Asleep' : 'Unreachable') : 'Awake'));
   if (!asleep && hh.h) facts.append(sandboxFact(hh.h.sandbox ? 'fact on' : 'fact', hh.h.sandbox));
   const mode = hh.gs?.egress?.mode;
   if (!asleep && EGRESS[mode]) facts.append(el('span', 'fact', `Internet: ${EGRESS[mode][0].toLowerCase()}`));
-  who.append(facts);
+  who.append(title, facts);
   const acts = el('div', 'gp-acts');
   if (asleep && g.local) {
     const b = el('button', 'btn primary', 'Wake');
@@ -4037,7 +4042,7 @@ async function renderGardenPage(g) {
     del.onclick = () => deleteGarden(g, f, del);
     acts.append(del);
   }
-  head.append(glyph(asleep ? 'rest' : 'grow', 26, { tile: true }), who, acts);
+  head.append(who, acts);
   out.push(head);
 
   const tab = asleep ? 'overview' : state.gardenTab;
@@ -4046,18 +4051,18 @@ async function renderGardenPage(g) {
     try { gs = hh.gs = await App.GardenSettings(t); } catch (e) { out.push(el('div', 'gv-note', `Couldn’t read this greenhouse’s settings: ${friendly(e)}`)); $('#gp').replaceChildren(...out); return; }
   }
   if (tab === 'internet') markRefusalsSeen(t, gs);
-  if (!asleep) {
-    // What needs a look rings the same bell beside New helper as on
-    // Greenhouses, not lines across the page.
-    const notes = gardenNotes(g, f, hh.h, gs, closeNotes, m);
-    if (notes.length) acts.prepend(notifyBtn(t, notes));
-  }
+  const notes = asleep ? [] : gardenNotes(g, f, hh.h, gs, () => renderGardens(), m);
   if (asleep) {
     const n = el('div', 'gp-notes');
     n.append(el('div', 'gv-note', g.local ? 'This greenhouse’s computer is asleep. Wake it to see and start helpers.' : `Can’t reach this greenhouse: ${f.error}`));
     out.push(n);
   }
-  if (!asleep) out.push(gardenTabs(t, gs));
+  if (!asleep) {
+    const tabs = gardenTabs(t, gs);
+    const unread = tab === 'overview' ? [] : unreadNotes(t, notes);
+    if (unread.length) tabs.querySelector('.gp-tab')?.append(el('span', 'gp-badge' + (unread.some((n) => n.classList.contains('bad')) ? ' bad' : ''), String(unread.length)));
+    out.push(tabs);
+  }
   if (tab === 'runs') {
     out.push(runsTab(t, hh.h));
     $('#gp').replaceChildren(...out);
@@ -4071,11 +4076,22 @@ async function renderGardenPage(g) {
     return;
   }
 
+  // What needs a look, read as soon as it's shown.
+  if (notes.length) {
+    const sec = gpSection('Needs a look');
+    sec.classList.add('gp-look');
+    const list = el('div', 'gp-notes');
+    list.append(...notes);
+    sec.append(list);
+    out.push(sec);
+    markNotesRead(t, notes);
+  }
+
   // The machine(s).
   if (m?.nodes?.length) {
     const sec = gpSection(m.nodes.length === 1 ? 'Its computer' : 'Its computers');
     for (const n of m.nodes) {
-      const card = el('div', 'gp-node');
+      const card = el('div', 'gp-node gp-strip');
       if (m.nodes.length > 1) card.append(el('div', 'gp-node-name', n.name + (n.ready ? '' : ' (not ready)')));
       const meters = el('div', 'gp-meters');
       meters.append(
@@ -4093,7 +4109,7 @@ async function renderGardenPage(g) {
 
   // Its helpers.
   if (!asleep) {
-    const sec = gpSection('Helpers');
+    const sec = gpSection(rows.length ? `Helpers · ${rows.length}` : 'Helpers');
     const counts = {};
     for (const r of rows) counts[r.kind] = (counts[r.kind] || 0) + 1;
     const sum = el('div', 'gp-counts');
@@ -4103,7 +4119,7 @@ async function renderGardenPage(g) {
       c.append(glyph(k, 14), `${counts[k]} ${STATE[k].toLowerCase()}`);
       sum.append(c);
     }
-    if (rows.length) sec.append(sum);
+    if (rows.length) { const h2 = sec.querySelector('h2'); const line = el('div', 'gp-sec-head'); h2.replaceWith(line); line.append(h2, sum); }
     if (!rows.length) {
       const e = el('div', 'gp-empty');
       e.append(el('p', '', 'No helpers here yet.'));
