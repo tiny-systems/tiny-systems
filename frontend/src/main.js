@@ -15,6 +15,57 @@ const el = (tag, cls, text) => {
 };
 const REFRESH_MS = 2500;
 
+// A click is never silent. Any button's onclick that returns a promise
+// disables the button at once (no double sends) and, if the work takes
+// longer than a blink, marks it busy with a spinner until it settles. A
+// failure nobody caught is said in a toast instead of vanishing.
+{
+  const desc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'onclick');
+  const sub = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'onsubmit');
+  // markBusy shows b working until promise r settles.
+  const markBusy = (b, r) => {
+    const was = b.disabled;
+    b.disabled = true;
+    b.setAttribute('aria-busy', 'true');
+    const slow = setTimeout(() => b.classList.add('busy'), 120);
+    const settle = () => { clearTimeout(slow); b.classList.remove('busy'); b.removeAttribute('aria-busy'); if (b.disabled) b.disabled = was; };
+    r.then(settle, settle);
+  };
+  // A form's submit button works the same way as a clicked one.
+  Object.defineProperty(HTMLFormElement.prototype, 'onsubmit', {
+    configurable: true,
+    get() { return sub.get.call(this); },
+    set(fn) {
+      if (typeof fn !== 'function') { sub.set.call(this, fn); return; }
+      sub.set.call(this, function submitted(e) {
+        const b = e.submitter || this.querySelector('button[type=submit], button:not([type])');
+        if (b?.getAttribute('aria-busy') === 'true') { e.preventDefault(); return false; }
+        const r = fn.call(this, e);
+        if (!r || typeof r.then !== 'function') return r;
+        r.catch((err) => toast(friendly(err), true));
+        if (b) markBusy(b, r);
+        return undefined;
+      });
+    },
+  });
+  Object.defineProperty(HTMLButtonElement.prototype, 'onclick', {
+    configurable: true,
+    get() { return desc.get.call(this); },
+    set(fn) {
+      if (typeof fn !== 'function') { desc.set.call(this, fn); return; }
+      desc.set.call(this, function clicked(e) {
+        const b = this;
+        if (b.getAttribute('aria-busy') === 'true') return;
+        const r = fn.call(b, e);
+        if (!r || typeof r.then !== 'function') return r;
+        r.catch((err) => toast(friendly(err), true));
+        markBusy(b, r);
+        return undefined;
+      });
+    },
+  });
+}
+
 const state = {
   view: 'helpers',
   macSel: null,        // a conversation on this Mac open in the pane: { dir, agent, name, recent }
@@ -3656,7 +3707,15 @@ function openMenu(anchor, items) {
   m.replaceChildren(...items.map(([label, cls, fn]) => {
     if (!fn) return el('div', `menu-info ${cls || ''}`, label); // a line to read, not a button
     const b = el('button', cls, label);
-    b.onclick = () => { m.hidden = true; fn(); };
+    b.onclick = () => {
+      m.hidden = true;
+      // The menu is gone at once; slow work says so until its own toast.
+      const r = fn();
+      if (r && typeof r.then === 'function') {
+        const slow = setTimeout(() => toast(`${label.replace(/\s+⌘.*$|…$/g, '')}…`), 250);
+        r.finally(() => clearTimeout(slow)).catch((err) => toast(friendly(err), true));
+      }
+    };
     return b;
   }));
   const r = anchor.getBoundingClientRect();
@@ -3993,6 +4052,16 @@ async function renderGardenPage(g) {
   const key = keyOf(t);
   const f = state.fleets[key];
   const asleep = !!f?.error;
+  // Nothing read for this greenhouse yet: show its page at once, saying
+  // it's reading, rather than leave the click looking ignored.
+  const shownFor = $('#gp').dataset.key;
+  if (shownFor !== key && (!state.health[key] || (!asleep && !state.monitor[key]))) {
+    const back = el('button', 'gp-back', 'Greenhouses');
+    back.onclick = () => { state.garden = null; renderGardens(); };
+    const h1 = el('h1', '', gardenName(t));
+    $('#gp').replaceChildren(back, h1, pageLoading('Reading this greenhouse…'));
+  }
+  $('#gp').dataset.key = key;
   const hh = await gardenHealth(g);
   let mo = state.monitor[key];
   if (!asleep && (!mo || Date.now() - mo.at > 5000)) {
@@ -4252,6 +4321,13 @@ function gardenSettings(t, tab = 'assistants') {
   openGarden(t, tab);
 }
 
+// pageLoading is the line a page shows while what it shows is being read.
+function pageLoading(text) {
+  const p = el('div', 'skel-label page-loading');
+  p.append(el('span', 'spin'), text);
+  return p;
+}
+
 function gardenTabs(t, gs) {
   const bar = el('div', 'gp-tabs');
   bar.setAttribute('role', 'tablist');
@@ -4264,7 +4340,15 @@ function gardenTabs(t, gs) {
     const n = id === 'internet' && state.gardenTab !== 'internet' ? unseenRefusals(t, gs).length : 0;
     if (n) b.append(el('span', 'gp-badge', String(n)));
     if (id === 'assistants' && gs?.model?.mode === 'none') b.append(el('span', 'gp-dot', ''));
-    b.onclick = () => { state.gardenTab = id; renderGardens(); };
+    b.onclick = () => {
+      if (state.gardenTab === id) return;
+      state.gardenTab = id;
+      // The tab answers the click at once; its content follows when read.
+      for (const x of bar.children) x.setAttribute('aria-selected', String(x === b));
+      while (bar.nextSibling) bar.nextSibling.remove();
+      bar.after(pageLoading('Loading…'));
+      return renderGardens();
+    };
     bar.append(b);
   }
   return bar;
@@ -5241,16 +5325,21 @@ async function renderMap() {
   if (state.view !== 'map') return;
   const mv = $('#mv');
   const targets = state.targets || [];
-  // Runs for every reachable greenhouse, read at most every 10 s here.
-  await Promise.all(targets.map((t) => {
+  // Runs for every reachable greenhouse, read at most every 10 s here. The
+  // map draws now with what's known and again once they're in, so opening
+  // it never waits on the slowest cluster.
+  const reads = targets.map((t) => {
     const key = keyOf(t);
     const r = state.runs[key];
     if (state.fleets[key]?.error || (r && (r.reading || Date.now() - r.at < 10000))) return null;
     state.runs[key] = { ...(r || {}), reading: true, at: r?.at || 0 };
     return readRuns(key, t).finally(() => { if (state.runs[key]) state.runs[key].reading = false; });
-  }));
-  if (state.view !== 'map') return;
-  if (!mapState.found && !mapState.finding) findGreenhouses();
+  }).filter(Boolean);
+  if (reads.length) Promise.allSettled(reads).then(() => renderMap());
+  // A cluster that couldn't be reached is tried again on its own a while
+  // later, so a blip at startup doesn't stay on screen.
+  const stale = mapState.found && Object.keys(mapState.found.errors || {}).length && Date.now() - mapState.at > 30000;
+  if ((!mapState.found || stale) && !mapState.finding) findGreenhouses();
 
   const out = [];
   const head = el('header', 'gv-head mv-head');
@@ -5358,7 +5447,7 @@ function mapFound() {
   again.setAttribute('aria-label', again.title);
   again.disabled = mapState.finding;
   again.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M19.5 4.5v4h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  again.onclick = () => { again.disabled = true; again.classList.add('busy'); findGreenhouses(); };
+  again.onclick = () => findGreenhouses();
   const head = el('div', 'gp-sec-head');
   head.append(el('h2', '', 'Also in your clusters'), again);
   sec.append(head);

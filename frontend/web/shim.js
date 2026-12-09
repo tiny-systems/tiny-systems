@@ -181,7 +181,7 @@
       }
       return out.sort((a, b) => Date.parse(b.hits[0].at) - Date.parse(a.hits[0].at));
     },
-    CleanUp: async () => { await ready; const n = state.monitor.dead || 0; state.monitor.dead = 0; return n; },
+    CleanUp: async () => { await ready; await new Promise((r) => setTimeout(r, 600)); const n = state.monitor.dead || 0; state.monitor.dead = 0; return n; },
     Local: async () => ({ lima: false, vms: [], hint: 'Get the app to add greenhouses.' }),
     // ?slow=1 (tests): a helper's conversation takes a moment to arrive,
     // as it does from a greenhouse far away.

@@ -439,7 +439,13 @@ test('a greenhouse has its own page: its computer, leftovers, helpers', async ({
   // Leftovers are listed under Needs a look, with their button.
   const look = gp.locator('.gp-look');
   await expect(look).toContainText('3 old containers');
-  await look.getByRole('button', { name: 'Clean up' }).click();
+  const clean = look.getByRole('button', { name: 'Clean up' });
+  await clean.click();
+  // Removing takes a moment: the button says it's working meanwhile, and
+  // can't be pressed twice.
+  await expect(clean).toHaveAttribute('aria-busy', 'true');
+  await expect(clean).toBeDisabled();
+  await expect(clean).toHaveClass(/busy/);
   await expect(page.locator('.toast').last()).toContainText('Removed 3 old containers');
   await expect(gp).not.toContainText('old containers');
   await page.screenshot({ path: 'test-results/garden-page.png', fullPage: true });

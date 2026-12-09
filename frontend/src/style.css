@@ -1187,7 +1187,7 @@ button.gp-hrow:hover { background: var(--hover); }
 .mv-dot.k-grow i { background: var(--leaf); }
 .mv-dot.k-wait i, .mv-dot.k-ask i, .mv-dot.k-seed i, .mv-dot.k-wake i { background: var(--amber); }
 .mv-dot.k-fail i { background: var(--red); }
-.mv-found { max-width: 980px; }
+.mv-found .hint { max-width: 72ch; }
 .mv-found-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; }
 .mv-found-row div { display: flex; flex-direction: column; }
 .mv-found-row span { color: var(--text-3); font-size: 13px; }
@@ -1205,5 +1205,11 @@ button.gp-hrow:hover { background: var(--hover); }
 .gp-tab:first-child { padding-left: 0; }
 .gp-tab:first-child[aria-selected="true"]::after { left: 0; }
 .mv-found .gp-sec-head { align-items: center; }
-.mv-again.busy svg { animation: spin 1s linear infinite; }
-@media (prefers-reduced-motion: reduce) { .mv-again.busy svg { animation-duration: 3s; } }
+/* A button whose click is still working: see the onclick wrapper in main.js. */
+button.busy { cursor: progress; position: relative; }
+button.busy:not(.icon-btn) { padding-right: 28px; }
+button.busy::after { content: ''; position: absolute; right: 9px; top: 50%; width: 11px; height: 11px; margin-top: -7.5px; border-radius: 50%; border: 2px solid var(--line-2); border-top-color: var(--leaf); animation: spin .9s linear infinite; }
+button.icon-btn.busy > svg { visibility: hidden; }
+button.icon-btn.busy::after { right: 50%; margin-right: -7.5px; }
+@media (prefers-reduced-motion: reduce) { button.busy::after { animation-duration: 3s; } }
+.page-loading { padding: 18px 0; font-size: 13px; }
