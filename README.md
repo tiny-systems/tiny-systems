@@ -92,8 +92,9 @@ picked.
   assistant, model, size, sandbox) as a **preset** and pick it next time.
   When a helper wants to show you something (a screenshot,
   a chart, a report) it appears in the conversation, images inline; the
-  file stays on the greenhouse until you open or save it. The + beside a
-  greenhouse's name starts one there. A small mark beside each helper's
+  file stays on the greenhouse until you open or save it. Every **New** button,
+  and the + beside a greenhouse's name, asks: a helper or a run of several
+  (New run opens a window to pick a playbook and type the question). A small mark beside each helper's
   name says which assistant runs it. **New helper** asks which assistant
   to run, Claude Code, Codex or Gemini, remembers the last one picked on each
   greenhouse, and says when that greenhouse can't sign it in yet. A helper
@@ -135,7 +136,7 @@ picked.
   crashing, old containers left over from restarts with a **Clean up**
   button) is behind the greenhouse's **bell**, on its page and its row on
   Greenhouses: a count of the unread ones, and a list that drops down
-  when clicked. **New helper** there starts one in this greenhouse. **Delete greenhouse**
+  when clicked. **New** there starts a helper or a run in this greenhouse. **Delete greenhouse**
   (last on the Advanced tab, for a greenhouse on this Mac) deletes its virtual machine with every helper
   in it, after you type the greenhouse's name; **Remove** (for a greenhouse on
   another computer) only takes it out of the app, and its helpers keep

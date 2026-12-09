@@ -387,7 +387,6 @@ async function shown(key) {
   } else if (state.view === 'map') {
     renderMap();
   } else if (state.garden && state.gardenTab === 'runs') {
-    // Only the list redraws: the new-run form may be half-typed.
     refreshRuns(state.garden);
   } else if (!state.garden || state.gardenTab === 'overview') {
     // A settings tab redraws on its own changes: a refresh would wipe
@@ -454,10 +453,11 @@ function renderList() {
     if (f && !asleep) {
       for (const p of state.plans[key]?.list || []) g.append(planRing(p));
       const add = el('button', 'gadd');
-      add.setAttribute('aria-label', `New helper in ${gardenName(t)}`);
-      add.title = `New helper in ${gardenName(t)}`;
+      add.setAttribute('aria-label', `New in ${gardenName(t)}`);
+      add.setAttribute('aria-haspopup', 'menu');
+      add.title = `New helper or run in ${gardenName(t)}`;
       add.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-      add.onclick = () => openNew(t);
+      add.onclick = (e) => { e.stopPropagation(); newMenu(e.currentTarget, t); };
       g.append(add);
     }
     out.push(g);
@@ -1331,7 +1331,7 @@ function renderPane() {
     const inner = el('div');
     inner.append(mark(34), el('h2', '', allRows().length ? 'Pick a helper' : 'Start your first helper'),
       el('p', '', allRows().length ? 'Its conversation and work show here.' : 'A helper is an AI that works on one task until it’s done.'));
-    if (!allRows().length) { const b = el('button', 'btn primary', 'New helper'); b.onclick = openNew; inner.append(b); }
+    if (!allRows().length) inner.append(newButton('btn primary', null));
     e.append(inner);
     body.replaceChildren(e);
     return;
@@ -3907,8 +3907,7 @@ function gardenRow(g, f, h, gs) {
     actions.append(b);
   }
   if (!asleep) {
-    const b = el('button', 'btn small', 'New helper');
-    b.onclick = () => openNew(t);
+    const b = newButton('btn small', t);
     const set = el('button', 'icon-btn', '');
     set.setAttribute('aria-label', `${gardenName(t)} settings`);
     set.title = 'Greenhouse settings';
@@ -4100,8 +4099,7 @@ async function renderGardenPage(g) {
     acts.append(b);
   }
   if (!asleep) {
-    const nw = el('button', 'btn primary', 'New helper');
-    nw.onclick = () => openNew(t);
+    const nw = newButton('btn primary', t);
     acts.append(nw);
   }
   if (asleep) {
@@ -4133,7 +4131,7 @@ async function renderGardenPage(g) {
     out.push(tabs);
   }
   if (tab === 'runs') {
-    out.push(runsTab(t, hh.h));
+    out.push(runsTab(t));
     $('#gp').replaceChildren(...out);
     return;
   }
@@ -4192,9 +4190,7 @@ async function renderGardenPage(g) {
     if (!rows.length) {
       const e = el('div', 'gp-empty');
       e.append(el('p', '', 'No helpers here yet.'));
-      const b = el('button', 'btn primary', 'New helper');
-      b.onclick = () => openNew(t);
-      e.append(b);
+      e.append(newButton('btn primary', t));
       sec.append(e);
     } else {
       const tbl = el('div', 'gp-helpers');
@@ -5101,18 +5097,17 @@ function voteWords(r) {
   return `${r.votes?.[r.decision] || 0} of ${n}, quorum ${r.quorum}`;
 }
 
-function runsTab(t, h) {
+function runsTab(t) {
   const key = keyOf(t);
   const box = el('div', 'runs');
   const head = el('section', 'gp-sec runs-head');
   head.append(el('h2', '', 'Runs'),
     el('p', '', 'A run puts one question or pull request to several assistants, and teammates if you add them. Each votes on its own and the run counts the votes.'));
   const acts = el('div', 'gs-acts');
-  const nb = gsBtn('New run', () => { runForms[key] = runForms[key] || { open: true }; runForms[key].open = true; renderGardens(); }, 'btn small primary');
+  const nb = gsBtn('New run', () => openRun(t), 'btn small primary');
   acts.append(nb);
   head.append(acts);
   box.append(head);
-  if (runForms[key]?.open) box.append(runForm(t, h));
   const list = el('div', 'runs-list');
   list.id = 'runs-list';
   box.append(list);
@@ -5219,15 +5214,14 @@ function left(deadline) {
   return m < 60 ? `${m}m left` : `${Math.floor(m / 60)}h ${m % 60}m left`;
 }
 
-function runForm(t, h) {
+function runForm(t, h, redraw, done) {
   const key = keyOf(t);
   const st = runForms[key];
-  const sec = el('section', 'gp-sec gs-sec run-form');
-  sec.append(el('h2', '', 'New run'));
+  const sec = el('div', 'run-form');
   if (!st.books) {
     sec.append(el('p', 'hint', 'Reading playbooks…'));
-    App.Playbooks(t).then((b) => { st.books = b || []; st.playbook = st.playbook || st.books.find((x) => !x.error)?.name; renderGardens(); })
-      .catch((e) => { st.books = []; st.err = friendly(e); renderGardens(); });
+    App.Playbooks(t).then((b) => { st.books = b || []; st.playbook = st.playbook || st.books.find((x) => !x.error)?.name; redraw(true); })
+      .catch((e) => { st.books = []; st.err = friendly(e); redraw(true); });
     return sec;
   }
   const form = el('form', 'run-fields');
@@ -5238,7 +5232,7 @@ function runForm(t, h) {
     const l = el('label', 'run-book' + (b.error ? ' broken' : '') + (st.playbook === b.name ? ' on' : ''));
     const r = el('input');
     r.type = 'radio'; r.name = 'playbook'; r.value = b.name; r.checked = st.playbook === b.name; r.disabled = !!b.error;
-    r.onchange = () => { st.playbook = b.name; st.check = st.checkErr = ''; renderGardens(); };
+    r.onchange = () => { st.playbook = b.name; st.check = st.checkErr = ''; redraw(); };
     const shape = b.error ? `Can’t be used: ${b.error}` : `${b.seats} assistant${b.seats === 1 ? '' : 's'}${b.people ? ` + ${b.people} teammate${b.people === 1 ? '' : 's'}` : ''} · quorum ${b.quorum} · up to ${b.maxMinutes} min`;
     l.append(r, el('b', '', b.title || b.name), el('span', '', b.description || ''), el('span', 'hint', shape + (b.team ? ' · this greenhouse’s own' : '')));
     pick.append(l);
@@ -5285,30 +5279,75 @@ function runForm(t, h) {
   const go = el('button', 'btn small primary', st.starting ? 'Starting…' : st.check ? 'Start run' : st.checking ? 'Checking…' : 'Check');
   go.type = 'submit';
   go.disabled = !book || st.checking || st.starting;
-  const cancel = gsBtn('Cancel', () => { runForms[key] = { open: false, books: st.books }; renderGardens(); });
+  const cancel = gsBtn('Cancel', () => dismiss($('#run-dialog')));
   form.append(gsRow(go, cancel));
   if (st.check) form.append(el('p', 'hint', book?.input === 'pr' ? 'The pull request is fetched with this Mac’s git access and copied into each seat; no helper gets a GitHub token.' : 'Each seat is a helper in this greenhouse until the run is cleaned up.'));
   form.onsubmit = async (e) => {
     e.preventDefault();
     if (!st.check) {
-      st.checking = true; st.checkErr = ''; renderGardens();
+      st.checking = true; st.checkErr = ''; redraw();
       try { st.check = await App.CheckRun(t, req()); } catch (err) { st.checkErr = friendly(err); }
-      st.checking = false; renderGardens();
+      st.checking = false; redraw();
       return;
     }
-    st.starting = true; renderGardens();
+    st.starting = true; redraw();
     try {
       await App.StartRun(t, req());
       toast('Run started');
-      runForms[key] = { open: false, books: st.books };
+      runForms[key] = { books: st.books };
+      done();
       await readRuns(key, t);
+      return;
     } catch (err) {
       st.starting = false; st.check = ''; st.checkErr = friendly(err);
     }
-    renderGardens();
+    redraw();
   };
   sec.append(form);
   return sec;
+}
+
+// The New run dialog: opened from any New menu or the Runs tab, so a run
+// starts wherever you are. After it starts, its greenhouse's Runs tab shows it.
+let runFor = null;
+function openRun(target) {
+  const live = state.targets.filter((t) => !state.fleets[keyOf(t)]?.error);
+  if (!live.length) { toast('Add a greenhouse first: that’s where runs happen.', true); return; }
+  const pick = target ? keyOf(target) : state.garden || state.sel?.key;
+  runFor = live.find((t) => keyOf(t) === pick) || live[0];
+  const key = keyOf(runFor);
+  runForms[key] = { books: runForms[key]?.books };
+  drawRun();
+  openModal($('#run-dialog'));
+}
+
+function drawRun(loaded) {
+  const d = $('#run-dialog');
+  const t = runFor;
+  const key = keyOf(t);
+  const box = el('div', 'run-dlg');
+  box.append(el('h2', '', 'New run'));
+  const live = state.targets.filter((x) => !state.fleets[keyOf(x)]?.error);
+  if (live.length > 1) {
+    const sel = el('select');
+    sel.replaceChildren(...live.map((x) => new Option(gardenName(x), keyOf(x))));
+    sel.value = key;
+    sel.onchange = () => {
+      runFor = live.find((x) => keyOf(x) === sel.value);
+      runForms[sel.value] = { books: runForms[sel.value]?.books };
+      drawRun();
+    };
+    const l = el('label', 'field');
+    l.append('Greenhouse', sel);
+    box.append(l);
+  }
+  box.append(runForm(t, state.health[key]?.h, drawRun, () => {
+    d.close();
+    openGarden(t, 'runs');
+  }));
+  $('#run-body').replaceChildren(box);
+  // Playbooks just arrived: what they preselect isn't something typed.
+  if (loaded) settle(d);
 }
 
 /* Map */
@@ -5476,6 +5515,28 @@ function mapFound() {
 }
 
 /* New helper */
+
+// Every New button asks which: a helper, or a run of several.
+function newMenu(anchor, t) {
+  openMenu(anchor, [
+    ['New helper', '', () => openNew(t)],
+    ['New run', '', () => openRun(t)],
+  ]);
+}
+function newButton(cls, t, label = 'New') {
+  const b = el('button', cls);
+  b.append(label, caret());
+  b.setAttribute('aria-haspopup', 'menu');
+  b.onclick = (e) => { e.stopPropagation(); newMenu(e.currentTarget, t); };
+  return b;
+}
+function caret() {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('width', '12'); s.setAttribute('height', '12');
+  s.setAttribute('aria-hidden', 'true'); s.classList.add('caret');
+  s.innerHTML = '<path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
+  return s;
+}
 
 function openNew(target) {
   $('#new-form').reset();
@@ -5659,7 +5720,8 @@ $('#preset-forget').onclick = async () => {
   const name = $('#new-preset').value;
   try { await App.DeletePreset(name); toast(`Preset ${name} forgotten`); await loadPresets(); } catch (e) { toast(friendly(e), true); }
 };
-$('#new-btn').onclick = () => openNew();
+$('#new-btn').onclick = (e) => { e.stopPropagation(); newMenu(e.currentTarget, null); };
+$('#new-btn').append(caret());
 
 // Where the project comes from: a git URL, or a folder on this Mac (sent
 // as it stands), optionally with its Claude Code conversation to continue.

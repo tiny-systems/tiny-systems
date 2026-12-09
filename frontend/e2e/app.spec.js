@@ -1,5 +1,11 @@
 import { test, expect } from '@playwright/test';
 
+// Every New button opens a menu: a helper or a run.
+async function pickNew(page, button, what = 'New helper') {
+  await button.click();
+  await page.locator('#menu').getByRole('button', { name: what }).click();
+}
+
 test('the list shows the demo greenhouse, helpers that need you first', async ({ page }) => {
   await page.goto('/');
   const rows = page.locator('#rows .row');
@@ -101,7 +107,7 @@ test('sending a message', async ({ page }) => {
 
 test('starting a new helper', async ({ page }) => {
   await page.goto('/');
-  await page.locator('#new-btn').click();
+  await pickNew(page, page.locator('#new-btn'));
   await page.locator('#new-form textarea[name=task]').fill('Tidy the README');
   await page.getByRole('button', { name: 'Start helper' }).click();
   await expect(page.locator('#rows .row')).toHaveCount(10);
@@ -158,12 +164,12 @@ test('a dialog closes from the dimmed area, asking first when something was type
   const dlg = page.locator('#new-dialog');
   const confirm = page.locator('#confirm-dialog');
   // Empty: a click outside closes it straight away.
-  await page.locator('#new-btn').click();
+  await pickNew(page, page.locator('#new-btn'));
   await expect(dlg).toBeVisible();
   await page.mouse.click(8, 8);
   await expect(dlg).toBeHidden();
   // Typed: it asks; Keep editing keeps the text, Discard closes.
-  await page.locator('#new-btn').click();
+  await pickNew(page, page.locator('#new-btn'));
   await dlg.locator('textarea[name=task]').fill('Tidy the README');
   await page.mouse.click(8, 8);
   await expect(confirm).toContainText('Discard what you entered?');
@@ -178,7 +184,7 @@ test('each greenhouse in the list has its own +, and a new helper shows its star
   await page.goto('/');
   const group = page.locator('#rows .group').first();
   await group.hover();
-  await group.locator('.gadd').click();
+  await pickNew(page, group.locator('.gadd'));
   await expect(page.locator('#new-dialog')).toBeVisible();
   await page.locator('#new-form textarea[name=task]').fill('Tidy the README');
   await page.getByRole('button', { name: 'Start helper' }).click();
@@ -225,7 +231,7 @@ test('the shell tab opens a plain shell', async ({ page }) => {
 
 test('new helper options are under Advanced', async ({ page }) => {
   await page.goto('/');
-  await page.locator('#new-btn').click();
+  await pickNew(page, page.locator('#new-btn'));
   await page.locator('#new-form summary').click();
   await page.locator('#new-form input[name=cpu]').fill('2');
   await page.locator('#new-form input[name=memory]').fill('4');
@@ -275,7 +281,7 @@ test('a resting helper says messages wait for it', async ({ page }) => {
 
 test('New helper can take a folder from this Mac instead of git', async ({ page }) => {
   await page.goto('/');
-  await page.locator('#new-btn').click();
+  await pickNew(page, page.locator('#new-btn'));
   await page.getByRole('button', { name: 'Folder on this Mac' }).click();
   await expect(page.locator('#new-repo')).toBeHidden();
   await expect(page.locator('#new-folder')).toBeVisible();
@@ -358,7 +364,7 @@ test('greenhouse settings: the allow-list, a refused site and the key', async ({
 });
 test('a preset saves New helper choices and fills them back', async ({ page }) => {
   await page.goto('/');
-  await page.locator('#new-btn').click();
+  await pickNew(page, page.locator('#new-btn'));
   await expect(page.locator('#new-preset-row')).toBeHidden();
   await page.locator('#new-repo').fill('https://github.com/acme/shop');
   await page.locator('details.advanced summary').click();
@@ -368,7 +374,7 @@ test('a preset saves New helper choices and fills them back', async ({ page }) =
   await expect(page.locator('#toast')).toContainText('Preset Shop work saved');
   await page.getByRole('button', { name: 'Cancel' }).click();
   await page.getByRole('button', { name: 'Discard' }).click().catch(() => {});
-  await page.locator('#new-btn').click();
+  await pickNew(page, page.locator('#new-btn'));
   await expect(page.locator('#new-preset-row')).toBeVisible();
   await expect(page.locator('#new-repo')).toHaveValue('');
   await page.locator('#new-preset').selectOption('Shop work');
@@ -582,7 +588,7 @@ test('greenhouse settings: Gemini signs in with a Google account, nothing instal
 });
 test('new helper: the assistant is picked up front, remembered per greenhouse, and warns when not signed in', async ({ page }) => {
   await page.goto('/');
-  await page.locator('#new-btn').click();
+  await pickNew(page, page.locator('#new-btn'));
   const picker = page.locator('#new-agent');
   await expect(picker.locator('[aria-checked=true]')).toContainText('Claude Code');
   await picker.getByRole('radio', { name: /Codex/ }).click();
@@ -590,7 +596,7 @@ test('new helper: the assistant is picked up front, remembered per greenhouse, a
   await expect(page.locator('#new-agent-note')).toBeHidden();
   await page.locator('#new-form textarea[name=task]').fill('Tidy the README');
   await page.getByRole('button', { name: 'Start helper' }).click();
-  await page.locator('#new-btn').click();
+  await pickNew(page, page.locator('#new-btn'));
   await expect(picker.locator('[aria-checked=true]')).toContainText('Codex');
 });
 
@@ -641,7 +647,7 @@ test('Gemini is the third assistant: not signed in on the demo greenhouse until 
   await page.goto('/');
   // The greenhouse's site list predates Gemini: starting one asks to
   // allow its sites, then starts.
-  await page.locator('#new-btn').click();
+  await pickNew(page, page.locator('#new-btn'));
   await page.locator('#new-agent').getByRole('radio', { name: /Gemini/ }).click();
   await page.locator('#new-form textarea[name=task]').fill('Tidy the README');
   await page.getByRole('button', { name: 'Start helper' }).click();
@@ -651,7 +657,7 @@ test('Gemini is the third assistant: not signed in on the demo greenhouse until 
   await confirm.getByRole('button', { name: 'Allow and start' }).click();
   await expect(page.locator('#rows')).toContainText('Tidy the README');
 
-  await page.locator('#new-btn').click();
+  await pickNew(page, page.locator('#new-btn'));
   await page.locator('#new-agent').getByRole('radio', { name: /Gemini/ }).click();
   const note = page.locator('#new-agent-note');
   await expect(note).toContainText('Gemini isn’t signed in on');
@@ -668,7 +674,7 @@ test('Gemini is the third assistant: not signed in on the demo greenhouse until 
   // The demo greenhouse runs the allow-list: the key stays in its proxy.
   await expect(card).toContainText('With a Gemini API key, kept out of helpers');
   await expect(card).not.toContainText('doesn’t allow yet');
-  await page.locator('#gp').getByRole('button', { name: 'New helper' }).click();
+  await pickNew(page, page.locator('#gp').getByRole('button', { name: 'New', exact: true }));
   await page.locator('#new-agent').getByRole('radio', { name: /Gemini/ }).click();
   await expect(note).toBeHidden();
   await page.locator('#new-form textarea[name=task]').fill('Write the changelog');
@@ -685,14 +691,14 @@ test('a greenhouse row opens its page from anywhere but its buttons', async ({ p
   await row.locator('.cell').last().click();
   await expect(page.locator('#gp').getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
   await page.locator('#gp').getByRole('button', { name: 'Greenhouses' }).click();
-  await row.getByRole('button', { name: 'New helper' }).click();
+  await pickNew(page, row.getByRole('button', { name: 'New', exact: true }));
   await expect(page.locator('#new-dialog')).toBeVisible();
 });
 
 test('the new-helper dialog never scrolls sideways, Advanced open', async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 800 });
   await page.goto('/');
-  await page.locator('#new-btn').click();
+  await pickNew(page, page.locator('#new-btn'));
   const d = page.locator('#new-dialog');
   await d.locator('details.advanced summary').click();
   await expect(d.locator('select[name="sandbox"]')).toBeVisible();
@@ -1050,7 +1056,7 @@ test('a helper\'s MCP servers: add from this Mac, sign in, drop', async ({ page 
 
 test('a new helper can take MCP servers from this Mac along', async ({ page }) => {
   await page.goto('/');
-  await page.locator('#new-btn').click();
+  await pickNew(page, page.locator('#new-btn'));
   const field = page.locator('#new-mcp-field');
   await expect(field).toBeVisible();
   await expect(field.locator('input:checked')).toHaveCount(0); // from git: none ticked
@@ -1363,7 +1369,7 @@ test('a greenhouse still connecting shows placeholder rows, as many as it had', 
 
 test('New helper: models by name, no greenhouse field with one, sizes capped at the biggest machine', async ({ page }) => {
   await page.goto('/');
-  await page.locator('#new-btn').click();
+  await pickNew(page, page.locator('#new-btn'));
   const dlg = page.locator('#new-dialog');
   // The demo has one greenhouse: nothing to pick.
   await expect(dlg.locator('#new-garden-row')).toBeHidden();
@@ -1443,7 +1449,7 @@ test('a run starts from the Runs tab and shows its seats voting', async ({ page 
   await expect(gp.locator('.runs-clean')).toHaveCount(0);
 
   await gp.getByRole('button', { name: 'New run' }).click();
-  const form = gp.locator('.run-form');
+  const form = page.locator('#run-dialog .run-form');
   await form.getByText('Dispute').click();
   // Checking first: an empty question is refused before anything starts.
   await form.getByRole('button', { name: 'Check' }).click();
@@ -1451,8 +1457,27 @@ test('a run starts from the Runs tab and shows its seats voting', async ({ page 
   await form.getByRole('button', { name: 'Check' }).click();
   await expect(form.locator('.run-check')).toContainText('Monorepo or split repos?');
   await form.getByRole('button', { name: 'Start run' }).click();
-  await expect(gp.locator('.run-form')).toHaveCount(0);
+  await expect(page.locator('#run-dialog')).not.toBeVisible();
   await expect(gp.locator('.run').first()).toContainText('Monorepo or split repos?');
+});
+
+test('every New button asks: a helper or a run', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#new-btn').click();
+  const menu = page.locator('#menu');
+  await expect(menu.getByRole('button')).toHaveText(['New helper', 'New run']);
+  await menu.getByRole('button', { name: 'New run' }).click();
+  const d = page.locator('#run-dialog');
+  await expect(d.getByRole('heading', { name: 'New run' })).toBeVisible();
+  await expect(d.locator('.run-book').first()).toBeVisible();
+  await d.getByRole('button', { name: 'Cancel' }).click();
+  await expect(d).not.toBeVisible();
+  // The rail's + on a greenhouse offers the same two.
+  const g = page.locator('.group').first();
+  await g.hover();
+  await g.locator('.gadd').click();
+  await menu.getByRole('button', { name: 'New helper' }).click();
+  await expect(page.locator('#new-dialog')).toBeVisible();
 });
 
 test('the map shows each greenhouse with its runs, and offers ones found beside them', async ({ page }) => {
