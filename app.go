@@ -35,10 +35,12 @@ type Target struct {
 type Row struct {
 	Name   string `json:"name"`
 	Parent string `json:"parent,omitempty"`
-	Depth  int    `json:"depth"`
-	Phase  string `json:"phase"`
-	Glyph  string `json:"glyph"`
-	Title  string `json:"title"`
+	// Channel is the helper's home channel; "" for a direct helper.
+	Channel string `json:"channel,omitempty"`
+	Depth   int    `json:"depth"`
+	Phase   string `json:"phase"`
+	Glyph   string `json:"glyph"`
+	Title   string `json:"title"`
 	// DisplayName is what to call the helper: the name you gave it, else
 	// the one its agent gave the conversation. Empty when neither exists.
 	DisplayName string `json:"displayName,omitempty"`
@@ -150,6 +152,10 @@ type App struct {
 	plans map[string]map[string]PlanReading
 	// demoNames is the demo garden's renames.
 	demoNames map[string]string
+	// demoChans and demoMoved are the demo greenhouse's channels and the
+	// helpers moved between them this run.
+	demoChans []fleet.ChannelView
+	demoMoved map[string]string
 	// demoKeep is the demo garden's keep going switches.
 	demoKeep map[string]bool
 	// demoQueue is the demo garden's queued messages.
@@ -276,6 +282,9 @@ func (a *App) Fleet(t Target) Fleet {
 			if n, ok := a.demoNames[f.Rows[i].Name]; ok {
 				f.Rows[i].DisplayName = n
 			}
+			if ch, ok := a.demoMoved[f.Rows[i].Name]; ok {
+				f.Rows[i].Channel = ch
+			}
 		}
 		a.mu.Unlock()
 		return f
@@ -384,7 +393,7 @@ func (a *App) prepullSoon(t Target, store *fleet.Client) {
 func fleetFrom(f Fleet, snap fleet.Snapshot) Fleet {
 	for _, r := range snap.Rows {
 		row := Row{
-			Name: r.Name, Parent: r.Parent, Depth: r.Depth, Phase: r.Phase, Glyph: r.Glyph(),
+			Name: r.Name, Parent: r.Parent, Channel: r.Channel, Depth: r.Depth, Phase: r.Phase, Glyph: r.Glyph(),
 			Title: r.Title, DisplayName: r.DisplayName, Activity: r.Activity, Turn: r.Turn, Message: r.Message, Task: r.Task, Agent: agentOr(r.Agent),
 			CPU: r.CPU, Mem: r.Mem, Age: shortAge(r.Age), Paused: r.Paused, Asleep: r.Asleep, Waking: r.Waking, Command: r.Command, Exit: r.Exit,
 			Attach: r.Pod != "" && r.Phase == "Running" && !r.Command,
@@ -478,13 +487,15 @@ func (a *App) Delete(t Target, name string) error {
 
 // NewSessionRequest is what the new-session form sends.
 type NewSessionRequest struct {
-	Task   string `json:"task"`
-	Repo   string `json:"repo"`
-	Agent  string `json:"agent"`
-	Model  string `json:"model"`
-	Image  string `json:"image"`
-	CPU    string `json:"cpu"`
-	Memory string `json:"memory"`
+	Task string `json:"task"`
+	Repo string `json:"repo"`
+	// Channel starts the helper in that channel; "" for a direct helper.
+	Channel string `json:"channel"`
+	Agent   string `json:"agent"`
+	Model   string `json:"model"`
+	Image   string `json:"image"`
+	CPU     string `json:"cpu"`
+	Memory  string `json:"memory"`
 	// Sandbox is "" for the garden's default, "gvisor" for the gVisor
 	// sandbox, or "none" to run this helper without one.
 	Sandbox string `json:"sandbox"`
@@ -537,7 +548,7 @@ func (a *App) NewSession(t Target, req NewSessionRequest) (string, error) {
 			Task: req.Task, Repo: req.Repo, Agent: req.Agent, Model: req.Model, Image: req.Image,
 			CPU: strings.TrimSpace(req.CPU), Memory: memoryQuantity(req.Memory), RuntimeClass: req.Sandbox,
 			Handoff: req.Dir != "", MCPServers: webMCP(a.MacMCPServers(req.Dir), req.MCP),
-			AllowHosts: req.AllowHosts,
+			AllowHosts: req.AllowHosts, Channel: req.Channel,
 		})
 		var missing *fleet.MissingHostsError
 		if errors.As(err, &missing) {

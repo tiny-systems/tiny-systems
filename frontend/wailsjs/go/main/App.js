@@ -34,12 +34,20 @@ export function Answer(arg1, arg2, arg3) {
   return window['go']['main']['App']['Answer'](arg1, arg2, arg3);
 }
 
+export function ArchiveChannel(arg1, arg2, arg3) {
+  return window['go']['main']['App']['ArchiveChannel'](arg1, arg2, arg3);
+}
+
 export function AttachImage(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['AttachImage'](arg1, arg2, arg3, arg4);
 }
 
 export function Changes(arg1, arg2) {
   return window['go']['main']['App']['Changes'](arg1, arg2);
+}
+
+export function Channels(arg1) {
+  return window['go']['main']['App']['Channels'](arg1);
 }
 
 export function CheckForUpdates() {
@@ -104,6 +112,10 @@ export function CopyCredentials(arg1, arg2) {
 
 export function CopyDiagnostics() {
   return window['go']['main']['App']['CopyDiagnostics']();
+}
+
+export function CreateChannel(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['CreateChannel'](arg1, arg2, arg3, arg4);
 }
 
 export function Delete(arg1, arg2) {
@@ -430,6 +442,10 @@ export function SetGateway(arg1, arg2) {
   return window['go']['main']['App']['SetGateway'](arg1, arg2);
 }
 
+export function SetHelperChannel(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SetHelperChannel'](arg1, arg2, arg3);
+}
+
 export function SetHelperMCP(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['SetHelperMCP'](arg1, arg2, arg3, arg4);
 }
@@ -508,6 +524,10 @@ export function Transcript(arg1, arg2, arg3) {
 
 export function Unqueue(arg1, arg2, arg3) {
   return window['go']['main']['App']['Unqueue'](arg1, arg2, arg3);
+}
+
+export function UpdateChannel(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['UpdateChannel'](arg1, arg2, arg3, arg4);
 }
 
 export function Updater() {

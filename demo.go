@@ -20,14 +20,14 @@ func isDemo(t Target) bool { return t.Context == demoContext }
 func demoFleet() Fleet {
 	exit0 := 0
 	rows := []Row{
-		{Name: "s-basil", DisplayName: "Welcome email draft", Agent: "claude", Phase: "Running", Glyph: "●", Title: "Writing the welcome email for new customers", Activity: "Drafting the second paragraph, keeping it under 120 words", Age: "12m", Attach: true, CPU: "210m", Mem: "380Mi"},
-		{Name: "s-sorrel", DisplayName: "Welcome email link check", Agent: "codex", Parent: "s-basil", Depth: 1, Phase: "Running", Glyph: "●", Title: "Checking every link in the welcome email", Activity: "Checked 4 of the 6 links; the pricing and help links are next", Age: "6m", Attach: true, Turn: "idle"},
+		{Name: "s-basil", Channel: "emails", DisplayName: "Welcome email draft", Agent: "claude", Phase: "Running", Glyph: "●", Title: "Writing the welcome email for new customers", Activity: "Drafting the second paragraph, keeping it under 120 words", Age: "12m", Attach: true, CPU: "210m", Mem: "380Mi"},
+		{Name: "s-sorrel", Channel: "emails", DisplayName: "Welcome email link check", Agent: "codex", Parent: "s-basil", Depth: 1, Phase: "Running", Glyph: "●", Title: "Checking every link in the welcome email", Activity: "Checked 4 of the 6 links; the pricing and help links are next", Age: "6m", Attach: true, Turn: "idle"},
 		{Name: "s-fern", DisplayName: "Monday checkout test failure", Agent: "claude", Phase: "Running", Glyph: "✳", Title: "Fixing the checkout test that fails on Mondays", Age: "40m", Attach: true,
 			Question: &Asking{Name: "q-fern", Session: "s-fern", Text: "The test depends on the local time zone. Should I pin it to UTC, or make the test run in every time zone?", Options: []string{"Pin to UTC", "Every time zone"}}},
-		{Name: "s-rue", DisplayName: "New pricing page", Agent: "gemini", Phase: "Running", Glyph: "✳", Title: "Building the new pricing page", Age: "25m", Attach: true,
+		{Name: "s-rue", Channel: "website", DisplayName: "New pricing page", Agent: "gemini", Phase: "Running", Glyph: "✳", Title: "Building the new pricing page", Age: "25m", Attach: true,
 			Question: &Asking{Name: "q-rue", Session: "s-rue", Text: demoRueAsk, Options: []string{"allow", "deny"},
 				Action: &Action{Type: "exposePort", Params: map[string]string{"port": "5173", "name": "pricing-preview"}}}},
-		{Name: "s-mint", DisplayName: "Settings dark mode", Agent: "claude", Phase: "Done", Glyph: "✓", Title: "Added a dark mode to the settings page", Age: "2h", Exit: &exit0},
+		{Name: "s-mint", Channel: "website", DisplayName: "Settings dark mode", Agent: "claude", Phase: "Done", Glyph: "✓", Title: "Added a dark mode to the settings page", Age: "2h", Exit: &exit0},
 		{Name: "s-sage", DisplayName: "Spanish help pages", Agent: "codex", Phase: "Running", Glyph: "⏸", Title: "Translating the help pages into Spanish", Age: "1d", Paused: true},
 		{Name: "s-thyme", DisplayName: "Release notes for 2.4", Agent: "claude", Phase: "Running", Glyph: "☾", Title: "Wrote the release notes for 2.4", Activity: "The notes are in docs/releases/2.4.md. Tell me if you want a shorter version for the email.", Age: "5h", Turn: "idle", Asleep: true},
 		{Name: "s-ivy", DisplayName: "Payment library update", Agent: "claude", Phase: "Failed", Glyph: "✗", Title: "Updating the payment library", Message: "It couldn't download the new version: the website it needs isn't on this greenhouse's list of allowed sites.", Age: "3h"},

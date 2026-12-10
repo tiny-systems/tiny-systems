@@ -21,9 +21,13 @@ export function AllowHost(arg1:main.Target,arg2:string):Promise<void>;
 
 export function Answer(arg1:main.Target,arg2:main.Asking,arg3:string):Promise<void>;
 
+export function ArchiveChannel(arg1:main.Target,arg2:string,arg3:boolean):Promise<void>;
+
 export function AttachImage(arg1:main.Target,arg2:string,arg3:string,arg4:string):Promise<string>;
 
 export function Changes(arg1:main.Target,arg2:string):Promise<main.Changes>;
+
+export function Channels(arg1:main.Target):Promise<main.ChannelsResult>;
 
 export function CheckForUpdates():Promise<boolean>;
 
@@ -56,6 +60,8 @@ export function Conversation(arg1:main.Target,arg2:string):Promise<Array<main.Me
 export function CopyCredentials(arg1:main.Target,arg2:main.Target):Promise<void>;
 
 export function CopyDiagnostics():Promise<void>;
+
+export function CreateChannel(arg1:main.Target,arg2:string,arg3:string,arg4:string):Promise<void>;
 
 export function Delete(arg1:main.Target,arg2:string):Promise<void>;
 
@@ -219,6 +225,8 @@ export function SetFederation(arg1:main.Target,arg2:main.FederationInfo):Promise
 
 export function SetGateway(arg1:main.Target,arg2:boolean):Promise<void>;
 
+export function SetHelperChannel(arg1:main.Target,arg2:string,arg3:string):Promise<void>;
+
 export function SetHelperMCP(arg1:main.Target,arg2:string,arg3:Array<string>,arg4:Array<string>):Promise<void>;
 
 export function SetKeepGoing(arg1:main.Target,arg2:string,arg3:boolean):Promise<void>;
@@ -258,6 +266,8 @@ export function TermResize(arg1:string,arg2:number,arg3:number):Promise<void>;
 export function Transcript(arg1:main.Target,arg2:string,arg3:number):Promise<main.TranscriptView>;
 
 export function Unqueue(arg1:main.Target,arg2:string,arg3:string):Promise<void>;
+
+export function UpdateChannel(arg1:main.Target,arg2:string,arg3:string,arg4:string):Promise<void>;
 
 export function Updater():Promise<boolean>;
 
