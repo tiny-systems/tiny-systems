@@ -498,7 +498,8 @@
     Channels: async () => {
       await ready;
       const list = (state.channels || []).map((c) => ({ ...c, helpers: state.fleet.rows.filter((r) => r.channel === c.name).length }));
-      return clone({ channels: list, reason: params.get('oldruntime') ? 'update the runtime to use channels' : '' });
+      if (params.get('oldruntime')) return { channels: [], reason: 'update the runtime to use channels' };
+      return clone({ channels: list, reason: '' });
     },
     CreateChannel: async (t, name, title, topic) => {
       await ready;

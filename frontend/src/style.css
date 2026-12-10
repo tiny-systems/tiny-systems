@@ -117,6 +117,39 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 .group .golink { cursor: pointer; }
 .group .golink:hover b { color: var(--text); }
 .group .gadd:hover { background: var(--hover); color: var(--text); }
+/* The greenhouse switcher and its channels */
+.group .ws-switch { display: grid; place-items: center; width: 20px; height: 20px; margin: -4px 0; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--text-3); cursor: pointer; }
+.group .ws-switch:hover, .group .ws-switch:focus-visible { background: var(--hover); color: var(--text); }
+.chan-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 10px 4px; color: var(--text-3); font-size: 12px; font-weight: 600; }
+.chan-add { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--text-3); cursor: pointer; }
+.chan-add:hover, .chan-add:focus-visible { background: var(--hover); color: var(--text); }
+.chan { display: flex; align-items: center; gap: 4px; padding: 6px 8px 6px 2px; border-radius: 8px; cursor: pointer; color: var(--text-2); font-weight: 600; }
+.chan:hover { background: var(--hover); }
+.chan.on { background: var(--active); color: var(--text); }
+.chan-fold { display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; background: none; color: var(--text-3); cursor: pointer; }
+.chan-fold.folded svg { transform: rotate(-90deg); }
+.chan-hash { color: var(--text-3); }
+.chan.ask .chan-name { color: var(--amber); }
+.chan.ask .chan-n::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--amber); margin-right: 5px; vertical-align: 1px; }
+.chan-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chan-n { color: var(--text-3); font-weight: 500; font-size: 12px; }
+.chan-empty, .chan-note { color: var(--text-3); font-size: 12.5px; padding: 4px 10px 8px; }
+.chan-note { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.chan-archived { border: 0; background: none; color: var(--text-3); font: inherit; font-size: 12px; padding: 4px 10px; cursor: pointer; text-align: left; }
+.chan-archived:hover { color: var(--text); }
+.chan-pane { max-width: 760px; width: 100%; margin: 0 auto; padding: 56px 24px 24px; display: flex; flex-direction: column; gap: 18px; overflow-y: auto; }
+.chan-top { display: flex; align-items: baseline; gap: 10px; }
+.chan-top h2 { margin: 0; }
+.chan-tag { font-size: 12px; color: var(--text-3); border: 1px solid var(--line-2); border-radius: 6px; padding: 0 6px; }
+.chan-topic textarea { width: 100%; }
+.chan-helpers { display: flex; flex-direction: column; gap: 4px; }
+.chan-helpers h3 { margin: 0 0 4px; font-size: 13px; color: var(--text-2); }
+.chan-helper { display: flex; gap: 10px; align-items: baseline; border: 0; background: none; color: var(--text); font: inherit; text-align: left; padding: 6px 8px; border-radius: 8px; cursor: pointer; }
+.chan-helper:hover { background: var(--hover); }
+.chan-new { display: flex; flex-direction: column; gap: 12px; padding: 22px; width: min(520px, 92vw); }
+.chan-new h2 { margin: 0; }
+.sv-tabs { margin: 0 0 12px; }
+.hint.warn { color: var(--amber); }
 .row {
   width: 100%; display: grid; grid-template-columns: 36px 1fr auto; gap: 1px 10px; align-items: center;
   border: 0; background: none; text-align: left; padding: 8px; border-radius: 9px; cursor: pointer;

@@ -23,9 +23,20 @@ Each helper runs in its own container on that computer (inside the gVisor
 sandbox when the greenhouse has it), with outbound traffic limited to an
 allow-list.
 
-The window has three parts: the rail (Helpers, Greenhouses), the list of
+The window has three parts: the rail (Helpers, Map, Settings), the list of
 helpers with what each is doing, and the conversation with the one you
 picked.
+
+- **Channels.** A greenhouse works like a Slack workspace. The top of the
+  list is the greenhouse you're working in; its arrow switches greenhouse
+  and leads to managing them. Under it, **Channels** groups helpers by
+  project, each channel with a topic every helper started in it reads
+  first, and **Direct** lists helpers with no channel. A channel with a
+  helper that needs you is marked. Open a channel to edit its topic,
+  start a helper there (**New helper here**) or archive it; a helper's
+  **More** menu has **Move to channel…** (its pod keeps running). A
+  greenhouse on an older runtime says to update it. See
+  [channels](https://tinysystems.dev/docs/channels/).
 
 - **Helpers.** Start one with a task, or with none and talk to it. Each row
   shows its state: working, needs you, finished, stuck, resting, asleep (a
@@ -108,7 +119,7 @@ picked.
   new version's helper image in the background as soon as it sees it, so
   the first helper after an update starts in seconds instead of waiting
   on that download.
-- **Greenhouses.** Add a greenhouse on this Mac or on another computer, see how
+- **Greenhouses** (under Settings). Add a greenhouse on this Mac or on another computer, see how
   each one is doing (disk, memory, runtime version, sign-in), with the fix
   beside what's wrong: start a stopped VM, upgrade the runtime, copy the
   sign-in from another greenhouse, turn the sandbox on. Each greenhouse's

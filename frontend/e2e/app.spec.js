@@ -6,14 +6,25 @@ async function pickNew(page, button, what = 'New helper') {
   await page.locator('#menu').getByRole('button', { name: what }).click();
 }
 
+// Greenhouses are managed under Settings.
+async function openGreenhouses(page) {
+  await page.locator('.rail-btn[data-view=settings]').click();
+  await page.locator('#sv .sv-tabs').getByRole('tab', { name: 'Greenhouses' }).click();
+}
+
 test('the list shows the demo greenhouse, helpers that need you first', async ({ page }) => {
   await page.goto('/');
   const rows = page.locator('#rows .row');
   await expect(rows).toHaveCount(9);
   await expect(page.locator('#filters')).toHaveCount(0);
-  await expect(rows.nth(0).locator('.st')).toHaveText('Needs you');
-  await expect(rows.nth(1).locator('.st')).toHaveText('Needs you');
-  await expect(rows.nth(0)).toContainText('time zone');
+  // Helpers that need you come first in their channel, and the channel says so.
+  const website = page.locator('#rows .chan', { hasText: 'website' });
+  await expect(website).toHaveClass(/ask/);
+  const inWebsite = page.locator('#rows .chan', { hasText: 'website' }).locator('xpath=following-sibling::*[1]');
+  await expect(inWebsite.locator('.st')).toHaveText('Needs you');
+  const direct = page.locator('#rows .chan-head', { hasText: 'Direct' }).locator('xpath=following-sibling::*[1]');
+  await expect(direct.locator('.st')).toHaveText('Needs you');
+  await expect(direct).toContainText('time zone');
   // A helper someone started stays under it.
   const names = await rows.locator('.rname').allTextContents();
   expect(names.findIndex((n) => n.startsWith('Welcome email link check'))).toBe(names.findIndex((n) => n.startsWith('Welcome email draft')) + 1);
@@ -126,7 +137,7 @@ test('the terminal opens and echoes typing', async ({ page }) => {
 
 test('adding a greenhouse signs in with the Claude account when there is none to copy', async ({ page }) => {
   await page.goto('/');
-  await page.locator('.rail-btn[data-view=gardens]').click();
+  await openGreenhouses(page);
   await page.locator('#add-garden').click();
   await page.locator('.place').first().click();
   await expect(page.locator('select[name=copyFrom]')).toHaveValue('account');
@@ -291,7 +302,7 @@ test('New helper can take a folder from this Mac instead of git', async ({ page 
 
 test('greenhouse settings: the allow-list, a refused site and the key', async ({ page }) => {
   await page.goto('/');
-  await page.locator('.rail-btn[data-view=gardens]').click();
+  await openGreenhouses(page);
   // Notes fold into one (i) per garden row; the list opens in a window.
   await expect(page.locator('.gv-row .gv-note')).toHaveCount(0);
   // The (i) never shifts a row's columns, and the buttons still fit.
@@ -317,7 +328,7 @@ test('greenhouse settings: the allow-list, a refused site and the key', async ({
   await page.keyboard.press('Escape');
   await expect(page.locator('#notif-pop')).toBeHidden();
   await page.reload();
-  await page.locator('.rail-btn[data-view=gardens]').click();
+  await openGreenhouses(page);
   await expect(page.locator('.notif-btn').first().locator('.notif-n')).toHaveCount(0);
   await page.locator('.notif-btn').first().click();
   await expect(tips.locator('.notif.new')).toHaveCount(0);
@@ -525,7 +536,7 @@ test('a starting helper shows its stages and what Kubernetes reports', async ({ 
 
 test('greenhouse settings: more Claude accounts take over at the usage limit', async ({ page }) => {
   await page.goto('/');
-  await page.locator('.rail-btn[data-view=gardens]').click();
+  await openGreenhouses(page);
   await page.getByRole('button', { name: 'Greenhouse settings' }).click();
   const acc = page.locator('.as-card[data-agent=claude] .as-accounts');
   await expect(acc.locator('.acct-list li')).toHaveCount(2);
@@ -555,7 +566,7 @@ test('greenhouse settings: more Claude accounts take over at the usage limit', a
 
 test('greenhouse settings: Codex sign-in can be removed and added back with a key', async ({ page }) => {
   await page.goto('/');
-  await page.locator('.rail-btn[data-view=gardens]').click();
+  await openGreenhouses(page);
   await page.getByRole('button', { name: 'Greenhouse settings' }).click();
   const card = page.locator('.as-card[data-agent=codex]');
   await expect(card).toContainText('With your ChatGPT account');
@@ -573,7 +584,7 @@ test('greenhouse settings: Codex sign-in can be removed and added back with a ke
 });
 test('greenhouse settings: Gemini signs in with a Google account, nothing installed on the Mac', async ({ page }) => {
   await page.goto('/');
-  await page.locator('.rail-btn[data-view=gardens]').click();
+  await openGreenhouses(page);
   await page.getByRole('button', { name: 'Greenhouse settings' }).click();
   const card = page.locator('.as-card[data-agent=gemini]');
   await expect(card).toContainText('Not signed in');
@@ -686,7 +697,7 @@ test('Gemini is the third assistant: not signed in on the demo greenhouse until 
 
 test('a greenhouse row opens its page from anywhere but its buttons', async ({ page }) => {
   await page.goto('/');
-  await page.locator('.rail-btn[data-view=gardens]').click();
+  await openGreenhouses(page);
   const row = page.locator('.gv-row').first();
   await row.locator('.cell').last().click();
   await expect(page.locator('#gp').getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
@@ -1288,7 +1299,7 @@ test('an assistant’s own approval prompt is a card with its choices, not a mes
 
 test('a greenhouse page lists what needs a look on Overview, counted on its tab elsewhere', async ({ page }) => {
   await page.goto('/');
-  await page.locator('.rail-btn[data-view=gardens]').click();
+  await openGreenhouses(page);
   await page.locator('.gv-row .glink').first().click();
   const gp = page.locator('#gp');
   // No bell beside New helper: one primary action.
@@ -1507,4 +1518,97 @@ test('the map shows each greenhouse with its runs, and offers ones found beside 
   // A run opens its greenhouse's Runs tab.
   await zone.locator('.mv-star', { hasText: 'Council' }).click();
   await expect(page.locator('#gp').getByRole('tab', { name: 'Runs' })).toHaveAttribute('aria-selected', 'true');
+});
+
+test('the list shows channels, each with its helpers, then direct helpers', async ({ page }) => {
+  await page.goto('/');
+  const rows = page.locator('#rows');
+  await expect(rows.locator('.chan-head').first()).toHaveText('Channels');
+  const chans = rows.locator('.chan');
+  await expect(chans).toHaveCount(2);
+  await expect(chans.nth(0)).toContainText('emails');
+  await expect(chans.nth(0).locator('.chan-n')).toHaveText('2');
+  await expect(chans.nth(1)).toContainText('website');
+  await expect(rows.locator('.chan-head').nth(1)).toHaveText('Direct');
+  // Folding a channel hides its helpers, not the channel.
+  await chans.nth(1).locator('.chan-fold').click();
+  await expect(rows.locator('.row', { hasText: 'New pricing page' })).toHaveCount(0);
+  await expect(chans.nth(1)).toBeVisible();
+  // The switcher lists the greenhouses and where they're managed.
+  await rows.locator('.group .ws-switch').click();
+  const menu = page.locator('#menu');
+  await expect(menu.getByRole('button', { name: /Greenhouse/ })).toBeVisible();
+  await menu.getByRole('button', { name: 'Manage greenhouses…' }).click();
+  await expect(page.locator('#gardens-view')).toBeVisible();
+  await expect(page.locator('.rail-btn[data-view=settings]')).toHaveAttribute('aria-current', 'true');
+});
+
+test('greenhouses are managed in Settings, not from the rail', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.rail-btn[data-view=gardens]')).toHaveCount(0);
+  await openGreenhouses(page);
+  await expect(page.locator('#gv-rows .gv-row, #gv-rows > *').first()).toBeVisible();
+  await page.locator('#gv-tabs').getByRole('tab', { name: 'General' }).click();
+  await expect(page.locator('#sv h1')).toHaveText('Settings');
+});
+
+test('an old runtime says channels need an update', async ({ page }) => {
+  await page.goto('/?oldruntime=1');
+  const note = page.locator('#rows .chan-note');
+  await expect(note).toContainText('Update the runtime to use channels');
+  await expect(page.locator('#rows .chan')).toHaveCount(0);
+  await expect(page.locator('#rows .row').first()).toBeVisible();
+});
+
+test('a channel is created with a topic and helpers start in it', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#rows .chan-add').click();
+  const d = page.locator('#chan-dialog');
+  await d.locator('input[name=name]').fill('Web Site');
+  await expect(d.locator('.hint.warn')).toContainText('lowercase');
+  await expect(d.getByRole('button', { name: 'Create channel' })).toBeDisabled();
+  await d.locator('input[name=name]').fill('docs');
+  await d.locator('textarea[name=topic]').fill('x'.repeat(4001));
+  await expect(d.getByRole('button', { name: 'Create channel' })).toBeDisabled();
+  await d.locator('textarea[name=topic]').fill('The help site. Short pages, plain words.');
+  await d.getByRole('button', { name: 'Create channel' }).click();
+  const pane = page.locator('.chan-pane');
+  await expect(pane.locator('h2')).toHaveText('#docs');
+  await expect(pane.locator('textarea')).toHaveValue('The help site. Short pages, plain words.');
+  await pane.getByRole('button', { name: 'New helper here' }).click();
+  await expect(page.locator('#new-channel')).toHaveValue('docs');
+  await page.locator('#new-dialog textarea[name=task]').fill('Write the getting started page');
+  await page.getByRole('button', { name: 'Start helper' }).click();
+  const docs = page.locator('#rows .chan', { hasText: 'docs' });
+  await expect(docs.locator('.chan-n')).toHaveText('1');
+  await expect(page.locator('#pane-body .msg-you').first()).toContainText('You are a helper in channel #docs');
+});
+
+test('a helper moves between a channel and direct', async ({ page }) => {
+  await page.goto('/');
+  const row = page.locator('#rows .row', { hasText: 'Monday checkout' });
+  await row.click();
+  await page.locator('.tabbar .icon-btn[aria-label=More]').click();
+  await page.locator('#menu').getByRole('button', { name: 'Move to channel…' }).click();
+  const d = page.locator('#chan-dialog');
+  await d.locator('select').selectOption('website');
+  await d.getByRole('button', { name: 'Move' }).click();
+  await expect(page.locator('#rows .chan', { hasText: 'website' }).locator('.chan-n')).toHaveText('3');
+  await page.locator('.tabbar .icon-btn[aria-label=More]').click();
+  await page.locator('#menu').getByRole('button', { name: 'Move to channel…' }).click();
+  await d.locator('select').selectOption('');
+  await d.getByRole('button', { name: 'Move' }).click();
+  await expect(page.locator('#rows .chan', { hasText: 'website' }).locator('.chan-n')).toHaveText('2');
+});
+
+test('archiving hides a channel until unarchived', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#rows .chan', { hasText: 'emails' }).click();
+  await page.locator('.chan-pane').getByRole('button', { name: 'Archive' }).click();
+  await expect(page.locator('#rows .chan', { hasText: 'emails' })).toHaveCount(0);
+  await page.locator('#rows .chan-archived').click();
+  await page.locator('#rows .chan', { hasText: 'emails' }).click();
+  await page.locator('.chan-pane').getByRole('button', { name: 'Unarchive' }).click();
+  await expect(page.locator('#rows .chan-archived')).toHaveCount(0);
+  await expect(page.locator('#rows .chan', { hasText: 'emails' })).toHaveCount(1);
 });

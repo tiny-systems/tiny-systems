@@ -13,9 +13,6 @@
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         <span class="rail-badge" id="rail-badge" hidden></span>
       </button>
-      <button class="rail-btn" data-view="gardens" aria-label="Greenhouses" title="Greenhouses">
-        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 20V10.5M12 13.5C8.5 13.6 6 11.4 5.6 7.6c3.7.1 6.2 2.2 6.4 5.9ZM12 11c.2-3.8 2.8-6.4 6.6-6.6-.2 4-2.8 6.4-6.6 6.6Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>
-      </button>
       <button class="rail-btn" data-view="map" aria-label="Map" title="Map">
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="5.5" cy="6.5" r="1.8" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="18.5" cy="6.5" r="1.8" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="19.5" r="1.8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M7 7.8l3 2.6M17 7.8l-3 2.6M12 14.6v3.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
       </button>
@@ -57,6 +54,7 @@
     <section class="gardens-view" id="gardens-view" hidden>
       <div class="pane-drag"></div>
       <div id="gv-list">
+        <div id="gv-tabs"></div>
         <header class="gv-head">
           <div>
             <h1>Greenhouses</h1>
@@ -87,6 +85,7 @@
       <h2>New helper</h2>
       <div class="row2 tight" id="new-where">
         <label class="field" id="new-garden-row">Greenhouse <select name="garden" id="new-garden"></select></label>
+        <label class="field" id="new-channel-row" hidden>Channel <select name="channel" id="new-channel"></select></label>
         <label class="field" id="new-preset-row" hidden>Preset <select id="new-preset"></select></label>
       </div>
       <div class="field">Assistant
@@ -145,6 +144,7 @@
     </form>
   </dialog>
 
+  <dialog id="chan-dialog" class="dialog"><div id="chan-body"></div></dialog>
   <dialog id="run-dialog" class="dialog"><div id="run-body"></div></dialog>
 
   <dialog id="confirm-dialog" class="dialog small">

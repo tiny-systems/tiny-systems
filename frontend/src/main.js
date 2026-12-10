@@ -75,6 +75,8 @@ const state = {
   targets: [],
   fleets: {},          // garden key -> Fleet
   plans: {},           // garden key -> { at, list }: plan limits used
+  channels: {},        // garden key -> { channels, reason }
+  workspace: (() => { try { return localStorage.getItem('workspace') || ''; } catch { return ''; } })(), // the greenhouse the list shows
   search: { q: '', res: {}, asking: new Set() }, // conversations holding the search
   keep: { for: '', on: false, at: 0 }, // the selected helper's keep going switch
   queue: { for: '', list: [] }, // the selected helper's messages waiting for its turn to end
@@ -280,8 +282,57 @@ async function askFleet(t) {
     answered.add(key);
     rememberCount(key, (f.rows || []).length);
     loadPlans(t);
+    loadChannels(t);
   }
   await shown(key);
+}
+
+// loadChannels reads a greenhouse's channels alongside its helpers.
+function loadChannels(t) {
+  const key = keyOf(t);
+  return App.Channels(t).then((res) => {
+    state.channels[key] = res || { channels: [] };
+    renderList();
+  }).catch((e) => { state.channels[key] = { channels: [], reason: friendly(e) }; renderList(); });
+}
+
+// workspaceTarget is the greenhouse the list shows: the one picked last,
+// else the first.
+function workspaceTarget() {
+  return state.targets.find((t) => keyOf(t) === state.workspace) || state.targets[0] || null;
+}
+
+function pickWorkspace(t) {
+  state.workspace = keyOf(t);
+  try { localStorage.setItem('workspace', state.workspace); } catch { /* private window */ }
+  renderList();
+}
+
+// switchMenu lists the greenhouses to work in, and where they're managed.
+function switchMenu(anchor) {
+  const items = state.targets.map((t) => {
+    const n = (state.fleets[keyOf(t)]?.rows || []).filter((r) => plantKind(r) === 'ask').length;
+    return [gardenName(t) + (n ? `  · ${n} need${n === 1 ? 's' : ''} you` : ''), keyOf(t) === keyOf(workspaceTarget() || {}) ? 'on' : '', () => pickWorkspace(t)];
+  });
+  items.push(['Add a greenhouse…', 'sep', () => { state.garden = null; setView('gardens'); $('#add-garden').click(); }]);
+  items.push(['Manage greenhouses…', '', () => { state.garden = null; setView('gardens'); }]);
+  openMenu(anchor, items);
+}
+
+// settingsTabs: Settings has the app's own settings and the greenhouses.
+function settingsTabs(active) {
+  const bar = el('div', 'gp-tabs sv-tabs');
+  bar.setAttribute('role', 'tablist');
+  bar.setAttribute('aria-label', 'Settings sections');
+  for (const [id, label] of [['settings', 'General'], ['gardens', 'Greenhouses']]) {
+    const b = el('button', 'gp-tab', label);
+    b.type = 'button';
+    b.setAttribute('role', 'tab');
+    b.setAttribute('aria-selected', String(active === id));
+    b.onclick = () => { state.garden = null; setView(id); };
+    bar.append(b);
+  }
+  return bar;
 }
 
 // Plan limits are read from the helpers themselves, so once a minute is
@@ -426,8 +477,12 @@ function renderList() {
   const show = rows.filter((r) => (!q || `${helperName(r.name)} ${r.title} ${r.task} ${r.activity}`.toLowerCase().includes(q)));
   const box = $('#rows');
   const out = [];
+  // Without a search the list is one greenhouse, the workspace; a search
+  // looks through every greenhouse.
+  const ws = workspaceTarget();
   for (const t of state.targets) {
     const key = keyOf(t);
+    if (!q && ws && key !== keyOf(ws)) continue;
     const f = state.fleets[key];
     const mine = show.filter((r) => r.key === key);
     if (!mine.length && q) continue;
@@ -450,6 +505,15 @@ function renderList() {
     gn.title = `Open ${gardenName(t)}`;
     gn.onclick = () => openGarden(t);
     g.append(dot, gn);
+    if (!q) {
+      const sw = el('button', 'ws-switch');
+      sw.setAttribute('aria-label', 'Switch greenhouse');
+      sw.setAttribute('aria-haspopup', 'menu');
+      sw.title = 'Switch greenhouse';
+      sw.append(caret());
+      sw.onclick = (e) => { e.stopPropagation(); switchMenu(e.currentTarget); };
+      g.append(sw);
+    }
     if (f && !asleep) {
       for (const p of state.plans[key]?.list || []) g.append(planRing(p));
       const add = el('button', 'gadd');
@@ -466,10 +530,16 @@ function renderList() {
     if (!f && !q) out.push(...skeletonRows(key, t));
     const kids = {};
     for (const r of f?.rows || []) if (r.parent) kids[r.parent] = (kids[r.parent] || 0) + 1;
-    for (const r of needsYouFirst(mine)) {
-      if (r.parent && !q && state.collapsed.has(`${key}/${r.parent}`) && mine.some((p) => p.name === r.parent)) continue;
-      out.push(rowEl(r, kids[r.name] || 0));
-    }
+    const helperRows = (list) => {
+      const els = [];
+      for (const r of needsYouFirst(list)) {
+        if (r.parent && !q && state.collapsed.has(`${key}/${r.parent}`) && list.some((p) => p.name === r.parent)) continue;
+        els.push(rowEl(r, kids[r.name] || 0));
+      }
+      return els;
+    };
+    if (q || !f || asleep) { out.push(...helperRows(mine)); continue; }
+    out.push(...channelSections(t, mine, helperRows));
   }
   const found = searchEls();
   if (!out.length && !found.length) out.push(el('div', 'list-empty', q ? 'No helpers match.' : 'No helpers yet. Press + to start one.'));
@@ -487,6 +557,216 @@ function renderList() {
   }
   seen.rows = new Set([...(seen.rows || []), ...now]);
   box.replaceChildren(...out);
+}
+
+// channelSections is a greenhouse's list: its channels, each with its
+// helpers under it, then Direct, the helpers with no channel. A helper
+// born of another sits with its parent.
+function channelSections(t, mine, helperRows) {
+  const key = keyOf(t);
+  const ch = state.channels[key];
+  const live = (ch?.channels || []).filter((c) => !c.archived);
+  const byName = Object.fromEntries(mine.map((r) => [r.name, r]));
+  const home = (r, seen = 0) => r.channel || (r.parent && byName[r.parent] && seen < 8 ? home(byName[r.parent], seen + 1) : '');
+  const out = [];
+  if (ch?.reason) {
+    const note = el('div', 'chan-note');
+    note.append(el('span', '', cap(ch.reason)));
+    if (/update the runtime/i.test(ch.reason)) note.append(gsBtn('Update…', () => openGarden(t, 'advanced')));
+    out.push(note);
+  } else if (ch) {
+    const head = el('div', 'chan-head');
+    head.append(el('span', '', 'Channels'));
+    const add = el('button', 'chan-add');
+    add.setAttribute('aria-label', 'New channel');
+    add.title = 'New channel';
+    add.innerHTML = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+    add.onclick = (e) => { e.stopPropagation(); return openChannelNew(t); };
+    head.append(add);
+    out.push(head);
+    if (!live.length) out.push(el('div', 'chan-empty', 'No channels yet. Group helpers by project with +.'));
+  }
+  const placed = new Set();
+  for (const c of live) {
+    const rows = mine.filter((r) => home(r) === c.name);
+    rows.forEach((r) => placed.add(r.name));
+    out.push(chanRow(t, c, rows.length, rows.some((r) => r.kind === 'ask')));
+    if (!state.collapsed.has(`${key}#${c.name}`)) out.push(...helperRows(rows));
+  }
+  const archived = (ch?.channels || []).filter((c) => c.archived);
+  if (archived.length) {
+    const tog = el('button', 'chan-archived', `${state.showArchived ? 'Hide' : 'Show'} archived (${archived.length})`);
+    tog.type = 'button';
+    tog.onclick = () => { state.showArchived = !state.showArchived; renderList(); };
+    out.push(tog);
+    if (state.showArchived) for (const c of archived) out.push(chanRow(t, c, 0));
+  }
+  const direct = mine.filter((r) => !placed.has(r.name));
+  if (live.length || ch?.channels?.length) {
+    const head = el('div', 'chan-head');
+    head.append(el('span', '', 'Direct'));
+    out.push(head);
+  }
+  out.push(...helperRows(direct));
+  return out;
+}
+
+// openChannel shows a channel in the pane: its topic and its helpers.
+function openChannel(t, name) {
+  closeTerminal();
+  state.chanSel = `${keyOf(t)}#${name}`;
+  state.macSel = null;
+  setView('helpers');
+  renderList();
+  renderPane();
+}
+
+function renderChannelPane(body) {
+  const [key, name] = [state.chanSel.slice(0, state.chanSel.lastIndexOf('#')), state.chanSel.slice(state.chanSel.lastIndexOf('#') + 1)];
+  const t = targetOf(key);
+  const c = (state.channels[key]?.channels || []).find((x) => x.name === name);
+  body.dataset.for = state.chanSel;
+  body.dataset.kind = 'chan';
+  if (!t || !c) {
+    const e = el('div', 'pane-empty');
+    e.append(el('p', '', 'This channel is gone.'));
+    body.replaceChildren(e);
+    return;
+  }
+  // Don't redraw under someone editing the topic.
+  if (body.querySelector('.chan-pane') && document.activeElement?.closest('.chan-pane textarea')) return;
+  const pane = el('div', 'chan-pane');
+  const head = el('header', 'chan-top');
+  head.append(el('h2', '', '#' + c.name), el('span', 'hint', c.title || ''));
+  if (c.archived) head.append(el('span', 'chan-tag', 'archived'));
+  pane.append(head);
+  const form = el('form', 'chan-topic');
+  const ta = el('textarea');
+  ta.name = 'topic';
+  ta.rows = 5;
+  ta.value = c.topic || '';
+  ta.placeholder = 'What this channel is for: the project, the repo, the conventions. Every helper started here reads it first.';
+  const count = el('span', 'hint');
+  const save = el('button', 'btn small primary', 'Save topic');
+  save.type = 'submit';
+  const sync = () => {
+    const n = ta.value.length;
+    count.textContent = n > 4000 ? `${n} of 4000 characters: too long` : `${n} of 4000`;
+    count.classList.toggle('warn', n > 4000);
+    save.disabled = n > 4000 || ta.value === (c.topic || '');
+  };
+  ta.oninput = sync;
+  sync();
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    save.disabled = true;
+    try {
+      await App.UpdateChannel(t, c.name, c.title || '', ta.value.trim());
+      c.topic = ta.value.trim();
+      toast('Topic saved');
+      ta.blur();
+      await loadChannels(t);
+      renderPane();
+    } catch (err) { toast(friendly(err), true); sync(); }
+  };
+  const l = el('label', 'field');
+  l.append('Topic', ta);
+  form.append(l, gsRow(save, count));
+  pane.append(form);
+  const rows = allRows().filter((r) => r.key === key && r.channel === c.name);
+  const list = el('div', 'chan-helpers');
+  list.append(el('h3', '', rows.length ? `Helpers (${rows.length})` : 'No helpers here yet'));
+  for (const r of rows) {
+    const b = el('button', 'chan-helper');
+    b.type = 'button';
+    b.append(el('b', '', helperName(r.name)), el('span', 'hint', r.title || ''));
+    b.onclick = () => select(key, r.name);
+    list.append(b);
+  }
+  pane.append(list);
+  const acts = [];
+  if (!c.archived) acts.push(gsBtn('New helper here', () => openNew(t, c.name), 'btn small primary'));
+  acts.push(gsBtn(c.archived ? 'Unarchive' : 'Archive', async () => {
+    try {
+      await App.ArchiveChannel(t, c.name, !c.archived);
+      toast(c.archived ? `#${c.name} is back` : `#${c.name} archived; nothing was deleted`);
+      await loadChannels(t);
+      renderPane();
+    } catch (err) { toast(friendly(err), true); }
+  }));
+  pane.append(gsRow(...acts));
+  body.replaceChildren(pane);
+}
+
+// openChannelNew asks for a new channel's name, title and topic.
+const CHANNEL_NAME = /^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$/;
+function openChannelNew(t) {
+  const d = $('#chan-dialog');
+  const form = el('form', 'chan-new');
+  form.append(el('h2', '', `New channel in ${gardenName(t)}`));
+  const name = el('input');
+  name.name = 'name'; name.required = true; name.placeholder = 'website'; name.autocomplete = 'off'; name.spellcheck = false;
+  const nameHint = el('span', 'hint', 'Lowercase letters, digits and dashes, at most 40.');
+  const title = el('input');
+  title.name = 'title'; title.placeholder = 'optional, e.g. Website'; title.maxLength = 80;
+  const topic = el('textarea');
+  topic.name = 'topic'; topic.rows = 4; topic.placeholder = 'What this channel is for. Every helper started here reads it first.';
+  const topicHint = el('span', 'hint', '');
+  const go = el('button', 'btn small primary', 'Create channel');
+  go.type = 'submit';
+  const sync = () => {
+    const v = name.value.trim();
+    const okName = CHANNEL_NAME.test(v);
+    nameHint.classList.toggle('warn', !!v && !okName);
+    nameHint.textContent = v && !okName ? 'Use lowercase letters, digits and dashes (not at either end), at most 40.' : 'Lowercase letters, digits and dashes, at most 40.';
+    const long = topic.value.length > 4000;
+    topicHint.textContent = long ? `${topic.value.length} of 4000 characters: too long` : '';
+    topicHint.classList.toggle('warn', long);
+    go.disabled = !okName || long;
+  };
+  name.oninput = topic.oninput = sync;
+  const f = (label, input, hint) => { const l = el('label', 'field'); l.append(label, input); if (hint) l.append(hint); return l; };
+  form.append(f('Name', name, nameHint), f('Title', title), f('Topic', topic, topicHint), gsRow(go, gsBtn('Cancel', () => dismiss(d))));
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    go.disabled = true;
+    const n = name.value.trim();
+    try {
+      await App.CreateChannel(t, n, title.value.trim(), topic.value.trim());
+      d.close();
+      toast(`#${n} created`);
+      await loadChannels(t);
+      pickWorkspace(t);
+      openChannel(t, n);
+    } catch (err) { toast(friendly(err), true); sync(); }
+  };
+  sync();
+  $('#chan-body').replaceChildren(form);
+  openModal(d);
+  name.focus();
+}
+
+// chanRow is a channel in the list: its name and how many helpers call it
+// home. Clicking opens it; the arrow folds its helpers away.
+function chanRow(t, c, n, asking = false) {
+  const key = keyOf(t);
+  const id = `${key}#${c.name}`;
+  const folded = state.collapsed.has(id);
+  const b = el('div', 'chan' + (state.chanSel === id ? ' on' : '') + (asking ? ' ask' : ''));
+  b.dataset.id = id;
+  b.dataset.kind = 'chan';
+  b.setAttribute('role', 'button');
+  b.tabIndex = 0;
+  const fold = el('button', 'chan-fold' + (folded ? ' folded' : ''));
+  fold.setAttribute('aria-label', folded ? `Show #${c.name}'s helpers` : `Hide #${c.name}'s helpers`);
+  fold.append(caret());
+  fold.onclick = (e) => { e.stopPropagation(); if (folded) state.collapsed.delete(id); else state.collapsed.add(id); renderList(); };
+  b.append(fold, el('span', 'chan-hash', '#'), el('span', 'chan-name', c.name), el('span', 'chan-n', n ? String(n) : ''));
+  if (c.title) b.title = c.title;
+  if (asking) b.title = `${c.title ? c.title + ': ' : ''}a helper here needs you`;
+  b.onclick = () => openChannel(t, c.name);
+  b.onkeydown = (e) => { if (e.key === 'Enter') openChannel(t, c.name); };
+  return b;
 }
 
 // searchConversations asks every garden that answers for helpers whose
@@ -649,6 +929,7 @@ function select(key, name, mode = 'chat') {
   if (state.term && (state.term.key !== key || state.term.name !== name || state.term.kind !== mode)) closeTerminal();
   state.sel = { key, name };
   state.macSel = null;
+  state.chanSel = null;
   state.mode = mode;
   // Switch at once: the new helper's pane shows straight away, loading,
   // never the previous helper's conversation while this one's arrives.
@@ -733,6 +1014,7 @@ let macView = { for: '', v: null, err: '' };
 function openMac(m) {
   closeTerminal();
   state.sel = null;
+  state.chanSel = null;
   state.macSel = { dir: m.dir, agent: m.agent || 'claude', name: m.name || m.dir.split('/').pop(), recent: !!m.recent };
   if (macView.for !== macKey(state.macSel)) macView = { for: '', v: null, err: '' };
   renderList();
@@ -1325,6 +1607,7 @@ function renderPane() {
   syncPhase();
   const body = $('#pane-body');
   if (state.macSel) { renderMacPane(body); return; }
+  if (state.chanSel) { renderChannelPane(body); return; }
   const r = selectedRow();
   if (!r) {
     const e = el('div', 'pane-empty');
@@ -1861,6 +2144,8 @@ function helperMenu(r) {
   const t = targetOf(r.key);
   const items = [];
   items.push(['Rename…', '', () => renameDialog(r)]);
+  const chans = state.channels[r.key];
+  if (chans && !chans.reason && (chans.channels || []).some((c) => !c.archived)) items.push(['Move to channel…', '', () => moveToChannelDialog(r)]);
   if (!r.command) {
     if (r.paused) items.push(['Resume', '', () => run(`${helperName(r.name)} is waking up`, () => App.Resume(t, r.name))]);
     else if (r.asleep) items.push(['Wake up', '', () => run(`${helperName(r.name)} is waking up`, () => App.Resume(t, r.name))]);
@@ -1880,6 +2165,37 @@ function helperMenu(r) {
   items.push(['Copy name for the command line', '', () => navigator.clipboard?.writeText(r.name).then(() => toast(`Copied ${r.name}: use it as tiny attach ${r.name}`))]);
   items.push(['Remove helper…', 'danger', () => confirmRemove(r)]);
   return items;
+}
+
+// moveToChannelDialog picks a helper's home channel; its pod keeps running.
+function moveToChannelDialog(r) {
+  const t = targetOf(r.key);
+  const d = $('#chan-dialog');
+  const form = el('form', 'chan-new');
+  form.append(el('h2', '', `Move ${helperName(r.name)}`));
+  const sel = el('select');
+  sel.name = 'channel';
+  const live = (state.channels[r.key]?.channels || []).filter((c) => !c.archived);
+  sel.append(new Option('No channel (direct)', ''), ...live.map((c) => new Option('#' + c.name, c.name)));
+  sel.value = r.channel || '';
+  const l = el('label', 'field');
+  l.append('Channel', sel);
+  const go = el('button', 'btn small primary', 'Move');
+  go.type = 'submit';
+  form.append(l, el('p', 'hint', 'Only where it’s listed changes; the helper keeps working.'), gsRow(go, gsBtn('Cancel', () => dismiss(d))));
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    go.disabled = true;
+    try {
+      await App.SetHelperChannel(t, r.name, sel.value);
+      d.close();
+      toast(sel.value ? `${helperName(r.name)} moved to #${sel.value}` : `${helperName(r.name)} is a direct helper now`);
+      await askFleet(t);
+      await loadChannels(t);
+    } catch (err) { toast(friendly(err), true); go.disabled = false; }
+  };
+  $('#chan-body').replaceChildren(form);
+  openModal(d);
 }
 
 // chatSkeleton is the shape of a conversation while it loads.
@@ -4883,7 +5199,9 @@ function setView(v) {
   $('#gardens-view').hidden = v !== 'gardens';
   $('#map-view').hidden = v !== 'map';
   $('#settings-view').hidden = v !== 'settings';
-  for (const b of document.querySelectorAll('.rail-btn[data-view]')) b.setAttribute('aria-current', String(b.dataset.view === v));
+  // Greenhouses are managed under Settings.
+  for (const b of document.querySelectorAll('.rail-btn[data-view]')) b.setAttribute('aria-current', String(b.dataset.view === (v === 'gardens' ? 'settings' : v)));
+  if (v === 'gardens') $('#gv-tabs').replaceChildren(settingsTabs('gardens'));
   if (v === 'gardens') { closeTerminal(); renderGardens(); } else if (v === 'map') { closeTerminal(); renderMap(); } else if (v === 'settings') { closeTerminal(); renderSettings(); } else { renderPane(); }
 }
 for (const b of document.querySelectorAll('.rail-btn[data-view]')) b.onclick = () => { state.garden = null; setView(b.dataset.view); };
@@ -4999,7 +5317,7 @@ async function renderSettings() {
     sc.append(el('h2', '', title), ...body);
     return sc;
   };
-  page.replaceChildren(head,
+  page.replaceChildren(settingsTabs('settings'), head,
     section('This Mac',
       check('openAtLogin', 'Open Tiny Systems when you log in'),
       check('startVMs', 'Start this Mac’s greenhouses when the app opens'),
@@ -5541,7 +5859,7 @@ function caret() {
   return s;
 }
 
-function openNew(target) {
+function openNew(target, channel) {
   $('#new-form').reset();
   const sel = $('#new-garden');
   const live = state.targets.filter((t) => !state.fleets[keyOf(t)]?.error);
@@ -5551,6 +5869,8 @@ function openNew(target) {
   if (!live.length) { toast('Add a greenhouse first: that’s where helpers live.', true); return; }
   // One greenhouse: nothing to choose, so no field for it.
   $('#new-garden-row').hidden = live.length < 2;
+  const inPane = state.chanSel?.startsWith(sel.value + '#') ? state.chanSel.slice(sel.value.length + 1) : '';
+  channelOptions(channel ?? inPane);
   showWhere();
   sizeLimits();
   setSource('git');
@@ -5618,7 +5938,18 @@ $('#new-model-pick').onchange = () => {
 // The Greenhouse row holds only a preset picker when the greenhouse field
 // is hidden; with neither, it goes.
 function showWhere() {
-  $('#new-where').hidden = $('#new-garden-row').hidden && $('#new-preset-row').hidden;
+  $('#new-where').hidden = $('#new-garden-row').hidden && $('#new-preset-row').hidden && $('#new-channel-row').hidden;
+}
+
+// channelOptions fills the New helper form's channel choice for the
+// picked greenhouse; no channels there, no field.
+function channelOptions(pick = '') {
+  const key = $('#new-garden').value;
+  const live = (state.channels[key]?.channels || []).filter((c) => !c.archived);
+  const sel = $('#new-channel');
+  sel.replaceChildren(new Option('No channel', ''), ...live.map((c) => new Option('#' + c.name, c.name)));
+  sel.value = live.some((c) => c.name === pick) ? pick : '';
+  $('#new-channel-row').hidden = !live.length;
 }
 
 // sizeLimits caps CPUs and memory at the greenhouse's biggest machine: a
@@ -5685,7 +6016,7 @@ $('#new-agent').onclick = (e) => {
   const b = e.target.closest('button[data-agent]');
   if (b) setAgent(b.dataset.agent);
 };
-$('#new-garden').addEventListener('change', () => { setAgent(lastAgent($('#new-garden').value)); sizeLimits(); });
+$('#new-garden').addEventListener('change', () => { setAgent(lastAgent($('#new-garden').value)); sizeLimits(); channelOptions(); showWhere(); });
 
 // Presets: saved New helper choices, kept on this Mac.
 const PRESET_FIELDS = ['repo', 'agent', 'model', 'image', 'cpu', 'memory', 'sandbox'];
@@ -5867,7 +6198,7 @@ $('#new-form').onsubmit = async (e) => {
   rememberAgent(d.garden, d.agent || '');
   try {
     const task = (d.task || '').trim();
-    const req = { task, repo: fromMac ? '' : d.repo, dir: fromMac ? newFolder.path : '', continue: fromMac && $('#new-continue').checked, mcp: pickedMCP($('#new-mcp')), agent: d.agent, model: d.model, image: d.image, cpu: d.cpu || '', memory: d.memory || '', sandbox: d.sandbox || '' };
+    const req = { task, repo: fromMac ? '' : d.repo, dir: fromMac ? newFolder.path : '', continue: fromMac && $('#new-continue').checked, mcp: pickedMCP($('#new-mcp')), agent: d.agent, model: d.model, image: d.image, cpu: d.cpu || '', memory: d.memory || '', sandbox: d.sandbox || '', channel: d.channel || '' };
     let name;
     try {
       name = await App.NewSession(t, req);
