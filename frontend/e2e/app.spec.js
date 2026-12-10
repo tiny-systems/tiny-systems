@@ -1612,3 +1612,26 @@ test('archiving hides a channel until unarchived', async ({ page }) => {
   await expect(page.locator('#rows .chan-archived')).toHaveCount(0);
   await expect(page.locator('#rows .chan', { hasText: 'emails' })).toHaveCount(1);
 });
+
+test('opening a helper in another greenhouse switches the list to it', async ({ page }) => {
+  await page.goto('/?second=1');
+  await expect(page.locator('#rows .group:not(.mac-group)')).toHaveCount(1);
+  await pickNew(page, page.locator('#new-btn'));
+  await page.locator('#new-garden').selectOption({ label: 'Office' });
+  await page.locator('#new-dialog textarea[name=task]').fill('Tidy the office wiki');
+  await page.getByRole('button', { name: 'Start helper' }).click();
+  await expect(page.locator('#rows .group:not(.mac-group) .gn')).toContainText('Office');
+  await expect(page.locator('#rows .row[aria-current=true]')).toContainText('Tidy the office wiki');
+});
+
+test('moving a helper whose channel is archived keeps it there unless you pick another', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#rows .chan', { hasText: 'website' }).click();
+  await page.locator('.chan-pane').getByRole('button', { name: 'Archive' }).click();
+  await page.locator('#rows .chan-archived').click();
+  await page.locator('#rows .chan', { hasText: 'website' }).click();
+  await page.locator('.chan-helper', { hasText: 'New pricing page' }).click();
+  await page.locator('.tabbar .icon-btn[aria-label=More]').click();
+  await page.locator('#menu').getByRole('button', { name: 'Move to channel…' }).click();
+  await expect(page.locator('#chan-dialog select')).toHaveValue('website');
+});

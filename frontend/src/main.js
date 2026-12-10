@@ -303,7 +303,11 @@ function workspaceTarget() {
 }
 
 function pickWorkspace(t) {
-  state.workspace = keyOf(t);
+  if (!t) return;
+  const key = keyOf(t);
+  // What the pane shows belongs to the old greenhouse; let it go.
+  if (state.chanSel && !state.chanSel.startsWith(key + '#')) { state.chanSel = null; renderPane(); }
+  state.workspace = key;
   try { localStorage.setItem('workspace', state.workspace); } catch { /* private window */ }
   renderList();
 }
@@ -930,6 +934,9 @@ function select(key, name, mode = 'chat') {
   state.sel = { key, name };
   state.macSel = null;
   state.chanSel = null;
+  // The list shows one greenhouse: opening a helper elsewhere (a question,
+  // the map, a new helper) switches to its greenhouse so its row is there.
+  if (!state.query && key !== keyOf(workspaceTarget() || {})) pickWorkspace(targetOf(key) || workspaceTarget());
   state.mode = mode;
   // Switch at once: the new helper's pane shows straight away, loading,
   // never the previous helper's conversation while this one's arrives.
@@ -2177,6 +2184,8 @@ function moveToChannelDialog(r) {
   sel.name = 'channel';
   const live = (state.channels[r.key]?.channels || []).filter((c) => !c.archived);
   sel.append(new Option('No channel (direct)', ''), ...live.map((c) => new Option('#' + c.name, c.name)));
+  // Its channel may be archived: keep it as the choice, not "direct".
+  if (r.channel && !live.some((c) => c.name === r.channel)) sel.append(new Option(`#${r.channel} (archived)`, r.channel));
   sel.value = r.channel || '';
   const l = el('label', 'field');
   l.append('Channel', sel);
@@ -5864,7 +5873,7 @@ function openNew(target, channel) {
   const sel = $('#new-garden');
   const live = state.targets.filter((t) => !state.fleets[keyOf(t)]?.error);
   sel.replaceChildren(...live.map((t) => new Option(gardenName(t), keyOf(t))));
-  const pick = target ? keyOf(target) : state.sel?.key;
+  const pick = target ? keyOf(target) : keyOf(workspaceTarget() || {});
   if (pick && live.some((t) => keyOf(t) === pick)) sel.value = pick;
   if (!live.length) { toast('Add a greenhouse first: that’s where helpers live.', true); return; }
   // One greenhouse: nothing to choose, so no field for it.
