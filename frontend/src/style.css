@@ -1250,3 +1250,28 @@ button.icon-btn.busy > svg { visibility: hidden; }
 button.icon-btn.busy::after { right: 50%; margin-right: -7.5px; }
 @media (prefers-reduced-motion: reduce) { button.busy::after { animation-duration: 3s; } }
 .page-loading { padding: 18px 0; font-size: 13px; }
+
+/* Help cards: a section's ? and its explainer. */
+.tip-btn {
+  border: 1px solid var(--line-2); background: none; color: var(--text-3); width: 16px; height: 16px; border-radius: 50%;
+  font-size: 10px; font-weight: 700; line-height: 1; padding: 0; margin-left: 6px; cursor: pointer;
+  display: inline-grid; place-items: center; vertical-align: middle; flex: none;
+}
+.tip-btn:hover, .tip-btn[aria-expanded=true] { color: var(--leaf); border-color: var(--leaf-2); }
+.tip-btn.in-bar { width: 22px; height: 22px; font-size: 12px; margin: 0 2px; }
+h1 .tip-btn { width: 18px; height: 18px; font-size: 11px; margin-left: 8px; }
+.chan-label { display: inline-flex; align-items: center; }
+.chan-head { flex-wrap: wrap; }
+.chan-head > .tip-slot { flex-basis: 100%; font-weight: 400; }
+.chan-head .tip { margin: 6px 0 2px; }
+.tip-slot:empty { display: none; }
+.tip {
+  margin: 6px 10px 8px; padding: 10px 12px; border-radius: 10px; background: var(--leaf-bg);
+  border: 1px solid #46D87A33; color: var(--text); user-select: text;
+}
+.tip p { margin: 0 0 8px; color: var(--text-2); font-size: 12.5px; line-height: 1.5; max-width: 62ch; }
+.tip-acts { display: flex; gap: 6px; }
+#pane-body > .tip-slot .tip { margin: 10px 16px 0; }
+.gardens-view .tip-slot .tip { margin: 0 32px 14px; max-width: 916px; }
+.runs-head .tip, .chan-pane .tip { margin: 0; }
+.gardens-view .mv > .tip-slot .tip { margin: -8px 0 0; }

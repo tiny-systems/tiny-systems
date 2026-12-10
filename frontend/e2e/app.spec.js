@@ -1523,13 +1523,13 @@ test('the map shows each greenhouse with its runs, and offers ones found beside 
 test('the list shows channels, each with its helpers, then direct helpers', async ({ page }) => {
   await page.goto('/');
   const rows = page.locator('#rows');
-  await expect(rows.locator('.chan-head').first()).toHaveText('Channels');
+  await expect(rows.locator('.chan-head').first().locator('.chan-label')).toHaveText(/^Channels/);
   const chans = rows.locator('.chan');
   await expect(chans).toHaveCount(2);
   await expect(chans.nth(0)).toContainText('emails');
   await expect(chans.nth(0).locator('.chan-n')).toHaveText('2');
   await expect(chans.nth(1)).toContainText('website');
-  await expect(rows.locator('.chan-head').nth(1)).toHaveText('Direct');
+  await expect(rows.locator('.chan-head').nth(1).locator('.chan-label')).toHaveText(/^Direct/);
   // Folding a channel hides its helpers, not the channel.
   await chans.nth(1).locator('.chan-fold').click();
   await expect(rows.locator('.row', { hasText: 'New pricing page' })).toHaveCount(0);
@@ -1634,4 +1634,73 @@ test('moving a helper whose channel is archived keeps it there unless you pick a
   await page.locator('.tabbar .icon-btn[aria-label=More]').click();
   await page.locator('#menu').getByRole('button', { name: 'Move to channel…' }).click();
   await expect(page.locator('#chan-dialog select')).toHaveValue('website');
+});
+
+test.describe('help cards', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test('a section explains itself the first time, and Got it puts it away for good', async ({ page }) => {
+    await page.goto('/');
+    const card = page.locator('#rows .tip[data-tip=channels]');
+    await expect(card).toContainText('every helper started in the channel reads it');
+    // One new card at a time: Direct's waits for this one.
+    await expect(page.locator('#rows .tip[data-tip=direct]')).toHaveCount(0);
+    await card.getByRole('button', { name: 'Got it' }).click();
+    await expect(card).toHaveCount(0);
+    await page.reload();
+    await expect(page.locator('#rows .chan').first()).toBeVisible();
+    await expect(page.locator('#rows .tip[data-tip=channels]')).toHaveCount(0);
+    // Direct has its own card, still unseen.
+    await expect(page.locator('#rows .tip[data-tip=direct]')).toBeVisible();
+  });
+
+  test('? brings a card back and hides it again', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('#rows .tip[data-tip=channels]').getByRole('button', { name: 'Got it' }).click();
+    const q = page.locator('#rows .tip-btn[data-tip=channels]');
+    await q.click();
+    await expect(page.locator('#rows .tip[data-tip=channels]')).toBeVisible();
+    await expect(q).toHaveAttribute('aria-expanded', 'true');
+    await page.locator('#rows .tip-btn[data-tip=channels]').click();
+    await expect(page.locator('#rows .tip[data-tip=channels]')).toHaveCount(0);
+  });
+
+  test('Read more opens the matching docs page', async ({ page }) => {
+    await page.goto('/');
+    const popup = page.waitForEvent('popup');
+    await page.locator('#rows .tip[data-tip=channels]').getByRole('button', { name: 'Read more' }).click();
+    expect((await popup).url()).toContain('tinysystems.dev/docs/channels/');
+  });
+
+  test('Show tips again in Settings brings every card back', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('#rows .tip[data-tip=channels]').getByRole('button', { name: 'Got it' }).click();
+    await page.locator('.rail-btn[data-view=settings]').click();
+    await page.locator('#sv').getByRole('button', { name: 'Show tips again' }).click();
+    await expect(page.locator('.toast').last()).toContainText(/tips/i);
+    await page.locator('.rail-btn[data-view=helpers]').click();
+    await expect(page.locator('#rows .tip[data-tip=channels]')).toBeVisible();
+  });
+
+  test('a helper, a channel, Runs, Map and Greenhouses each explain themselves', async ({ page }) => {
+    await page.goto('/?select=s-basil');
+    const helper = page.locator('#pane-body .tip[data-tip=helper]');
+    await expect(helper).toContainText('Changes shows what it changed');
+    await helper.getByRole('button', { name: 'Got it' }).click();
+    await expect(helper).toHaveCount(0);
+    await page.locator('#pane-body .tabbar .tip-btn[data-tip=helper]').click();
+    await expect(page.locator('#pane-body .tip[data-tip=helper]')).toBeVisible();
+
+    await page.locator('#rows .chan', { hasText: 'website' }).locator('.chan-name').click();
+    await expect(page.locator('#pane-body .tip[data-tip=channel]')).toContainText('keep the old one');
+
+    await page.locator('.rail-btn[data-view=map]').click();
+    await expect(page.locator('#mv .tip[data-tip=map]')).toBeVisible();
+
+    await openGreenhouses(page);
+    await expect(page.locator('#gv-list .tip[data-tip=greenhouses]')).toBeVisible();
+    await page.locator('#gv-rows .gv-row').first().click();
+    await page.locator('#gp').getByRole('tab', { name: 'Runs' }).click();
+    await expect(page.locator('#gp .tip[data-tip=runs]')).toContainText('counts the votes');
+  });
 });

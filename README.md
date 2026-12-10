@@ -38,6 +38,13 @@ picked.
   greenhouse on an older runtime says to update it. See
   [channels](https://tinysystems.dev/docs/channels/).
 
+- **Help cards.** Each part of the app (Channels, Direct, a channel, a
+  helper's chat, Runs, Map, Greenhouses) has a **?** beside its name that
+  explains it in a few lines, with **Read more** for the docs. A part's
+  card opens by itself the first time you see it, one at a time; **Got
+  it** puts it away for good on this Mac. **Settings → Help → Show tips
+  again** brings them all back.
+
 - **Helpers.** Start one with a task, or with none and talk to it. Each row
   shows its state: working, needs you, finished, stuck, resting, asleep (a
   helper that waited 30 minutes for a message sleeps and costs nothing;

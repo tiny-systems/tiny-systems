@@ -5,6 +5,7 @@ import * as App from '../wailsjs/go/main/App.js';
 import { EventsOn, EventsOff, BrowserOpenURL, OnFileDrop } from '../wailsjs/runtime/runtime.js';
 import { glyph, mark, plantKind, STATE, helperName, nameHelpers, labelHelpers } from './plant.js';
 import { agentMark, AGENT_NAME } from './agents.js';
+import { tipParts, tipsReset } from './tips.js';
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => {
@@ -14,6 +15,9 @@ const el = (tag, cls, text) => {
   return e;
 };
 const REFRESH_MS = 2500;
+// tip is a section's help ? and the slot its card shows in (see tips.js).
+const tip = (id, changed) => tipParts(el, BrowserOpenURL, id, changed);
+let listTips = new Set(); // cards already in this drawing of the list
 
 // A click is never silent. Any button's onclick that returns a promise
 // disables the button at once (no double sends) and, if the work takes
@@ -476,6 +480,7 @@ function skeletonRows(key, t) {
 
 function renderList() {
   syncPhase();
+  listTips = new Set();
   const rows = allRows();
   const q = state.query.toLowerCase();
   const show = rows.filter((r) => (!q || `${helperName(r.name)} ${r.title} ${r.task} ${r.activity}`.toLowerCase().includes(q)));
@@ -580,13 +585,17 @@ function channelSections(t, mine, helperRows) {
     out.push(note);
   } else if (ch) {
     const head = el('div', 'chan-head');
-    head.append(el('span', '', 'Channels'));
+    const [q, slot] = listTip('channels');
+    const label = el('span', 'chan-label', 'Channels');
+    if (q) label.append(q);
+    head.append(label);
     const add = el('button', 'chan-add');
     add.setAttribute('aria-label', 'New channel');
     add.title = 'New channel';
     add.innerHTML = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
     add.onclick = (e) => { e.stopPropagation(); return openChannelNew(t); };
     head.append(add);
+    if (slot) head.append(slot);
     out.push(head);
     if (!live.length) out.push(el('div', 'chan-empty', 'No channels yet. Group helpers by project with +.'));
   }
@@ -608,11 +617,23 @@ function channelSections(t, mine, helperRows) {
   const direct = mine.filter((r) => !placed.has(r.name));
   if (live.length || ch?.channels?.length) {
     const head = el('div', 'chan-head');
-    head.append(el('span', '', 'Direct'));
+    const [q, slot] = listTip('direct');
+    const label = el('span', 'chan-label', 'Direct');
+    if (q) label.append(q);
+    head.append(label);
+    if (slot) head.append(slot);
     out.push(head);
   }
   out.push(...helperRows(direct));
   return out;
+}
+
+// listTip is a list section's help, once per drawing of the list: with
+// several greenhouses showing, only the first one's Channels has it.
+function listTip(id) {
+  if (listTips.has(id)) return [null, null];
+  listTips.add(id);
+  return tip(id);
 }
 
 // openChannel shows a channel in the pane: its topic and its helpers.
@@ -641,9 +662,11 @@ function renderChannelPane(body) {
   if (body.querySelector('.chan-pane') && document.activeElement?.closest('.chan-pane textarea')) return;
   const pane = el('div', 'chan-pane');
   const head = el('header', 'chan-top');
+  const [q, slot] = tip('channel');
   head.append(el('h2', '', '#' + c.name), el('span', 'hint', c.title || ''));
   if (c.archived) head.append(el('span', 'chan-tag', 'archived'));
-  pane.append(head);
+  head.append(q);
+  pane.append(head, slot);
   const form = el('form', 'chan-topic');
   const ta = el('textarea');
   ta.name = 'topic';
@@ -1689,7 +1712,7 @@ function renderPane() {
   if (card) chat.append(card);
   chat.append(inner, toEndEl(chat));
   renderChat(inner, r);
-  parts.push(findBar(), chat, composer(r));
+  parts.push(tip('helper', redrawHelper)[1], findBar(), chat, composer(r));
   body.replaceChildren(...parts);
   chat.scrollTop = chat.scrollHeight;
   if (state.find.open && state.find.q) applyFind(!!next);
@@ -1800,6 +1823,13 @@ function youEl(raw) {
   return b;
 }
 
+// redrawHelper rebuilds the open helper's pane, after its help card
+// comes or goes.
+function redrawHelper() {
+  $('#pane-body').dataset.for = '';
+  renderPane();
+}
+
 function tabbar(r) {
   const t = targetOf(r.key);
   const bar = el('div', 'tabbar');
@@ -1843,9 +1873,13 @@ function tabbar(r) {
   find.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m15 15 4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
   find.onclick = openFind;
   find.hidden = state.mode !== 'chat';
+  // The help card shows above the conversation (renderPane puts it there).
+  const [q] = tip('helper', redrawHelper);
+  q.hidden = state.mode !== 'chat';
+  q.classList.add('in-bar');
   // Resources live in Monitoring; the bar keeps only a warning when its
   // model's memory is nearly full, since that needs acting on.
-  bar.append(who, st, el('div', 'fill'), ...(use?.classList.contains('full') ? [use] : []), find, seg, more);
+  bar.append(who, st, el('div', 'fill'), ...(use?.classList.contains('full') ? [use] : []), find, q, seg, more);
   return bar;
 }
 
@@ -4166,6 +4200,11 @@ async function renderGardens() {
   $('#gv-list').hidden = !!page;
   $('#gp').hidden = !page;
   if (page) { await renderGardenPage(page); return; }
+  if (!$('#gv-list .tip-btn')) {
+    const [gq, gslot] = tip('greenhouses');
+    $('#gv-list .gv-head h1').append(gq);
+    $('#gv-list .gv-head').after(gslot);
+  }
   const rows = await Promise.all(state.gardens.map(async (g) => {
     const h = await gardenHealth(g);
     return gardenRow(g, state.fleets[keyOf(g.target)], h.h, h.gs);
@@ -5334,7 +5373,10 @@ async function renderSettings() {
     section('Updates',
       check('checkUpdates', 'Tell me when a new version is out'),
       ...(updater ? [check('autoUpdate', 'Install updates automatically when the app quits')] : [])),
-    section('Phone', phoneSection(phone)));
+    section('Phone', phoneSection(phone)),
+    section('Help',
+      el('p', 'hint sv-hint', 'Each part of the app has a ? that explains it, and opens that card by itself the first time you see it.'),
+      gsRow(gsBtn('Show tips again', () => { tipsReset(); toast('Tips will show again in each part of the app'); }))));
 }
 
 function renderBadge() {
@@ -5428,7 +5470,10 @@ function runsTab(t) {
   const key = keyOf(t);
   const box = el('div', 'runs');
   const head = el('section', 'gp-sec runs-head');
-  head.append(el('h2', '', 'Runs'),
+  const [rq, rslot] = tip('runs');
+  const rh = el('h2', '', 'Runs');
+  rh.append(rq);
+  head.append(rh, rslot,
     el('p', '', 'A run puts one question or pull request to several assistants, and teammates if you add them. Each votes on its own and the run counts the votes.'));
   const acts = el('div', 'gs-acts');
   const nb = gsBtn('New run', () => openRun(t), 'btn small primary');
@@ -5713,9 +5758,12 @@ async function renderMap() {
   const out = [];
   const head = el('header', 'gv-head mv-head');
   const hd = el('div');
-  hd.append(el('h1', '', 'Map'), el('p', '', 'Every greenhouse you’ve added, live: who is working, which runs are voting, and who has answered.'));
+  const mh = el('h1', '', 'Map');
+  const [mq, mslot] = tip('map');
+  mh.append(mq);
+  hd.append(mh, el('p', '', 'Every greenhouse you’ve added, live: who is working, which runs are voting, and who has answered.'));
   head.append(hd);
-  out.push(head);
+  out.push(head, mslot);
 
   const zones = el('div', 'mv-zones');
   for (const t of targets) zones.append(mapZone(t));
