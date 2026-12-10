@@ -1450,6 +1450,10 @@ test('a run starts from the Runs tab and shows its seats voting', async ({ page 
 
   await gp.getByRole('button', { name: 'New run' }).click();
   const form = page.locator('#run-dialog .run-form');
+  // A playbook this greenhouse can't run yet says why and can't be picked.
+  const panelBook = form.locator('.run-book', { hasText: 'Review panel' });
+  await expect(panelBook.locator('.warn')).toContainText('signed in to Gemini');
+  await expect(panelBook.locator('input')).toBeDisabled();
   await form.getByText('Dispute').click();
   // Checking first: an empty question is refused before anything starts.
   await form.getByRole('button', { name: 'Check' }).click();

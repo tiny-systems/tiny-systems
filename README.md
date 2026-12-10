@@ -94,7 +94,7 @@ picked.
   a chart, a report) it appears in the conversation, images inline; the
   file stays on the greenhouse until you open or save it. Every **New** button,
   and the + beside a greenhouse's name, asks: a helper or a run of several
-  (New run opens a window to pick a playbook and type the question). A small mark beside each helper's
+  (New run opens a window to pick a playbook and type the question; a playbook the greenhouse can't run yet is greyed out with the reason, and **Check** looks a pull request up with your git access before anything starts). A small mark beside each helper's
   name says which assistant runs it. **New helper** asks which assistant
   to run, Claude Code, Codex or Gemini, remembers the last one picked on each
   greenhouse, and says when that greenhouse can't sign it in yet. A helper

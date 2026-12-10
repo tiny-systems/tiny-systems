@@ -5214,13 +5214,16 @@ function left(deadline) {
   return m < 60 ? `${m}m left` : `${Math.floor(m / 60)}h ${m % 60}m left`;
 }
 
-function runForm(t, h, redraw, done) {
+// usable: a playbook this greenhouse can run now, so it can be picked.
+const usable = (b) => !b.error && !(b.unready || []).length;
+
+function runForm(t, redraw, done) {
   const key = keyOf(t);
   const st = runForms[key];
   const sec = el('div', 'run-form');
   if (!st.books) {
     sec.append(el('p', 'hint', 'Reading playbooks…'));
-    App.Playbooks(t).then((b) => { st.books = b || []; st.playbook = st.playbook || st.books.find((x) => !x.error)?.name; redraw(true); })
+    App.Playbooks(t).then((b) => { st.books = b || []; st.playbook = st.playbook || st.books.find(usable)?.name; redraw(true); })
       .catch((e) => { st.books = []; st.err = friendly(e); redraw(true); });
     return sec;
   }
@@ -5229,19 +5232,19 @@ function runForm(t, h, redraw, done) {
   pick.setAttribute('role', 'radiogroup');
   pick.setAttribute('aria-label', 'Playbook');
   for (const b of st.books) {
-    const l = el('label', 'run-book' + (b.error ? ' broken' : '') + (st.playbook === b.name ? ' on' : ''));
+    const l = el('label', 'run-book' + (usable(b) ? '' : ' broken') + (st.playbook === b.name ? ' on' : ''));
     const r = el('input');
-    r.type = 'radio'; r.name = 'playbook'; r.value = b.name; r.checked = st.playbook === b.name; r.disabled = !!b.error;
+    r.type = 'radio'; r.name = 'playbook'; r.value = b.name; r.checked = st.playbook === b.name; r.disabled = !usable(b);
     r.onchange = () => { st.playbook = b.name; st.check = st.checkErr = ''; redraw(); };
     const shape = b.error ? `Can’t be used: ${b.error}` : `${b.seats} assistant${b.seats === 1 ? '' : 's'}${b.people ? ` + ${b.people} teammate${b.people === 1 ? '' : 's'}` : ''} · quorum ${b.quorum} · up to ${b.maxMinutes} min`;
     l.append(r, el('b', '', b.title || b.name), el('span', '', b.description || ''), el('span', 'hint', shape + (b.team ? ' · this greenhouse’s own' : '')));
+    for (const why of b.unready || []) l.append(el('span', 'hint warn', 'Can’t run here yet: ' + why));
     pick.append(l);
   }
   form.append(pick);
-  const book = st.books.find((b) => b.name === st.playbook);
+  if (st.books.length && !st.books.some(usable)) form.append(el('p', 'hint warn', 'No playbook can run in this greenhouse yet. Sign in to the assistants they need under Assistants, then open New run again.'));
+  const book = st.books.find((b) => b.name === st.playbook && usable(b));
   if (book) {
-    const missing = (book.assistants || []).filter((a) => (a === 'codex' && h && !h.codex) || (a === 'gemini' && h && !h.gemini));
-    if (missing.length) form.append(el('p', 'hint warn', `This greenhouse isn’t signed in to ${missing.map(cap).join(' and ')}, which this playbook uses. Sign in under Assistants, or pick another.`));
     const isPR = book.input === 'pr';
     const inp = isPR ? el('input') : el('textarea');
     inp.name = 'input';
@@ -5316,7 +5319,7 @@ function openRun(target) {
   const pick = target ? keyOf(target) : state.garden || state.sel?.key;
   runFor = live.find((t) => keyOf(t) === pick) || live[0];
   const key = keyOf(runFor);
-  runForms[key] = { books: runForms[key]?.books };
+  runForms[key] = {}; // read playbooks afresh: a sign-in since last time changes what can run
   drawRun();
   openModal($('#run-dialog'));
 }
@@ -5334,14 +5337,14 @@ function drawRun(loaded) {
     sel.value = key;
     sel.onchange = () => {
       runFor = live.find((x) => keyOf(x) === sel.value);
-      runForms[sel.value] = { books: runForms[sel.value]?.books };
+      runForms[sel.value] = {};
       drawRun();
     };
     const l = el('label', 'field');
     l.append('Greenhouse', sel);
     box.append(l);
   }
-  box.append(runForm(t, state.health[key]?.h, drawRun, () => {
+  box.append(runForm(t, drawRun, () => {
     d.close();
     openGarden(t, 'runs');
   }));

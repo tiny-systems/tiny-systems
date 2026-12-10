@@ -21,7 +21,8 @@ func demoPlaybooks() []fleet.PlaybookInfo {
 		{Name: "dispute", Title: "Dispute", Description: "Two assistants argue opposite sides of a question and a third judges.",
 			Input: "text", Seats: 3, Quorum: 2, Assistants: []string{"claude"}, MaxMinutes: 40},
 		{Name: "review-panel", Title: "Review panel", Description: "Independent reviews of a pull request by different assistants, decided by quorum.",
-			Input: "pr", Seats: 4, People: 1, Quorum: 3, Assistants: []string{"claude", "codex", "gemini"}, MaxMinutes: 150},
+			Input: "pr", Seats: 4, People: 1, Quorum: 3, Assistants: []string{"claude", "codex", "gemini"}, MaxMinutes: 150,
+			Unready: []string{"this greenhouse isn't signed in to Gemini; add a key in Settings or pick another agent"}},
 	}
 }
 
