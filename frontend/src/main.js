@@ -5055,7 +5055,9 @@ function accountsEl(t, gs) {
       await rereadSettings(t);
     };
     box.append(form);
-    setTimeout(() => name.focus(), 0);
+    // Focus the name once the form is on the page, unless you've already
+    // clicked into one of its fields: typing must land where you clicked.
+    setTimeout(() => { if (!form.contains(document.activeElement)) name.focus(); }, 0);
     return box;
   }
   box.append(gsRow(gsBtn('Add an account', () => setAssistUI(t, 'claude-account', { mode: 'add' }))));
