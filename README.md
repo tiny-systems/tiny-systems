@@ -38,6 +38,10 @@ picked.
   greenhouse on an older runtime says to update it. See
   [channels](https://tinysystems.dev/docs/channels/).
 
+- **Resizable list.** Drag the helper list's right edge (or focus it and
+  use the arrow keys) to make it wider or narrower, between 260 and 560
+  pixels; the app keeps the width, and a double-click puts it back.
+
 - **Help cards.** Each part of the app (Channels, Direct, a channel, a
   helper's chat, Runs, Map, Greenhouses) has a **?** beside its name that
   explains it in a few lines, with **Read more** for the docs. A part's

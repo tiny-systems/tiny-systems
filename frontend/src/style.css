@@ -42,7 +42,7 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: #FFFFFF1A; border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
 
-.app { display: grid; grid-template-columns: 56px 300px 1fr; height: 100vh; }
+.app { display: grid; grid-template-columns: 56px var(--list-w, 300px) 1fr; height: 100vh; }
 .app.gardens { grid-template-columns: 56px 1fr; }
 .app.gardens .list, .app.gardens .pane { display: none; }
 
@@ -63,7 +63,11 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 .rail-mark { width: 30px; height: 30px; border-radius: 9px; background: var(--leaf-bg); display: grid; place-items: center; margin-top: 6px; }
 
 /* List */
-.list { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+.list { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; min-width: 0; position: relative; }
+/* The list's right edge: drag it to resize the list. */
+.list-resize { position: absolute; top: 0; bottom: 0; right: -4px; width: 8px; cursor: col-resize; z-index: 5; }
+.list-resize:hover, .list-resize:focus-visible, .list-resize.drag { background: linear-gradient(90deg, transparent 3px, var(--leaf-2) 3px, var(--leaf-2) 5px, transparent 5px); outline: none; }
+body.resizing { cursor: col-resize; user-select: none; }
 .list-drag { height: 46px; flex: none; --wails-draggable: drag; }
 .list-head { display: flex; gap: 8px; padding: 0 12px 10px; border-bottom: 1px solid var(--line); }
 .search {
@@ -1275,3 +1279,10 @@ h1 .tip-btn { width: 18px; height: 18px; font-size: 11px; margin-left: 8px; }
 .gardens-view .tip-slot .tip { margin: 0 32px 14px; max-width: 916px; }
 .runs-head .tip, .chan-pane .tip { margin: 0; }
 .gardens-view .mv > .tip-slot .tip { margin: -8px 0 0; }
+.gv-checking { padding: 0; font-size: 12px; }
+
+/* A narrow list keeps the greenhouse's name readable: the plan rings drop
+   their numbers (still in the tooltip) before the name gives way. */
+.list { container-type: inline-size; }
+.group .gn { min-width: 56px; }
+@container (max-width: 299px) { .group .plan-pct { display: none; } }

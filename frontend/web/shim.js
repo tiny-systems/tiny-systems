@@ -137,7 +137,8 @@
     // network does while macOS checks a freshly updated app.
     Fleet: async (t) => { await ready; if (t?.context === OFFICE.context) return clone({ target: OFFICE, rows: office.rows, readAt: new Date().toLocaleTimeString() }); if ((state.fleetFails = (state.fleetFails || 0) + 1) <= Number(params.get('fleetfail') || 0)) return { error: 'dial tcp 192.168.31.76:6443: connect: no route to host', rows: [] }; if (params.get('slowfleet') && !state.fleetOnce) { state.fleetOnce = true; await new Promise((ok) => setTimeout(ok, 2000)); } recount(); return clone({ ...state.fleet, readAt: new Date().toLocaleTimeString() }); },
     Gardens: async () => { await ready; return clone(state.gardens); },
-    Health: async () => { await ready; return clone(state.health); },
+    // ?slowhealth=1: a greenhouse that takes a while to answer.
+    Health: async () => { await ready; if (params.get('slowhealth')) await new Promise((r) => setTimeout(r, 1500)); return clone(state.health); },
     Monitor: async () => { await ready; return clone(state.monitor); },
     Plans: async () => { await ready; return clone(state.plans || []); },
     KeepWorking: async (t, name) => { await ready; return null; },

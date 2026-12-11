@@ -4194,6 +4194,8 @@ function sandboxFact(cls, on) {
 }
 
 async function renderGardens() {
+  const box = $('#gv-rows');
+  if (!box.children.length) box.replaceChildren(pageLoading('Reading your greenhouses…'));
   state.gardens = (await App.Gardens()) || [];
   const page = state.garden && state.gardens.find((g) => keyOf(g.target) === state.garden);
   if (!page) state.garden = null;
@@ -4205,12 +4207,22 @@ async function renderGardens() {
     $('#gv-list .gv-head h1').append(gq);
     $('#gv-list .gv-head').after(gslot);
   }
-  const rows = await Promise.all(state.gardens.map(async (g) => {
-    const h = await gardenHealth(g);
-    return gardenRow(g, state.fleets[keyOf(g.target)], h.h, h.gs);
-  }));
+  // Every greenhouse shows at once, from what the list already knows; a
+  // greenhouse never read says it's checking until its health answers.
+  const drawn = state.gardens.map((g) => {
+    const key = keyOf(g.target);
+    const c = state.health[key];
+    return gardenRow(g, state.fleets[key], c?.h, c?.gs, !c);
+  });
   if (state.garden) return; // a garden's page opened meanwhile
-  $('#gv-rows').replaceChildren(...rows);
+  $('#gv-rows').replaceChildren(...drawn);
+  await Promise.all(state.gardens.map(async (g, i) => {
+    const h = await gardenHealth(g);
+    if (state.garden || !drawn[i].isConnected) return;
+    const row = gardenRow(g, state.fleets[keyOf(g.target)], h.h, h.gs);
+    drawn[i].replaceWith(row);
+    drawn[i] = row;
+  }));
 }
 
 // gardenHealth is a garden's health and settings, read at most every 30s.
@@ -4233,7 +4245,7 @@ function openGarden(t, tab = 'overview') {
   setView('gardens');
 }
 
-function gardenRow(g, f, h, gs) {
+function gardenRow(g, f, h, gs, checking = false) {
   const t = g.target;
   const row = el('div', 'gv-row');
   const asleep = !!(f && f.error);
@@ -4247,6 +4259,11 @@ function gardenRow(g, f, h, gs) {
   const pill = el('span', 'pill' + (asleep ? ' off' : ''), asleep ? (g.local ? 'Asleep' : 'Unreachable') : 'Awake');
   status.append(pill);
   if (!asleep && h) status.append(sandboxFact(h.sandbox ? 'sbx on' : 'sbx', h.sandbox));
+  if (!asleep && checking) {
+    const c = el('span', 'skel-label gv-checking');
+    c.append(el('span', 'spin'), 'Checking…');
+    status.append(c);
+  }
   const helpers = el('div', 'cell');
   helpers.append(el('b', '', asleep ? '—' : `${(f?.rows || []).length} helper${(f?.rows || []).length === 1 ? '' : 's'}`),
     el('span', '', f?.needsYou ? `${f.needsYou} need${f.needsYou === 1 ? 's' : ''} you` : ''));
@@ -4261,7 +4278,7 @@ function gardenRow(g, f, h, gs) {
     fill.style.width = `${Math.round(used * 100)}%`;
     bar.append(fill);
     disk.append(bar);
-  } else {
+  } else if (!checking || asleep) {
     disk.append(el('span', '', '\u2014'));
   }
   const actions = el('div', 'gv-actions');
@@ -5237,6 +5254,49 @@ async function fedSteps(t, box) {
     el('p', 'hint', 'Enable the rule in one workspace, create a service account for it, then fill in the IDs the Console shows.'),
   ].filter(Boolean));
 }
+
+/* The list's width: drag its right edge, or use the arrow keys on it.
+   Kept on this Mac; double-click puts it back. */
+
+const LIST_W = { min: 260, max: 560, usual: 300 };
+function setListWidth(w, keep = true) {
+  const v = Math.round(Math.min(LIST_W.max, Math.max(LIST_W.min, w)));
+  document.documentElement.style.setProperty('--list-w', `${v}px`);
+  const edge = $('.list-resize');
+  edge.setAttribute('aria-valuenow', String(v));
+  edge.setAttribute('aria-valuemin', String(LIST_W.min));
+  edge.setAttribute('aria-valuemax', String(LIST_W.max));
+  if (keep) { try { localStorage.setItem('listWidth', String(v)); } catch { /* private window */ } }
+  return v;
+}
+(() => {
+  let w = LIST_W.usual;
+  try { w = Number(localStorage.getItem('listWidth')) || LIST_W.usual; } catch { /* none */ }
+  setListWidth(w, false);
+  const edge = $('.list-resize');
+  const list = $('#list');
+  edge.onpointerdown = (e) => {
+    e.preventDefault();
+    const x0 = e.clientX;
+    const w0 = list.getBoundingClientRect().width;
+    edge.setPointerCapture(e.pointerId);
+    edge.classList.add('drag');
+    document.body.classList.add('resizing');
+    edge.onpointermove = (m) => setListWidth(w0 + m.clientX - x0);
+    edge.onpointerup = edge.onpointercancel = () => {
+      edge.onpointermove = edge.onpointerup = edge.onpointercancel = null;
+      edge.classList.remove('drag');
+      document.body.classList.remove('resizing');
+    };
+  };
+  edge.ondblclick = () => setListWidth(LIST_W.usual);
+  edge.onkeydown = (e) => {
+    const step = e.key === 'ArrowRight' ? 16 : e.key === 'ArrowLeft' ? -16 : 0;
+    if (!step) return;
+    e.preventDefault();
+    setListWidth(list.getBoundingClientRect().width + step);
+  };
+})();
 
 /* Views */
 

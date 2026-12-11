@@ -1704,3 +1704,45 @@ test.describe('help cards', () => {
     await expect(page.locator('#gp .tip[data-tip=runs]')).toContainText('counts the votes');
   });
 });
+
+test('greenhouses show at once and say they are checking while a slow one answers', async ({ page }) => {
+  await page.goto('/?slowhealth=1');
+  await openGreenhouses(page);
+  const row = page.locator('#gv-rows .gv-row').first();
+  await expect(row).toBeVisible({ timeout: 1000 });
+  await expect(row).toContainText('Checking');
+  await expect(row.locator('.spin')).toHaveCount(1);
+  await expect(row).toContainText('Sandboxed', { timeout: 5000 });
+  await expect(row).not.toContainText('Checking');
+});
+
+test('the helper list is resized by dragging its edge, within limits, and keeps its width', async ({ page }) => {
+  await page.goto('/');
+  const list = page.locator('.list');
+  const edge = page.locator('.list-resize');
+  const width = async () => (await list.boundingBox()).width;
+  expect(Math.round(await width())).toBe(300);
+  const drag = async (dx) => {
+    const b = await edge.boundingBox();
+    await page.mouse.move(b.x + b.width / 2, b.y + 200);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width / 2 + dx, b.y + 200, { steps: 5 });
+    await page.mouse.up();
+  };
+  await drag(100);
+  expect(Math.round(await width())).toBe(400);
+  await page.reload();
+  await expect(page.locator('#rows .row').first()).toBeVisible();
+  expect(Math.round(await width())).toBe(400);
+  await drag(-400);
+  expect(Math.round(await width())).toBe(260);
+  await drag(1000);
+  expect(Math.round(await width())).toBe(560);
+  // Double-click puts it back.
+  await edge.dblclick();
+  expect(Math.round(await width())).toBe(300);
+  // The keyboard moves it too.
+  await edge.focus();
+  await page.keyboard.press('ArrowRight');
+  expect(Math.round(await width())).toBe(316);
+});
