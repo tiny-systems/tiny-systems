@@ -1038,7 +1038,7 @@ button .caret { margin-left: 5px; vertical-align: -1px; opacity: .7; }
 .compacted summary { cursor: pointer; font-size: 12.5px; color: var(--text-3); }
 .compacted[open] summary { margin-bottom: 8px; }
 .compacted-body { font-size: 13px; }
-.group .plan { padding: 1px 6px 1px 4px; border-radius: 9px; background: var(--raised); }
+.group .plan { padding: 1px 2px; }
 .group .plan-pct { font-size: 10.5px; font-weight: 600; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .group .plan.warn .plan-pct { color: var(--amber); }
 .group .plan.crit .plan-pct { color: var(--red); }
@@ -1285,4 +1285,22 @@ h1 .tip-btn { width: 18px; height: 18px; font-size: 11px; margin-left: 8px; }
    their numbers (still in the tooltip) before the name gives way. */
 .list { container-type: inline-size; }
 .group .gn { min-width: 56px; }
-@container (max-width: 299px) { .group .plan-pct { display: none; } }
+/* A ring says its number only when it's worth reading: near the limit. */
+.group .plan:not(.warn):not(.crit) .plan-pct { display: none; }
+.group.ws .gn { flex: 0 1 auto; min-width: 72px; }
+
+/* The workspace header: the greenhouse's name and its arrow read as one
+   switcher; plan rings and + sit at the far end. */
+.group.ws { padding: 14px 8px 6px; }
+.group.ws .gn { flex: 0 1 auto; }
+.group.ws .gn b { color: var(--text); font-size: 13.5px; }
+.group.ws .ws-switch { margin: -4px auto -4px -4px; }
+/* A greenhouse without channels: one quiet row to start the first. */
+.chan-start { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 6px; padding: 6px 12px; border: 0; border-radius: 8px; background: none; color: var(--text-3); font-size: 12.5px; cursor: pointer; text-align: left; }
+.chan-start:hover, .chan-start:focus-visible { background: var(--hover); color: var(--text-2); }
+/* Section help stays out of sight until you point at the section. */
+.chan-head .tip-btn:not([aria-expanded=true]) { opacity: 0; transition: opacity .12s; }
+.chan-head:hover .tip-btn, .chan-head:focus-within .tip-btn { opacity: 1; }
+/* Above a conversation the card is one compact strip. */
+#pane-body > .tip-slot .tip { display: flex; align-items: center; gap: 14px; padding: 8px 12px; }
+#pane-body > .tip-slot .tip p { margin: 0; flex: 1; font-size: 12px; }

@@ -88,8 +88,8 @@ picked.
   **… → Schedule a message…** sends a helper the same message every day,
   on weekdays, once a week or every few hours, from the greenhouse itself.
   Rings beside each greenhouse's name show how much of its Claude and ChatGPT
-  plans is used, the 5-hour limit outside and the week inside; hover for
-  when each resets.
+  plans is used, the 5-hour limit outside and the week inside; the number
+  shows once a ring turns amber (75%), and hover says when each resets.
   Answer a
   question right in the conversation, send a message, open **Assistant**
   to watch its own screen live and type to it (closing it leaves it

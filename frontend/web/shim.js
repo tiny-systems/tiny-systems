@@ -32,11 +32,27 @@
       if (params.get('why')) stuck.wait = { reason: params.get('why'), since };
       ((d.conversations ||= {})[stuck.name] ||= []).push({ from: 'you', text: 'Also add a test for the empty case.', at: since, id: 'm-stuck' });
     }
+    // Plan readings are as fresh as when the demo was made, whenever it's
+    // opened: the demo data is generated once and read for weeks.
+    {
+      for (const p of d.plans || []) {
+        const shift = Date.now() - 5 * 60e3 - Date.parse(p.at);
+        if (!(shift > 0)) continue;
+        p.at = new Date(Date.parse(p.at) + shift).toISOString();
+        for (const w of p.windows || []) if (w.resetsAt) w.resetsAt = new Date(Date.parse(w.resetsAt) + shift).toISOString();
+      }
+    }
     // ?oldplan=1 makes the Claude plan reading four days old (tests).
     if (params.get('oldplan') && d.plans?.[0]) {
       const p = d.plans[0], t = (h) => new Date(Date.now() + h * 3600e3).toISOString();
       p.at = t(-96);
       for (const w of p.windows) if (w.minutes === 300) w.resetsAt = t(-93);
+    }
+    // ?deadplan=1: the Claude reading is old and every limit has reset since.
+    if (params.get('deadplan') && d.plans?.[0]) {
+      const p = d.plans[0], t = (h) => new Date(Date.now() + h * 3600e3).toISOString();
+      p.at = t(-200);
+      for (const w of p.windows) w.resetsAt = t(-100);
     }
     // ?peer=<helper> puts a message from another helper in its conversation.
     const peerTo = d.fleet.rows.find((r) => r.name === params.get('peer'));

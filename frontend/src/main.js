@@ -387,6 +387,9 @@ function planRing(p) {
       return { ...w, reset, used: reset ? 0 : Math.max(0, Math.min(100, w.used)) };
     });
   const top = Math.max(...wins.map((w) => w.used));
+  // An old reading whose limits have all reset since knows nothing: no
+  // ring rather than "≥0%".
+  if (stale && !(top > 0)) return null;
   const b = el('span', 'plan' + (top >= 90 ? ' crit' : top >= 75 ? ' warn' : '') + (stale ? ' stale' : ''));
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
@@ -500,7 +503,7 @@ function renderList() {
     const n = (f?.rows || []).length;
     const asleep = !!f?.error;
     const empty = f && !asleep && !n;
-    const g = el('div', 'group' + (empty ? ' empty' : '') + (asleep ? ' asleep' : ''));
+    const g = el('div', 'group' + (empty ? ' empty' : '') + (asleep ? ' asleep' : '') + (q ? '' : ' ws'));
     // The dot breathes while the garden is being asked: connecting the
     // first time, or trying again to reach one that was asleep.
     const asking = inflight.has(key) && (!f || asleep);
@@ -524,7 +527,7 @@ function renderList() {
       g.append(sw);
     }
     if (f && !asleep) {
-      for (const p of state.plans[key]?.list || []) g.append(planRing(p));
+      for (const p of state.plans[key]?.list || []) { const ring = planRing(p); if (ring) g.append(ring); }
       const add = el('button', 'gadd');
       add.setAttribute('aria-label', `New in ${gardenName(t)}`);
       add.setAttribute('aria-haspopup', 'menu');
@@ -583,7 +586,7 @@ function channelSections(t, mine, helperRows) {
     note.append(el('span', '', cap(ch.reason)));
     if (/update the runtime/i.test(ch.reason)) note.append(gsBtn('Update…', () => openGarden(t, 'advanced')));
     out.push(note);
-  } else if (ch) {
+  } else if (ch?.channels?.length) {
     const head = el('div', 'chan-head');
     const [q, slot] = listTip('channels');
     const label = el('span', 'chan-label', 'Channels');
@@ -597,7 +600,6 @@ function channelSections(t, mine, helperRows) {
     head.append(add);
     if (slot) head.append(slot);
     out.push(head);
-    if (!live.length) out.push(el('div', 'chan-empty', 'No channels yet. Group helpers by project with +.'));
   }
   const placed = new Set();
   for (const c of live) {
@@ -625,6 +627,17 @@ function channelSections(t, mine, helperRows) {
     out.push(head);
   }
   out.push(...helperRows(direct));
+  // No channels yet: the helpers stand alone, and one quiet row offers
+  // the first channel.
+  if (ch && !ch.reason && !ch.channels?.length) {
+    const b = el('button', 'chan-start');
+    b.type = 'button';
+    b.innerHTML = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+    b.append('New channel');
+    b.title = 'Group helpers by project, each channel with a topic its helpers read first';
+    b.onclick = () => openChannelNew(t);
+    out.push(b);
+  }
   return out;
 }
 

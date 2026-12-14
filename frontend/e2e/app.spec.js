@@ -1746,3 +1746,45 @@ test('the helper list is resized by dragging its edge, within limits, and keeps 
   await page.keyboard.press('ArrowRight');
   expect(Math.round(await width())).toBe(316);
 });
+
+test('the greenhouse header is one switcher, without a plan ring that knows nothing', async ({ page }) => {
+  await page.goto('/?deadplan=1');
+  const g = page.locator('#rows .group:not(.mac-group)');
+  await expect(g.locator('.gn b')).toHaveText('Greenhouse');
+  // The arrow sits right after the name, not at the far edge.
+  const name = await g.locator('.gn b').boundingBox();
+  const sw = await g.locator('.ws-switch').boundingBox();
+  expect(sw.x - (name.x + name.width)).toBeLessThan(12);
+  // A reading where every limit has reset since says nothing: no ring.
+  await expect(g.locator('.plan')).toHaveCount(1);
+  await expect(g.locator('.plan-pct')).not.toHaveText(/≥0%/);
+});
+
+test('a greenhouse without channels lists its helpers plainly, with a quiet New channel', async ({ page }) => {
+  await page.goto('/?second=1');
+  await page.locator('#rows .group .ws-switch').click();
+  await page.locator('#menu').getByRole('button', { name: 'Office' }).click();
+  await expect(page.locator('#rows .group:not(.mac-group) .gn')).toContainText('Office');
+  await expect(page.locator('#rows .chan-head')).toHaveCount(0);
+  await expect(page.locator('#rows')).not.toContainText('No channels yet');
+  await page.locator('#rows .chan-start').click();
+  await expect(page.locator('#chan-dialog')).toBeVisible();
+});
+
+test('section help stays out of sight until you point at the section', async ({ page }) => {
+  await page.goto('/');
+  const head = page.locator('#rows .chan-head').first();
+  const q = head.locator('.tip-btn');
+  await expect(q).toHaveCSS('opacity', '0');
+  await head.hover();
+  await expect(q).toHaveCSS('opacity', '1');
+});
+
+test('plan rings say their number only near the limit, so the greenhouse name fits', async ({ page }) => {
+  await page.goto('/');
+  const g = page.locator('#rows .group:not(.mac-group)');
+  await expect(g.locator('.plan')).toHaveCount(2);
+  await expect(g.locator('.plan-pct').first()).toBeHidden();
+  const b = g.locator('.gn b');
+  expect(await b.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+});
