@@ -129,6 +129,7 @@ type App struct {
 	ctx    context.Context
 	mu     sync.Mutex
 	stores map[string]*fleet.Client
+	reach  map[string]reachState // see reachable
 	terms  map[string]*terminal
 	nextID int
 	// prepulled is when each greenhouse was last asked to fetch this
@@ -731,6 +732,9 @@ func (w *eventWriter) Write(p []byte) (int, error) {
 }
 
 func (a *App) store(t Target) (*fleet.Client, error) {
+	if err := a.reachable(t); err != nil {
+		return nil, err
+	}
 	key := t.Context + "/" + t.Namespace
 	a.mu.Lock()
 	defer a.mu.Unlock()

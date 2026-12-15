@@ -23,16 +23,85 @@ let listTips = new Set(); // cards already in this drawing of the list
 // disables the button at once (no double sends) and, if the work takes
 // longer than a blink, marks it busy with a spinner until it settles. A
 // failure nobody caught is said in a toast instead of vanishing.
+//
+// The busy state belongs to the action, not to the button element: the
+// list and pages are rebuilt every few seconds, and a rebuilt button that
+// stands for the same action (same row or page, same label) comes back
+// busy. Work past a few seconds shows how long it has been running.
+const running = new Map(); // action key -> { since, els: Set<button> }
+// actKey names what a button does: its own data-act, or the row or page
+// it sits in, where in it, and its label. Where-in-it tells apart two
+// Remove buttons on one page (and a dialog's own Remove), while a rebuilt
+// page puts the same button in the same place.
+function actKey(b) {
+  if (b.dataset.act) return b.dataset.act;
+  const host = b.closest('[data-id], [data-key]');
+  const where = host ? host.dataset.id || host.dataset.key : '';
+  const path = [];
+  for (let e = b; e && e !== host && e !== document.documentElement; e = e.parentElement) {
+    let i = 0;
+    for (let x = e.previousElementSibling; x; x = x.previousElementSibling) if (x.tagName === e.tagName) i++;
+    path.push(`${e.tagName}${i}${e.id ? `#${e.id}` : ''}`);
+  }
+  const label = b.dataset.label || b.getAttribute('aria-label') || b.textContent.trim();
+  return `${where}|${path.reverse().join('/')}|${label}`;
+}
+function showBusy(b, act) {
+  if (b.getAttribute('aria-busy') === 'true') return;
+  // Buttons sharing an action (a question's options) are held while one
+  // of them runs; only the one clicked spins.
+  if (b.dataset.act && act.label !== undefined && b.textContent.trim() !== act.label) {
+    b.dataset.wasDisabled = b.disabled ? '1' : '';
+    b.disabled = true;
+    act.els.add(b);
+    return;
+  }
+  b.dataset.wasDisabled = b.disabled ? '1' : '';
+  b.disabled = true;
+  b.setAttribute('aria-busy', 'true');
+  act.els.add(b);
+  if (performance.now() - act.since > 120) b.classList.add('busy');
+  else setTimeout(() => { if (b.getAttribute('aria-busy') === 'true') b.classList.add('busy'); }, 120 - (performance.now() - act.since));
+}
+function clearBusy(b) {
+  b.classList.remove('busy');
+  b.removeAttribute('aria-busy');
+  delete b.dataset.elapsed;
+  // A handler that re-enabled its own button when done has the last word.
+  if (b.disabled) b.disabled = b.dataset.wasDisabled === '1';
+  delete b.dataset.wasDisabled;
+}
+// Running work past 3 s says for how long, on every button showing it.
+setInterval(() => {
+  for (const act of running.values()) {
+    const s = Math.floor((performance.now() - act.since) / 1000);
+    if (s < 3) continue;
+    const text = s < 60 ? `${s}s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    for (const b of act.els) if (b.isConnected) b.dataset.elapsed = text;
+  }
+}, 1000);
+// A rebuilt button for an action still running picks its busy state up.
+new MutationObserver((muts) => {
+  if (!running.size) return;
+  for (const m of muts) for (const n of m.addedNodes) {
+    if (n.nodeType !== 1) continue;
+    const bs = n.matches('button') ? [n] : n.querySelectorAll('button');
+    for (const b of bs) { const act = running.get(actKey(b)); if (act) showBusy(b, act); }
+  }
+}).observe(document.documentElement, { childList: true, subtree: true });
 {
   const desc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'onclick');
   const sub = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'onsubmit');
-  // markBusy shows b working until promise r settles.
-  const markBusy = (b, r) => {
-    const was = b.disabled;
-    b.disabled = true;
-    b.setAttribute('aria-busy', 'true');
-    const slow = setTimeout(() => b.classList.add('busy'), 120);
-    const settle = () => { clearTimeout(slow); b.classList.remove('busy'); b.removeAttribute('aria-busy'); if (b.disabled) b.disabled = was; };
+  // markBusy shows b's action working until promise r settles.
+  const markBusy = (b, r, key = actKey(b)) => {
+    const act = running.get(key) || { since: performance.now(), els: new Set(), label: b.textContent.trim() };
+    running.set(key, act);
+    showBusy(b, act);
+    if (b.dataset.act) for (const o of document.querySelectorAll('button[data-act]')) if (o !== b && o.dataset.act === b.dataset.act) showBusy(o, act);
+    const settle = () => {
+      if (running.get(key) === act) running.delete(key);
+      for (const e of act.els) clearBusy(e);
+    };
     r.then(settle, settle);
   };
   // A form's submit button works the same way as a clicked one.
@@ -43,11 +112,12 @@ let listTips = new Set(); // cards already in this drawing of the list
       if (typeof fn !== 'function') { sub.set.call(this, fn); return; }
       sub.set.call(this, function submitted(e) {
         const b = e.submitter || this.querySelector('button[type=submit], button:not([type])');
-        if (b?.getAttribute('aria-busy') === 'true') { e.preventDefault(); return false; }
+        const key = b && actKey(b);
+        if (b?.getAttribute('aria-busy') === 'true' || (key && running.has(key))) { e.preventDefault(); return false; }
         const r = fn.call(this, e);
         if (!r || typeof r.then !== 'function') return r;
         r.catch((err) => toast(friendly(err), true));
-        if (b) markBusy(b, r);
+        if (b) markBusy(b, r, key);
         return undefined;
       });
     },
@@ -59,11 +129,12 @@ let listTips = new Set(); // cards already in this drawing of the list
       if (typeof fn !== 'function') { desc.set.call(this, fn); return; }
       desc.set.call(this, function clicked(e) {
         const b = this;
-        if (b.getAttribute('aria-busy') === 'true') return;
+        const key = actKey(b);
+        if (b.getAttribute('aria-busy') === 'true' || running.has(key)) return;
         const r = fn.call(b, e);
         if (!r || typeof r.then !== 'function') return r;
         r.catch((err) => toast(friendly(err), true));
-        markBusy(b, r);
+        markBusy(b, r, key);
         return undefined;
       });
     },
@@ -111,6 +182,22 @@ const targetOf = (key) => state.targets.find((t) => keyOf(t) === key);
 const title = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const gardenName = (t) => (t ? title(t.name) : '');
 
+// activity shows work whose button has gone (a menu item, a dialog that
+// closed) in the tray until promise r settles, with how long it has run.
+// Quick work never shows. It returns r.
+function activity(label, r) {
+  const item = el('div', 'activity-item');
+  item.setAttribute('aria-busy', 'true');
+  const secs = el('span', 'elapsed');
+  item.append(el('span', 'spinner'), el('span', '', label), secs);
+  const since = performance.now();
+  const show = setTimeout(() => $('#activity').append(item), 200);
+  const tick = setInterval(() => { const s = Math.floor((performance.now() - since) / 1000); if (s >= 3) secs.textContent = s < 60 ? `${s}s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }, 1000);
+  const done = () => { clearTimeout(show); clearInterval(tick); item.remove(); };
+  r.then(done, done);
+  return r;
+}
+
 function toast(text, bad = false) {
   const t = $('#toast');
   t.textContent = text;
@@ -157,10 +244,15 @@ function friendly(e) {
 
 // run does fn and says how it went. btn, if given, shows it's working
 // (disabled, with busy as its label) until then, so a click is never silent.
+// Without a button (after a confirm dialog has closed, say), busy names
+// the work in the activity tray while it runs.
 async function run(done, fn, btn, busy) {
   const label = btn?.textContent;
   if (btn) { btn.disabled = true; if (busy) btn.textContent = busy; }
+  let ended;
+  if (!btn && busy) activity(busy, new Promise((ok) => { ended = ok; }));
   try { await fn(); if (done) toast(done); refresh(); } catch (e) { toast(friendly(e), true); } finally {
+    ended?.();
     if (btn) { btn.disabled = false; btn.textContent = label; }
   }
 }
@@ -477,6 +569,8 @@ function skeletonRows(key, t) {
     out.push(r);
   }
   const label = el('div', 'skel-label');
+  label.setAttribute('role', 'status');
+  label.setAttribute('aria-busy', 'true');
   label.append(el('span', 'spin'), `Loading ${gardenName(t)}’s helpers…`);
   return n ? [label, ...out] : [label];
 }
@@ -966,6 +1060,10 @@ function repoLabel(task) {
 }
 
 function select(key, name, mode = 'chat') {
+  // The helper already open, in the same tab: nothing to load again (the
+  // refresh keeps it current), and a second click mustn't start a second
+  // read on top of the first.
+  if (state.sel?.key === key && state.sel?.name === name && state.mode === mode && !state.macSel && !state.chanSel && state.view === 'helpers') return;
   if (state.term && (state.term.key !== key || state.term.name !== name || state.term.kind !== mode)) closeTerminal();
   state.sel = { key, name };
   state.macSel = null;
@@ -1962,7 +2060,7 @@ function monitorEl(r) {
   const z = helperSize(r);
   const sized = card('Processor and memory');
   if (r.paused) sized.append(el('p', 'hint', 'It’s resting: nothing running to measure.'));
-  else if (!z || z.cpu < 0) sized.append(el('p', 'hint', state.monitor[r.key]?.err || 'Measuring…'));
+  else if (!z || z.cpu < 0) sized.append(state.monitor[r.key]?.err ? el('p', 'hint', state.monitor[r.key].err) : pageLoading('Measuring…'));
   else {
     sized.append(
       meter('Processor', z.cpu, z.cpuOf, `${fmtCores(z.cpu)} of ${fmtNum(z.cpuOf)} cores${z.cpuSize ? '' : ' (its machine’s)'}`),
@@ -2259,6 +2357,7 @@ function chatSkeleton(r) {
   const box = el('div', 'chat-skel');
   box.setAttribute('aria-label', `Loading ${helperName(r.name)}’s conversation`);
   box.setAttribute('role', 'status');
+  box.setAttribute('aria-busy', 'true');
   for (const [who, widths] of [['helper', [72, 88, 40]], ['you', [46]], ['helper', [80, 64]], ['you', [34]]]) {
     const m = el('div', `cs-${who}`);
     if (who === 'helper') m.append(el('span', 'cs-tile'));
@@ -2318,6 +2417,7 @@ function renderChat(inner, r) {
         const opts = el('div', 'opts');
         for (const o of m.options) {
           const b = el('button', 'btn small', o);
+          b.dataset.act = `answer:${m.question}`;
           b.onclick = () => answer(r, m, o);
           opts.append(b);
         }
@@ -2610,7 +2710,7 @@ function renderFullChat(inner, r, tx) {
         if (m.open && (m.options || []).length) {
           card.append(el('div', '', m.permission ? 'Waiting on its own screen. Pick one:' : 'Pick one, or type below:'));
           const opts = el('div', 'opts');
-          for (const o of m.options) { const b = el('button', 'btn small', o); b.onclick = () => answer(r, m, o); opts.append(b); }
+          for (const o of m.options) { const b = el('button', 'btn small', o); b.dataset.act = `answer:${m.question}`; b.onclick = () => answer(r, m, o); opts.append(b); }
           card.append(opts);
         } else if (m.open) card.append(el('div', '', 'Type your reply below.'));
         else if (m.answer) { const a = el('div', 'answer'); a.append('You answered ', el('b', '', m.answer)); card.append(a); }
@@ -2716,7 +2816,7 @@ async function confirmRestart(r) {
 }
 
 function restart(r, btn) {
-  run(`${helperName(r.name)} is starting again`, () => App.Restart(targetOf(r.key), r.name), btn, 'Starting…');
+  run(`${helperName(r.name)} is starting again`, () => App.Restart(targetOf(r.key), r.name), btn, btn ? 'Starting…' : `Restarting ${helperName(r.name)}`);
 }
 
 /* Search in the conversation: highlights every match in what's shown,
@@ -3329,7 +3429,7 @@ function confirmRemove(r) {
     if (!yes) return;
     closeTerminal();
     state.sel = null;
-    run(`${helperName(r.name)} removed`, () => App.Delete(targetOf(r.key), r.name));
+    run(`${helperName(r.name)} removed`, () => App.Delete(targetOf(r.key), r.name), null, `Removing ${helperName(r.name)}`);
   });
 }
 
@@ -3411,6 +3511,7 @@ function actionCard(r, m) {
     allow.onclick = () => answer(r, m, 'allow');
     const deny = el('button', 'btn small', 'Deny');
     deny.onclick = () => answer(r, m, 'deny');
+    allow.dataset.act = deny.dataset.act = `answer:${m.question}`;
     opts.append(allow, deny);
     card.append(opts);
   } else {
@@ -3614,6 +3715,7 @@ const FILE_ROOTS = [['repo', 'Project'], ['uploads', 'Sent to it'], ['outbox', '
 async function loadFiles(r, dir) {
   const f = state.files;
   const forId = `${r.key}/${r.name}`;
+  if (f.loading && f.for === forId && f.dir === dir) return; // already on its way
   if (f.for !== forId) Object.assign(f, { list: null, error: '' });
   Object.assign(f, { for: forId, dir, loading: true });
   redrawFiles(r);
@@ -3659,6 +3761,9 @@ function fileTags(r, path, dir) {
 function filesEl(r) {
   const f = state.files;
   const box = el('div', 'files');
+  // Opening another folder keeps the last one on screen, dimmed, with a
+  // spinner where the new one's name goes, until it arrives.
+  if (f.loading && f.list) box.setAttribute('aria-busy', 'true');
   const head = el('div', 'fl-head');
   const roots = el('div', 'seg');
   const top = f.dir.split('/')[0];
@@ -3672,13 +3777,13 @@ function filesEl(r) {
   head.append(roots);
   // Where you are below the top, each folder a step back.
   const crumbs = el('nav', 'fl-crumbs');
-  crumbs.hidden = !f.dir.includes('/');
+  crumbs.hidden = !f.dir.includes('/') && !(f.loading && f.list);
   crumbs.setAttribute('aria-label', 'Folder');
   const parts = f.dir.split('/');
   parts.forEach((p, i) => {
     const label = i === 0 ? FILE_ROOTS.find(([id]) => id === p)?.[1] || p : p;
     if (i) crumbs.append(el('span', 'fl-sep', '/'));
-    if (i === parts.length - 1) { crumbs.append(el('b', '', label)); return; }
+    if (i === parts.length - 1) { crumbs.append(el('b', '', label)); if (f.loading && f.list) crumbs.append(el('span', 'spin')); return; }
     const b = el('button', 'linkish', label);
     b.onclick = () => loadFiles(r, parts.slice(0, i + 1).join('/'));
     crumbs.append(b);
@@ -3741,7 +3846,7 @@ async function openFile(r, path) {
 }
 
 function saveFile(r, path) {
-  App.SaveFile(targetOf(r.key), r.name, path).then((dest) => { if (dest) toast(`Saved to ${dest.replace(/^\/Users\/[^/]+/, '~')}`); }, (e) => toast(friendly(e), true));
+  return App.SaveFile(targetOf(r.key), r.name, path).then((dest) => { if (dest) toast(`Saved to ${dest.replace(/^\/Users\/[^/]+/, '~')}`); }, (e) => toast(friendly(e), true));
 }
 
 /* Sending files: drop them on the conversation, or press the paper clip.
@@ -4084,8 +4189,7 @@ function openMenu(anchor, items) {
       // The menu is gone at once; slow work says so until its own toast.
       const r = fn();
       if (r && typeof r.then === 'function') {
-        const slow = setTimeout(() => toast(`${label.replace(/\s+⌘.*$|…$/g, '')}…`), 250);
-        r.finally(() => clearTimeout(slow)).catch((err) => toast(friendly(err), true));
+        activity(`${label.replace(/\s+⌘.*$|…$/g, '')}…`, r).catch((err) => toast(friendly(err), true));
       }
     };
     return b;
@@ -4117,6 +4221,9 @@ async function openTerminal(r, wrap, kind = 'terminal') {
   if (state.term && state.term.kind === kind) { wrap.append(state.term.host); state.term.fit.fit(); state.term.term.focus(); return; }
   if (state.term) closeTerminal();
   const host = el('div', 'term');
+  // Connecting: the terminal says to what, and spins in its corner, until
+  // the first byte of the session arrives or it gives up.
+  host.setAttribute('aria-busy', 'true');
   wrap.append(host);
   const term = new Terminal({ fontFamily: "'Geist Mono Variable', ui-monospace, Menlo, monospace", fontSize: 12.5, lineHeight: 1.15, cursorBlink: true, allowProposedApi: true, theme, scrollback: 0 });
   // The assistant's screen has no scrollback here, and xterm turns the
@@ -4150,6 +4257,7 @@ async function openTerminal(r, wrap, kind = 'terminal') {
     try {
       entry.id = await (shell ? App.OpenShell : App.OpenTerminal)(targetOf(r.key), r.name, term.cols, term.rows);
       if (state.term !== entry) { App.CloseTerminal(entry.id); return; } // left while connecting
+      host.removeAttribute('aria-busy');
       break;
     } catch (e) {
       if (state.term !== entry) return;
@@ -4165,6 +4273,7 @@ async function openTerminal(r, wrap, kind = 'terminal') {
       } else if (++fails >= 5) {
         term.write(`\r\n\x1b[31m${friendly(e)}\x1b[0m\r\n`);
         entry.closed = true;
+        host.removeAttribute('aria-busy');
         return;
       }
       await new Promise((ok) => setTimeout(ok, 2000));
@@ -4258,10 +4367,15 @@ function openGarden(t, tab = 'overview') {
   setView('gardens');
 }
 
+// vmStopped: a greenhouse on this Mac whose VM Lima reports stopped is
+// asleep, known at once, without waiting for Kubernetes to not answer.
+const vmStopped = (g) => !!(g.local && g.vmStatus && g.vmStatus !== 'Running');
+
 function gardenRow(g, f, h, gs, checking = false) {
   const t = g.target;
   const row = el('div', 'gv-row');
-  const asleep = !!(f && f.error);
+  row.dataset.key = keyOf(t);
+  const asleep = !!(f && f.error) || vmStopped(g);
   const kind = asleep ? 'rest' : 'grow';
   const name = el('div', 'gname');
   const title = el('button', 'glink', gardenName(t));
@@ -4269,11 +4383,17 @@ function gardenRow(g, f, h, gs, checking = false) {
   title.onclick = () => openGarden(t);
   name.append(title, el('span', '', g.where || t.context));
   const status = el('div', 'cell');
-  const pill = el('span', 'pill' + (asleep ? ' off' : ''), asleep ? (g.local ? 'Asleep' : 'Unreachable') : 'Awake');
+  const waking = [...running.keys()].some((k) => k.startsWith(`${keyOf(t)}|`) && k.endsWith('|Wake'));
+  // No answer yet (just launched, still connecting): neither awake nor
+  // asleep is known, so it says it's checking.
+  const unknown = !f && !asleep;
+  const pill = el('span', 'pill' + (asleep || unknown ? ' off' : ''), waking ? 'Waking…' : unknown ? 'Checking…' : asleep ? (g.local ? 'Asleep' : 'Unreachable') : 'Awake');
+  if (unknown || waking) pill.setAttribute('aria-busy', 'true');
   status.append(pill);
   if (!asleep && h) status.append(sandboxFact(h.sandbox ? 'sbx on' : 'sbx', h.sandbox));
   if (!asleep && checking) {
     const c = el('span', 'skel-label gv-checking');
+    c.setAttribute('aria-busy', 'true');
     c.append(el('span', 'spin'), 'Checking…');
     status.append(c);
   }
@@ -4297,7 +4417,7 @@ function gardenRow(g, f, h, gs, checking = false) {
   const actions = el('div', 'gv-actions');
   if (asleep && g.local) {
     const b = el('button', 'btn small green', 'Wake');
-    b.onclick = () => run(`${gardenName(t)} is awake`, async () => { toast('Waking…'); await App.StartVM(t.context); });
+    b.onclick = () => { pill.textContent = 'Waking…'; pill.setAttribute('aria-busy', 'true'); return run(`${gardenName(t)} is awake`, () => App.StartVM(t.context)); };
     actions.append(b);
   }
   if (!asleep) {
@@ -4444,7 +4564,7 @@ async function renderGardenPage(g) {
   const t = g.target;
   const key = keyOf(t);
   const f = state.fleets[key];
-  const asleep = !!f?.error;
+  const asleep = !!f?.error || vmStopped(g);
   // Nothing read for this greenhouse yet: show its page at once, saying
   // it's reading, rather than leave the click looking ignored.
   const shownFor = $('#gp').dataset.key;
@@ -4481,7 +4601,10 @@ async function renderGardenPage(g) {
   title.append(glyph(asleep ? 'rest' : 'grow', 20), el('h1', '', gardenName(t)));
   const facts = el('div', 'gp-facts');
   facts.append(el('span', 'fact', g.where || t.context));
-  facts.append(el('span', 'pill' + (asleep ? ' off' : ''), asleep ? (g.local ? 'Asleep' : 'Unreachable') : 'Awake'));
+  const waking = [...running.keys()].some((k) => k.startsWith(`${key}|`) && k.endsWith('|Wake'));
+  const pill = el('span', 'pill' + (asleep ? ' off' : ''), waking ? 'Waking…' : asleep ? (g.local ? 'Asleep' : 'Unreachable') : 'Awake');
+  if (waking) pill.setAttribute('aria-busy', 'true');
+  facts.append(pill);
   if (!asleep && hh.h) facts.append(sandboxFact(hh.h.sandbox ? 'fact on' : 'fact', hh.h.sandbox));
   const mode = hh.gs?.egress?.mode;
   if (!asleep && EGRESS[mode]) facts.append(el('span', 'fact', `Internet: ${EGRESS[mode][0].toLowerCase()}`));
@@ -4489,7 +4612,7 @@ async function renderGardenPage(g) {
   const acts = el('div', 'gp-acts');
   if (asleep && g.local) {
     const b = el('button', 'btn primary', 'Wake');
-    b.onclick = () => run(`${gardenName(t)} is awake`, () => App.StartVM(t.context), b, 'Waking…');
+    b.onclick = () => { pill.textContent = 'Waking…'; pill.setAttribute('aria-busy', 'true'); return run(`${gardenName(t)} is awake`, () => App.StartVM(t.context)); };
     acts.append(b);
   }
   if (!asleep) {
@@ -4712,8 +4835,19 @@ function gardenSettings(t, tab = 'assistants') {
 }
 
 // pageLoading is the line a page shows while what it shows is being read.
+// loadingLine is a small "reading…" line inside a form or card.
+function loadingLine(text) {
+  const p = el('div', 'skel-label');
+  p.setAttribute('role', 'status');
+  p.setAttribute('aria-busy', 'true');
+  p.append(el('span', 'spin'), text);
+  return p;
+}
+
 function pageLoading(text) {
   const p = el('div', 'skel-label page-loading');
+  p.setAttribute('role', 'status');
+  p.setAttribute('aria-busy', 'true');
   p.append(el('span', 'spin'), text);
   return p;
 }
@@ -4986,7 +5120,7 @@ function assistCard(t, agent, gs, mac) {
   const useMac = spec.mac && mac?.[agent] && !st.on ? gsBtn(`Use this Mac’s ${a.account} login`, gsAct(t, () => spec.mac(t), `${a.name} helpers in ${gardenName(t)} sign in with ${a.account}`), 'linkish') : null;
   const out = st.removable ? gsBtn('Sign out', async () => {
     if (!(await ask({ title: `Sign ${a.name} out of ${gardenName(t)}?`, body: `New ${a.name} helpers can’t sign in until you sign in again. Helpers already running keep working.`, ok: 'Sign out', keep: 'Keep' }))) return;
-    gsAct(t, () => (spec.signOut ? spec.signOut(t) : App.ClaudeSignOut(t)), `${a.name} signed out`)();
+    await gsAct(t, () => (spec.signOut ? spec.signOut(t) : App.ClaudeSignOut(t)), `${a.name} signed out`)();
   }, 'linkish danger-text') : null;
   if (useKey || useMac) card.append(gsRow(main), gsRow(useKey, useMac, out));
   else card.append(gsRow(main, out));
@@ -5018,7 +5152,7 @@ function accountsEl(t, gs) {
     if (!a.main) {
       li.append(gsBtn('Remove', async () => {
         if (!(await ask({ title: `Remove the account “${a.label}”?`, body: 'Helpers stop switching to it. The other accounts stay.', ok: 'Remove', keep: 'Keep' }))) return;
-        gsAct(t, () => App.RemoveClaudeAccount(t, a.label), `Account ${a.label} removed`)();
+        await gsAct(t, () => App.RemoveClaudeAccount(t, a.label), `Account ${a.label} removed`)();
       }, 'linkish danger-text'));
     }
     list.append(li);
@@ -5119,7 +5253,7 @@ function internetTab(t, gs) {
   inp.setAttribute('aria-label', 'Site to allow');
   add.append(inp, gsBtn('Allow', null));
   add.lastChild.type = 'submit';
-  add.onsubmit = (e) => { e.preventDefault(); const h = inp.value.trim(); if (h) gsAct(t, () => App.AllowHost(t, h), `${h} allowed: helpers can reach it within a minute or two`)(); };
+  add.onsubmit = (e) => { e.preventDefault(); const h = inp.value.trim(); if (h) return gsAct(t, () => App.AllowHost(t, h), `${h} allowed: helpers can reach it within a minute or two`)(); };
   const list = el('ul', 'gs-hosts');
   for (const h of eg.hosts || []) {
     const li = el('li');
@@ -5166,7 +5300,7 @@ function advancedTab(t, gs, h, g, f) {
       sb.append(el('p', '', 'On. New helpers run under gVisor, a separate kernel between them and this machine: a helper that breaks out of its container still can’t reach the machine itself.'),
         gsRow(gsBtn('Turn off', async () => {
           if (!(await ask({ title: 'Turn the sandbox off?', body: 'New helpers would share this machine’s kernel. They stay confined to their containers, but a container escape would reach the machine. Helpers already running keep their sandbox until they restart.', ok: 'Turn off', keep: 'Keep it on' }))) return;
-          gsAct(t, () => App.SetSandbox(t, false), 'Sandbox off for new helpers')();
+          await gsAct(t, () => App.SetSandbox(t, false), 'Sandbox off for new helpers')();
         })));
     } else if (h.sandboxAvailable) {
       sb.append(el('p', '', 'Off. Helpers run in ordinary containers: confined, but sharing this machine’s kernel. gVisor is installed here, so new helpers can run sealed off. Some tools run a little slower.'),
@@ -5197,7 +5331,7 @@ function advancedTab(t, gs, h, g, f) {
       el('p', 'hint', `Rule ${m.federation?.rule || ''} · organization ${m.federation?.organization || ''}`));
     if (m.leftover) fed.append(el('p', 'hint warn', 'An old key is still stored here, unused, where helpers could read it.'));
     fed.append(gsRow(
-      m.leftover ? gsBtn('Remove the old key', async () => { if (await ask({ title: 'Remove the stored key?', body: 'Helpers keep signing in through federation. To go back to a key later, sign in again.', ok: 'Remove', keep: 'Keep' })) gsAct(t, () => App.RemoveStoredKey(t), 'Key removed')(); }) : null,
+      m.leftover ? gsBtn('Remove the old key', async () => { if (await ask({ title: 'Remove the stored key?', body: 'Helpers keep signing in through federation. To go back to a key later, sign in again.', ok: 'Remove', keep: 'Keep' })) await gsAct(t, () => App.RemoveStoredKey(t), 'Key removed')(); }) : null,
       gsBtn('Turn off federation', gsAct(t, () => App.ClearFederation(t), 'Federation off: helpers use a stored key')),
     ));
   } else {
@@ -5244,7 +5378,7 @@ function advancedTab(t, gs, h, g, f) {
 // fedSteps is what the Claude Console asks for, read from the greenhouse
 // itself, each value with its own copy button: no command line needed.
 async function fedSteps(t, box) {
-  box.replaceChildren(el('p', 'hint', 'Reading this greenhouse’s identity…'));
+  box.replaceChildren(pageLoading('Reading this greenhouse’s identity…'));
   let f;
   try { f = await App.FederationSetup(t); } catch (err) {
     box.replaceChildren(el('p', 'hint warn', `Couldn’t read this greenhouse’s identity: ${friendly(err)}`));
@@ -5565,7 +5699,7 @@ function runsTab(t) {
 async function fillRuns(list, key, t) {
   let r = state.runs[key];
   if (r) drawRuns(list, key, t, r);
-  else list.append(el('p', 'hint', 'Reading runs…'));
+  else list.append(pageLoading('Reading runs…'));
   if (!r || Date.now() - r.at > 4000) {
     r = await readRuns(key, t);
     if (list.isConnected) drawRuns(list, key, t, r);
@@ -5669,7 +5803,7 @@ function runForm(t, redraw, done) {
   const st = runForms[key];
   const sec = el('div', 'run-form');
   if (!st.books) {
-    sec.append(el('p', 'hint', 'Reading playbooks…'));
+    sec.append(pageLoading('Reading playbooks…'));
     App.Playbooks(t).then((b) => { st.books = b || []; st.playbook = st.playbook || st.books.find(usable)?.name; redraw(true); })
       .catch((e) => { st.books = []; st.err = friendly(e); redraw(true); });
     return sec;
@@ -5944,7 +6078,7 @@ function mapFound() {
   head.append(el('h2', '', 'Also in your clusters'), again);
   sec.append(head);
   const fr = mapState.found;
-  if (!fr) { sec.append(el('p', 'hint', 'Looking through your clusters for other greenhouses…')); return sec; }
+  if (!fr) { sec.append(pageLoading('Looking through your clusters for other greenhouses…')); return sec; }
   const list = fr.found || [];
   if (!list.length) sec.append(el('p', 'hint', 'No other greenhouses found in the clusters you reach.'));
   for (const f of list) {
@@ -6204,10 +6338,22 @@ for (const b of document.querySelectorAll('#new-source button')) b.onclick = () 
 // helper can reach are ticked when a folder is sent along; ones that send
 // a key, or run as a program here, can't go and say why.
 const MCP_WHY = { key: 'sends a key from your settings, which stays on this Mac', local: 'runs as a program on this Mac' };
+// macMCP reads the Mac's MCP servers for a folder once while a read is
+// on its way: the dialog asks again as you switch source, and a second
+// ask mustn't start a second read.
+let macMCPRead = { dir: null, p: null, at: 0 };
+function macMCP(dir) {
+  if (macMCPRead.dir === dir && macMCPRead.p && performance.now() - macMCPRead.at < 2000) return macMCPRead.p;
+  macMCPRead = { dir, at: performance.now(), p: App.MacMCPServers(dir) };
+  return macMCPRead.p;
+}
 async function showMCP() {
   const box = $('#new-mcp');
   let list = [];
-  try { list = (await App.MacMCPServers(newFolder?.path || '')) || []; } catch {}
+  // Usually instant; a slow read says so instead of the field popping in.
+  const slow = setTimeout(() => { $('#new-mcp-field').hidden = false; box.replaceChildren(loadingLine('Reading the MCP servers on this Mac…')); }, 150);
+  try { list = (await macMCP(newFolder?.path || '')) || []; } catch {}
+  clearTimeout(slow);
   $('#new-mcp-field').hidden = !list.length;
   const ticked = $('#new-form').dataset.source === 'folder';
   // Filling the list isn't something you entered: keep "unchanged" true.
@@ -6328,6 +6474,10 @@ $('#new-form').onsubmit = async (e) => {
   $('#new-dialog').close();
   const t = targetOf(d.garden);
   rememberAgent(d.garden, d.agent || '');
+  // The dialog is gone: the tray says a helper is on its way until the
+  // greenhouse has it.
+  let ended;
+  activity(`Starting a helper in ${gardenName(t)}`, new Promise((ok) => { ended = ok; }));
   try {
     const task = (d.task || '').trim();
     const req = { task, repo: fromMac ? '' : d.repo, dir: fromMac ? newFolder.path : '', continue: fromMac && $('#new-continue').checked, mcp: pickedMCP($('#new-mcp')), agent: d.agent, model: d.model, image: d.image, cpu: d.cpu || '', memory: d.memory || '', sandbox: d.sandbox || '', channel: d.channel || '' };
@@ -6354,7 +6504,7 @@ $('#new-form').onsubmit = async (e) => {
     await refresh();
     // No task: a blank session, so open straight into its terminal.
     select(keyOf(t), name, task || fromMac ? 'chat' : 'terminal');
-  } catch (err) { toast(friendly(err), true); }
+  } catch (err) { toast(friendly(err), true); } finally { ended(); }
 };
 
 /* Add a garden: a short guided flow */

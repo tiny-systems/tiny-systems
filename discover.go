@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"sort"
+	"sync"
 	"time"
 
 	"github.com/tiny-systems/tiny/pkg/fleet"
@@ -42,15 +43,35 @@ func (a *App) Discover() DiscoverResult {
 		}
 	}
 	sort.Strings(contexts)
-	for _, kc := range contexts {
-		ctx, cancel := context.WithTimeout(a.ctx, 20*time.Second)
-		found, err := fleet.Discover(ctx, kc)
-		cancel()
-		if err != nil {
-			res.Errors[kc] = plainError(err)
+	// Clusters are asked side by side, and one that can't be reached is
+	// skipped after the short reachability check instead of holding the
+	// rest up for the client's own timeout.
+	type answer struct {
+		found []fleet.Found
+		err   error
+	}
+	answers := make([]answer, len(contexts))
+	var wg sync.WaitGroup
+	for i, kc := range contexts {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := a.reachable(Target{Context: kc}); err != nil {
+				answers[i].err = err
+				return
+			}
+			ctx, cancel := context.WithTimeout(a.ctx, 20*time.Second)
+			defer cancel()
+			answers[i].found, answers[i].err = fleet.Discover(ctx, kc)
+		}()
+	}
+	wg.Wait()
+	for i, kc := range contexts {
+		if answers[i].err != nil {
+			res.Errors[kc] = plainError(answers[i].err)
 			continue
 		}
-		for _, f := range found {
+		for _, f := range answers[i].found {
 			if !have[kc+"/"+f.Namespace] {
 				res.Found = append(res.Found, FoundGreenhouse{Context: kc, Namespace: f.Namespace, Version: f.Version, Helpers: f.Helpers})
 			}

@@ -1,0 +1,97 @@
+package main
+
+import (
+	"crypto/tls"
+	"fmt"
+	"net"
+	"net/url"
+	"time"
+
+	"k8s.io/client-go/tools/clientcmd"
+)
+
+// A greenhouse that can't be reached used to cost every call to it the
+// Kubernetes client's own patience: 30 s for the helper list, two
+// minutes for Health, while the window waited. Before any call, the
+// greenhouse's API server is asked for a TLS handshake with a short
+// deadline; one that doesn't finish it fails the call at once. A Lima VM
+// whose guest has hung still accepts on its forwarded port and drops the
+// connection, so a TCP connect alone isn't enough.
+
+const (
+	probeTimeout = 3 * time.Second
+	reachOK      = 15 * time.Second // how long a good answer is trusted
+	reachBad     = 4 * time.Second  // how soon a bad one is asked again
+)
+
+type reachState struct {
+	at  time.Time
+	err error
+}
+
+// reachable says whether t's API server answers, from a short cache.
+func (a *App) reachable(t Target) error {
+	key := t.Context + "/" + t.Namespace
+	a.mu.Lock()
+	r, ok := a.reach[key]
+	a.mu.Unlock()
+	if ok && (r.err == nil && time.Since(r.at) < reachOK || r.err != nil && time.Since(r.at) < reachBad) {
+		return r.err
+	}
+	server, proxied := contextServer(t.Context)
+	var err error
+	if server != "" && !proxied {
+		if perr := probeAPI(apiAddr(server), probeTimeout); perr != nil {
+			err = fmt.Errorf("%s can't be reached: its API server at %s doesn't answer (%v)", t.Context, apiAddr(server), perr)
+		}
+	}
+	a.mu.Lock()
+	if a.reach == nil {
+		a.reach = map[string]reachState{}
+	}
+	a.reach[key] = reachState{at: time.Now(), err: err}
+	a.mu.Unlock()
+	return err
+}
+
+// contextServer is the API server URL of a kubeconfig context, and
+// whether it's reached through a proxy (then it isn't probed directly).
+func contextServer(name string) (string, bool) {
+	raw, err := clientcmd.NewDefaultClientConfigLoadingRules().Load()
+	if err != nil {
+		return "", false
+	}
+	c, ok := raw.Contexts[name]
+	if !ok {
+		return "", false
+	}
+	cl, ok := raw.Clusters[c.Cluster]
+	if !ok {
+		return "", false
+	}
+	return cl.Server, cl.ProxyURL != ""
+}
+
+// apiAddr is host:port of a server URL, with https' port by default.
+func apiAddr(server string) string {
+	u, err := url.Parse(server)
+	if err != nil || u.Host == "" {
+		return server
+	}
+	if u.Port() != "" {
+		return u.Host
+	}
+	return net.JoinHostPort(u.Hostname(), "443")
+}
+
+// probeAPI finishes a TLS handshake with addr within timeout. Nothing is
+// sent after it: this only asks whether a server is there, so the
+// certificate isn't checked here (the real client checks it).
+func probeAPI(addr string, timeout time.Duration) error {
+	d := &net.Dialer{Timeout: timeout}
+	c, err := tls.DialWithDialer(d, "tcp", addr, &tls.Config{InsecureSkipVerify: true}) //nolint:gosec // liveness probe only; no data is exchanged
+	if err != nil {
+		return err
+	}
+	return c.Close()
+}

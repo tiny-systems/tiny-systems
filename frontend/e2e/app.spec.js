@@ -1788,3 +1788,29 @@ test('plan rings say their number only near the limit, so the greenhouse name fi
   const b = g.locator('.gn b');
   expect(await b.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
 });
+
+test('waking a greenhouse says so the whole time, through the list redrawing', async ({ page }) => {
+  await page.goto('/?asleep=1');
+  await openGreenhouses(page);
+  const row = page.locator('.gv-row').first();
+  await expect(row.locator('.pill')).toHaveText('Asleep', { timeout: 15000 });
+  await row.getByRole('button', { name: 'Wake' }).click();
+  const wake = row.getByRole('button', { name: /Wake/ });
+  await expect(wake).toHaveAttribute('aria-busy', 'true');
+  await expect(row.locator('.pill')).toHaveText('Waking…');
+  // Past a list redraw (every 2.5 s) it is still busy, and says for how long.
+  await page.waitForTimeout(3200);
+  await expect(wake).toHaveAttribute('aria-busy', 'true');
+  await expect(wake).toHaveAttribute('data-elapsed', /^\ds$/);
+  await expect(page.locator('#toast')).toContainText('is awake', { timeout: 5000 });
+  await expect(row.locator('.pill')).toHaveText('Awake', { timeout: 5000 });
+});
+
+test('work whose button has gone shows in the activity tray until it ends', async ({ page }) => {
+  await page.goto('/?select=s-sorrel&slowall=1500');
+  await page.locator('.tabbar .icon-btn[aria-label=More]').click();
+  await page.locator('#menu').getByRole('button', { name: 'Pause' }).click();
+  const item = page.locator('#activity .activity-item');
+  await expect(item).toContainText('Pause…');
+  await expect(item).toHaveCount(0, { timeout: 5000 });
+});

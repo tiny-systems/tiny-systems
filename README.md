@@ -151,6 +151,15 @@ picked.
   only Code Assist Standard and Enterprise accounts can still sign in that
   way.) When Gemini asks before running a command, the helper's chat shows
   the command with **Allow once** and **Decline**.
+- **Every click answers.** A button whose work takes a moment spins, then
+  shows how long it has been going, and can't be clicked twice; the state
+  survives the list redrawing. Work whose button has gone (a menu item, a
+  closed dialog) shows in a tray at the bottom right until it ends.
+  Loading lists, pages and folders show a spinner or a placeholder. A
+  greenhouse that doesn't answer fails in three seconds, and **Wake**
+  restarts a local VM that hung while the Mac slept. `e2e/feedback.spec.js`
+  clicks every button on every screen with a slow backend and fails if
+  any work runs without saying so.
 - **A greenhouse's page.** Click a greenhouse's name (in the list or on Greenhouses)
   to open its own page: how busy its computer is (processor, memory,
   disk) and its helpers with what each uses. What needs a look (an

@@ -93,7 +93,32 @@ func (a *App) Local() LocalStatus {
 
 // StartVM starts a stopped local VM (Lima VMs don't start with the Mac).
 func (a *App) StartVM(name string) error {
-	return a.limaRun(5*time.Minute, "start", "--tty=false", vmPrefix+name)
+	vm := vmPrefix + name
+	return vmWaker{
+		status: func() string {
+			for _, v := range a.Local().VMs {
+				if v.Name == name {
+					return v.Status
+				}
+			}
+			return ""
+		},
+		answers: func() error {
+			server, _ := contextServer(name)
+			if server == "" {
+				return nil // nothing to ask; Lima's word will do
+			}
+			return probeAPI(apiAddr(server), probeTimeout)
+		},
+		lima: func(args ...string) error {
+			if args[0] == "start" {
+				args = append(args, "--tty=false")
+			}
+			return a.limaRun(5*time.Minute, append(args, vm)...)
+		},
+		every: 2 * time.Second,
+		limit: 2 * time.Minute,
+	}.wake()
 }
 
 // StopVM stops a local VM; its sessions pause until it starts again.
@@ -285,4 +310,43 @@ func (a *App) SetSandbox(t Target, on bool) error {
 		}
 		return c.SandboxOff(ctx)
 	})
+}
+
+// vmWaker wakes a local VM. Its parts are functions so the steps can be
+// tested without Lima.
+type vmWaker struct {
+	status  func() string // Lima's word for the VM: Running, Stopped, ...
+	answers func() error  // nil once Kubernetes inside answers
+	lima    func(args ...string) error
+	every   time.Duration // how often to ask while it boots
+	limit   time.Duration // how long Kubernetes may take to answer
+}
+
+// wake starts the VM and returns once Kubernetes inside answers. A VM
+// Lima calls Running that doesn't answer has hung (it happens after the
+// Mac sleeps); `limactl start` does nothing to it, so it's stopped hard
+// first.
+func (w vmWaker) wake() error {
+	if w.status() == "Running" {
+		if w.answers() == nil {
+			return nil
+		}
+		if err := w.lima("stop", "-f"); err != nil {
+			return err
+		}
+	}
+	if err := w.lima("start"); err != nil {
+		return err
+	}
+	deadline := time.Now().Add(w.limit)
+	for {
+		err := w.answers()
+		if err == nil {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("the VM started, but Kubernetes inside it hasn't answered after %s: %v", w.limit.Round(time.Second), err)
+		}
+		time.Sleep(w.every)
+	}
 }

@@ -60,6 +60,9 @@
     if (peerTo && d.transcripts?.[peerTo.name]) d.transcripts[peerTo.name].version += '-peer';
     // ?remote=1 shows the demo garden as one on another computer (tests).
     if (params.get('remote')) for (const g of d.gardens || []) { g.local = false; g.vmStatus = ''; g.where = 'garden.example'; }
+    // ?asleep=1 (tests): the greenhouse on this Mac is asleep until Wake,
+    // which takes a few seconds, like a VM booting.
+    if (params.get('asleep')) { state.asleep = true; for (const g of d.gardens || []) g.vmStatus = 'Stopped'; }
     return d;
   });
   let state = null;
@@ -151,7 +154,7 @@
     // ?slowfleet=1 (tests): the greenhouse takes 2 s to answer, like a far one.
     // ?fleetfail=N (tests): the first N asks fail, as a greenhouse on the
     // network does while macOS checks a freshly updated app.
-    Fleet: async (t) => { await ready; if (t?.context === OFFICE.context) return clone({ target: OFFICE, rows: office.rows, readAt: new Date().toLocaleTimeString() }); if ((state.fleetFails = (state.fleetFails || 0) + 1) <= Number(params.get('fleetfail') || 0)) return { error: 'dial tcp 192.168.31.76:6443: connect: no route to host', rows: [] }; if (params.get('slowfleet') && !state.fleetOnce) { state.fleetOnce = true; await new Promise((ok) => setTimeout(ok, 2000)); } recount(); return clone({ ...state.fleet, readAt: new Date().toLocaleTimeString() }); },
+    Fleet: async (t) => { await ready; if (state.asleep) return { target: t, error: 'dial tcp 127.0.0.1:6443: connect: connection refused', rows: [] }; if (t?.context === OFFICE.context) return clone({ target: OFFICE, rows: office.rows, readAt: new Date().toLocaleTimeString() }); if ((state.fleetFails = (state.fleetFails || 0) + 1) <= Number(params.get('fleetfail') || 0)) return { error: 'dial tcp 192.168.31.76:6443: connect: no route to host', rows: [] }; if (params.get('slowfleet') && !state.fleetOnce) { state.fleetOnce = true; await new Promise((ok) => setTimeout(ok, 2000)); } recount(); return clone({ ...state.fleet, readAt: new Date().toLocaleTimeString() }); },
     Gardens: async () => { await ready; return clone(state.gardens); },
     // ?slowhealth=1: a greenhouse that takes a while to answer.
     Health: async () => { await ready; if (params.get('slowhealth')) await new Promise((r) => setTimeout(r, 1500)); return clone(state.health); },
@@ -567,9 +570,29 @@
     SignIn: notInDemo,
     // Takes a moment, like a real one, so the busy state shows.
     UpgradeRuntime: async () => { await new Promise((ok) => setTimeout(ok, 800)); },
-    StartVM: notInDemo,
+    StartVM: async () => { if (!state.asleep) throw new Error('The VM runs on your Mac, not in this demo.'); await new Promise((ok) => setTimeout(ok, 4000)); state.asleep = false; for (const g of state.gardens || []) g.vmStatus = 'Running'; },
     StopVM: notInDemo,
     Install: notInDemo,
     InstallLocal: notInDemo,
   } } };
+
+  // ?slowall=MS (tests): every backend call takes MS longer, like a far
+  // greenhouse; a test can also set window.__slow once the page is up.
+  // window.__calls records each call (name, start, end) so a test can tell
+  // what a click started and whether the page said so while it ran.
+  window.__calls = [];
+  const slow = Number(params.get('slowall') || 0);
+  const api = window.go.main.App;
+  for (const name of Object.keys(api)) {
+    const f = api[name];
+    api[name] = async (...args) => {
+      const c = { name, start: performance.now(), end: 0 };
+      window.__calls.push(c);
+      try {
+        const ms = window.__slow ?? slow;
+        if (ms) await new Promise((ok) => setTimeout(ok, ms));
+        return await f(...args);
+      } finally { c.end = performance.now(); }
+    };
+  }
 })();
