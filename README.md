@@ -153,6 +153,7 @@ picked.
   takes it back. In this version everyone with access to a greenhouse is
   trusted: anyone there can see which helpers are open and send them
   requests, and there are no invitations or per-person permissions yet.
+- **Tooltips** show at once on hover, in the app's own style.
 - **Greenhouses** (under Settings). A small amber dot on a greenhouse's tile and its Advanced tab means its runtime needs **Update runtime**. Add a greenhouse on this Mac or on another computer, see how
   each one is doing (disk, memory, runtime version, sign-in), with the fix
   beside what's wrong: start a stopped VM, upgrade the runtime, copy the

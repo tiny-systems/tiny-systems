@@ -172,6 +172,8 @@ body.resizing { cursor: col-resize; user-select: none; }
 .chan-new { display: flex; flex-direction: column; gap: 12px; padding: 22px; width: min(520px, 92vw); }
 .chan-new h2 { margin: 0; }
 .sv-tabs { margin: 0 0 12px; }
+/* Page tabs sit in the title bar row: clear the window buttons. */
+.gardens-view .sv-tabs { padding: 6px 32px 0; }
 .hint.warn { color: var(--amber); }
 .row {
   width: 100%; display: grid; grid-template-columns: 36px 1fr auto; gap: 1px 10px; align-items: center;
@@ -1423,3 +1425,8 @@ h1 .tip-btn { width: 18px; height: 18px; font-size: var(--fs-1); margin-left: 8p
   .rq-grid { grid-template-columns: 1fr; margin: 0 16px; }
   .rq-msg, .rq-msg.mine { margin: 0; }
 }
+
+/* Instant tooltips: shown on hover at once, in the app's own style, in
+   place of the browser's slow native ones. */
+#tip { position: fixed; z-index: 1000; max-width: 320px; padding: 5px 8px; border-radius: 6px; background: var(--raised); color: var(--text); border: 1px solid var(--line-2); font-size: var(--fs-2); line-height: 1.35; pointer-events: none; box-shadow: 0 4px 14px #0006; white-space: pre-line; }
+#tip[hidden] { display: none; }

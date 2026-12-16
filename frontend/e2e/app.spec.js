@@ -2033,3 +2033,28 @@ test('an answered draft leaves the thread at once, even with a read already unde
   await expect(thread.locator('.ask-card.draft')).toHaveCount(0, { timeout: 1500 });
   await page.evaluate(() => window.__release('fleet'));
 });
+
+test('tooltips show at once, styled, and leave the title in place afterwards', async ({ page }) => {
+  await page.goto('/');
+  const tile = page.locator('.rail-tile:not(.add)').first();
+  const label = await tile.getAttribute('title');
+  await tile.hover();
+  const tip = page.locator('#tip');
+  await expect(tip).toBeVisible({ timeout: 300 });
+  await expect(tip).toHaveText(label);
+  // While shown, the native tooltip is held back.
+  await expect(tile).not.toHaveAttribute('title', /./);
+  await page.mouse.move(600, 400);
+  await expect(tip).toBeHidden();
+  await expect(tile).toHaveAttribute('title', label);
+});
+
+test('page tabs clear the window buttons', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('.rail-btn[data-view=settings]').click();
+  const first = page.locator('#sv .sv-tabs .gp-tab').first();
+  const box = await first.boundingBox();
+  // The traffic lights end about 78px from the window's left edge.
+  expect(box.x).toBeGreaterThanOrEqual(84);
+});
+

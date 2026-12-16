@@ -8,6 +8,44 @@ import { agentMark, AGENT_NAME } from './agents.js';
 import { tipParts, tipsReset } from './tips.js';
 
 const $ = (s) => document.querySelector(s);
+
+/* Instant tooltips. While the pointer is over an element with a title,
+   its title moves aside (so the slow native tooltip never comes) and
+   #tip shows it at once; leaving puts the title back. */
+const tipEl = Object.assign(document.createElement('div'), { id: 'tip', hidden: true });
+tipEl.setAttribute('role', 'tooltip');
+document.addEventListener('DOMContentLoaded', () => document.body.append(tipEl));
+if (document.body) document.body.append(tipEl);
+let tipFor = null;
+function hideTip() {
+  if (tipFor && tipFor.dataset.heldTitle != null) { tipFor.setAttribute('title', tipFor.dataset.heldTitle); delete tipFor.dataset.heldTitle; }
+  tipFor = null;
+  tipEl.hidden = true;
+}
+document.addEventListener('mouseover', (e) => {
+  const t = e.target.closest?.('[title]');
+  if (!t || t === tipFor) return;
+  const text = t.getAttribute('title');
+  hideTip();
+  if (!text) return;
+  tipFor = t;
+  t.dataset.heldTitle = text;
+  t.removeAttribute('title');
+  tipEl.textContent = text;
+  tipEl.hidden = false;
+  const r = t.getBoundingClientRect();
+  const w = tipEl.offsetWidth, h = tipEl.offsetHeight;
+  let x = r.left + r.width / 2 - w / 2, y = r.bottom + 6;
+  if (y + h > innerHeight - 4) y = r.top - h - 6;
+  // A narrow rail button: beside it reads better than under it.
+  if (r.width < 64 && r.left < 70) { x = r.right + 8; y = r.top + r.height / 2 - h / 2; }
+  tipEl.style.left = `${Math.max(4, Math.min(x, innerWidth - w - 4))}px`;
+  tipEl.style.top = `${Math.max(4, y)}px`;
+});
+document.addEventListener('mouseout', (e) => { if (tipFor && !tipFor.contains(e.relatedTarget)) hideTip(); });
+for (const ev of ['mousedown', 'keydown', 'scroll', 'blur']) window.addEventListener(ev, hideTip, true);
+// A redraw that replaces the hovered element takes its tooltip away.
+setInterval(() => { if (tipFor && !tipFor.isConnected) { tipFor = null; tipEl.hidden = true; } }, 250);
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
