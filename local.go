@@ -72,6 +72,9 @@ func limactl() (string, error) {
 
 // Local reports Lima and the app's VMs.
 func (a *App) Local() LocalStatus {
+	if !localVMSupported(macOSVersion()) {
+		return LocalStatus{Hint: localVMNeedsNewerMac}
+	}
 	bin, err := limactl()
 	if err != nil {
 		return LocalStatus{Hint: err.Error()}
@@ -146,6 +149,9 @@ func (a *App) limaRun(timeout time.Duration, args ...string) error {
 func (a *App) InstallLocal(req LocalInstallRequest) error {
 	if !regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`).MatchString(req.Name) {
 		return errors.New("name: lowercase letters, digits and dashes")
+	}
+	if !localVMSupported(macOSVersion()) {
+		return errors.New(localVMNeedsNewerMac)
 	}
 	bin, err := limactl()
 	if err != nil {

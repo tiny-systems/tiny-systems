@@ -18,7 +18,7 @@
         <key>CFBundleIconFile</key>
         <string>iconfile</string>
         <key>LSMinimumSystemVersion</key>
-        <string>13.0</string>
+        <string>12.0</string>
         <key>NSMicrophoneUsageDescription</key>
         <string>Voice input: speak a message to a helper instead of typing it.</string>
         <key>NSSpeechRecognitionUsageDescription</key>

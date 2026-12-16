@@ -6,7 +6,7 @@ holds your keys. This is the Mac app. The engine underneath is
 [tiny](https://github.com/tiny-systems/tiny).
 
 **[Download for macOS](https://github.com/tiny-systems/tiny-systems/releases/latest/download/Tiny-Systems.dmg)**
-(macOS 13 or later, Apple silicon or Intel). Open the disk image and drag
+(macOS 12 or later, Apple silicon or Intel; a greenhouse on the Mac itself needs macOS 13). Open the disk image and drag
 Tiny Systems to Applications. Or with Homebrew:
 
 ```sh

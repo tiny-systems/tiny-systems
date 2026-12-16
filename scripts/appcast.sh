@@ -45,7 +45,7 @@ cat >"$out" <<XML
       <pubDate>$(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S +0000')</pubDate>
       <sparkle:version>${version}</sparkle:version>
       <sparkle:shortVersionString>${version}</sparkle:shortVersionString>
-      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <sparkle:minimumSystemVersion>12.0</sparkle:minimumSystemVersion>
       <sparkle:fullReleaseNotesLink>https://github.com/tiny-systems/tiny-systems/releases/tag/v${version}</sparkle:fullReleaseNotesLink>
       <description><![CDATA[${notes}]]></description>
       <enclosure url="${url}" type="application/octet-stream" ${enclosure}/>
