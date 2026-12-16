@@ -201,6 +201,8 @@ export function Restart(arg1:main.Target,arg2:string):Promise<void>;
 
 export function Resume(arg1:main.Target,arg2:string):Promise<void>;
 
+export function Retry(arg1:main.Target):Promise<void>;
+
 export function Runs(arg1:main.Target):Promise<Array<fleet.RunView>>;
 
 export function SaveFile(arg1:main.Target,arg2:string,arg3:string):Promise<string>;
