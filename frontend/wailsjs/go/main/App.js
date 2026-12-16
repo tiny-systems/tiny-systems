@@ -470,8 +470,8 @@ export function SetHelperChannel(arg1, arg2, arg3) {
   return window['go']['main']['App']['SetHelperChannel'](arg1, arg2, arg3);
 }
 
-export function SetHelperMCP(arg1, arg2, arg3, arg4) {
-  return window['go']['main']['App']['SetHelperMCP'](arg1, arg2, arg3, arg4);
+export function SetHelperMCP(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['main']['App']['SetHelperMCP'](arg1, arg2, arg3, arg4, arg5);
 }
 
 export function SetKeepGoing(arg1, arg2, arg3) {

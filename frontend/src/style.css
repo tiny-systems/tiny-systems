@@ -1440,3 +1440,7 @@ h1 .tip-btn { width: 18px; height: 18px; font-size: var(--fs-1); margin-left: 8p
 .kf-info .warn, .kf-done .warn { color: var(--amber); }
 .kf-done p { margin: 6px 0; }
 .kf-done .ok { color: var(--leaf); }
+
+/* An MCP server typed in by address: name, then its https address. */
+.mcp-typed { display: grid; grid-template-columns: 140px 1fr; gap: 8px; }
+.mcp-typed .hint { grid-column: 1 / -1; margin: 0; }

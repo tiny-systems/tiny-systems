@@ -86,7 +86,10 @@ picked.
   show under the conversation, and failures go back to the helper in one
   click.
   **… → MCP servers…** gives a helper MCP servers from this Mac (New helper
-  offers them too) and signs it in to them through your browser.
+  offers them too), or one you type in with **Add by address** (a name and
+  its https:// address; its site joins the greenhouse's allowed sites), and
+  signs it in to them through your browser: the sign-in runs in the
+  helper, and its login stays there.
   **… → Schedule a message…** sends a helper the same message every day,
   on weekdays, once a week or every few hours, from the greenhouse itself.
   Rings beside each greenhouse's name show how much of its Claude and ChatGPT
