@@ -62,7 +62,14 @@ func (a *App) Discover() DiscoverResult {
 			}
 			ctx, cancel := context.WithTimeout(a.ctx, 20*time.Second)
 			defer cancel()
-			answers[i].found, answers[i].err = fleet.Discover(ctx, kc)
+			// Through the app's own route (the built-in Tailscale when the
+			// cluster is on the tailnet), as every other call goes.
+			c, err := a.connect(kc, "default")
+			if err != nil {
+				answers[i].err = err
+				return
+			}
+			answers[i].found, answers[i].err = fleet.DiscoverWith(ctx, c.Kube.Client)
 		}()
 	}
 	wg.Wait()

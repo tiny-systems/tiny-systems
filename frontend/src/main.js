@@ -5142,6 +5142,13 @@ async function renderGardenPage(g) {
   if (asleep) {
     const n = el('div', 'gp-notes');
     n.append(el('div', 'gv-note', g.local ? 'This greenhouse’s computer is asleep. Wake it to see and start helpers.' : `Can’t reach this greenhouse: ${f.error}`));
+    // After a network change (a Tailscale share accepted, a VPN joined):
+    // ask again now instead of waiting for the next check.
+    n.append(gsRow(gsBtn('Try again', () => run(null, async () => {
+      try { await App.Retry(t); toast(`${gardenName(t)} answers`); } catch (e) { toast(`Still can’t reach ${gardenName(t)}: ${friendly(e)}`, true); }
+      await refresh();
+      renderGardens();
+    }))));
     out.push(n);
   }
   if (!asleep) {

@@ -389,6 +389,7 @@
       try { localStorage.setItem('demo-presets', JSON.stringify(JSON.parse(localStorage.getItem('demo-presets') || '[]').filter((x) => x.name !== name))); } catch { /* nothing kept */ }
     },
     PickFolder: notInDemo,
+    Retry: async () => { await new Promise((r) => setTimeout(r, 300)); if (params.get('fleetfail')) throw new Error('its API server doesn’t answer'); return null; },
     // A greenhouse from a file someone sent: the demo "picks" Yuliya's.
     PickKubeconfig: async () => '/Users/you/Downloads/yuliya-oci.kubeconfig',
     ReadKubeconfig: async (path) => ({ path, contexts: [{ context: 'oci', server: 'https://100.111.238.30:6443', user: 'yuliya-oci', namespace: 'tiny', known: false }] }),

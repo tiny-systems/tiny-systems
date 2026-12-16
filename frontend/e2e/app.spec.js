@@ -2098,3 +2098,14 @@ test('an MCP server is added to a helper by its address, with no Claude Code on 
   await expect(row).toContainText('mcp.lumistack.example');
 });
 
+test('an unreachable greenhouse has Try again, which asks at once and says the outcome', async ({ page }) => {
+  await page.goto('/?asleep=1&fleetfail=999');
+  await openGreenhouses(page);
+  await page.locator('#gv-rows .glink').first().click();
+  const again = page.locator('#gp').getByRole('button', { name: 'Try again' });
+  await expect(again).toBeVisible();
+  await again.click();
+  await expect(again).toHaveAttribute('aria-busy', 'true');
+  await expect(page.locator('.toast', { hasText: 'Still can’t reach' })).toBeVisible();
+});
+

@@ -90,3 +90,18 @@ func apiAddr(server string) string {
 func probeAPI(addr string, timeout time.Duration) error {
 	return probeAPIWith((&net.Dialer{}).DialContext, addr, timeout)
 }
+
+// Retry forgets what's known about t's reachability and its client, then
+// asks again at once: the Try again button on an unreachable greenhouse,
+// for after a network change (a Tailscale share accepted, a VPN joined).
+func (a *App) Retry(t Target) error {
+	key := t.Context + "/" + t.Namespace
+	a.mu.Lock()
+	delete(a.reach, key)
+	delete(a.stores, key)
+	a.mu.Unlock()
+	if isDemo(t) {
+		return nil
+	}
+	return a.reachable(t)
+}

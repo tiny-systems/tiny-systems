@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"net"
 	"net/http/httptest"
 	"strings"
@@ -89,5 +90,16 @@ func TestAPIAddr(t *testing.T) {
 		if got := apiAddr(in); got != want {
 			t.Errorf("apiAddr(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// Try again asks afresh instead of returning the cached failure.
+func TestRetryForgetsTheCachedAnswer(t *testing.T) {
+	a := &App{reach: map[string]reachState{"__demo__/tiny": {at: time.Now(), err: errors.New("down")}}}
+	if err := a.Retry(Target{Context: "__demo__", Namespace: "tiny"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := a.reach["__demo__/tiny"]; ok {
+		t.Fatal("cached answer kept")
 	}
 }
