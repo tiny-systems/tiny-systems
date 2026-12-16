@@ -154,6 +154,35 @@ test('adding a greenhouse signs in with the Claude account when there is none to
   await expect(page.locator('input[name=token]')).toBeHidden();
 });
 
+test('settings: Tailscale signs the app in to the tailnet and out again', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#settings-btn').click();
+  const ts = page.locator('#sv .sv-card', { has: page.getByRole('heading', { name: 'Tailscale' }) });
+  await expect(ts).toContainText('without the Tailscale app');
+  await expect(ts.locator('.ts-status')).toHaveText('Not signed in');
+  const signIn = ts.getByRole('button', { name: 'Sign in' });
+  await signIn.click();
+  // Signing in takes a while (the browser): the button says it's working.
+  await expect(signIn).toHaveAttribute('aria-busy', 'true');
+  await expect(ts.locator('.ts-status')).toHaveText('Connected to example.ts.net as tiny-systems-demo (100.100.7.7)');
+  await expect(page.locator('#toast')).toContainText('On your tailnet');
+  await ts.getByRole('button', { name: 'Sign out' }).click();
+  await expect(ts.locator('.ts-status')).toHaveText('Not signed in');
+  await expect(ts.getByRole('button', { name: 'Sign in' })).toBeVisible();
+});
+
+test('adding a greenhouse over SSH can join it to the tailnet', async ({ page }) => {
+  await page.goto('/');
+  await openGreenhouses(page);
+  await page.locator('#add-garden').click();
+  await page.locator('.place').nth(1).click();
+  await page.locator('dialog[open] details.advanced summary').click();
+  const key = page.locator('input[name=tailscaleAuthKey]');
+  await expect(key).toBeVisible();
+  await expect(key).toHaveAttribute('type', 'password');
+  await expect(page.locator('a[href="https://login.tailscale.com/admin/settings/keys"]')).toBeVisible();
+});
+
 test('settings open from the gear on the rail, not the help menu', async ({ page }) => {
   await page.goto('/');
   await page.locator('#help').click();

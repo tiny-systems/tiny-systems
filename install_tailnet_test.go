@@ -1,0 +1,259 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+)
+
+// fakeShell records what the installer runs on the server. answer maps a
+// command prefix to its output; a "!" prefix in the output makes it fail.
+type fakeShell struct {
+	cmds   []string
+	stdins []string
+	answer func(cmd string) string
+}
+
+func (f *fakeShell) run(cmd string) (string, error) {
+	f.cmds = append(f.cmds, cmd)
+	out := ""
+	if f.answer != nil {
+		out = f.answer(cmd)
+	}
+	if strings.HasPrefix(out, "!") {
+		return "", errors.New(out[1:])
+	}
+	return out, nil
+}
+func (f *fakeShell) out(cmd string, sudo bool) (string, error) { return f.run(cmd) }
+func (f *fakeShell) stream(cmd string, sudo bool) error        { _, err := f.run(cmd); return err }
+func (f *fakeShell) feed(cmd, stdin string) (string, error) {
+	f.stdins = append(f.stdins, stdin)
+	return f.run(cmd)
+}
+
+const testKey = "tskey-auth-kTESTSECRET-0123456789abcdef"
+
+type sayLog []string
+
+func (s *sayLog) say(step, level, f string, args ...any) {
+	*s = append(*s, step+" "+level+" "+fmt.Sprintf(f, args...))
+}
+
+// The auth key travels to the server on stdin into a private file, is
+// read from that file by tailscale up, and is deleted after. It is never
+// in a command line (argv, ps, shell history) or an install event.
+func TestJoinTailnetKeepsKeyOutOfCommands(t *testing.T) {
+	var sh *fakeShell
+	sh = &fakeShell{answer: func(cmd string) string {
+		switch {
+		case strings.HasPrefix(cmd, "command -v tailscale"):
+			return ""
+		case strings.Contains(cmd, "mktemp"):
+			return "/tmp/tiny-ts.Ab12Cd"
+		case strings.HasPrefix(cmd, "tailscale ip -4"):
+			if strings.Contains(strings.Join(sh.cmds, "\n"), "tailscale up") {
+				return "100.88.1.2"
+			}
+			return "!not logged in"
+		}
+		return ""
+	}}
+	var log sayLog
+	ip, err := joinTailnet(sh, testKey, log.say)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ip != "100.88.1.2" {
+		t.Fatalf("ip %q", ip)
+	}
+	all := strings.Join(sh.cmds, "\n")
+	if strings.Contains(all, testKey) || strings.Contains(strings.Join(log, "\n"), testKey) {
+		t.Fatalf("key leaked:\n%s\n%s", all, strings.Join(log, "\n"))
+	}
+	if !strings.Contains(all, "curl -fsSL https://tailscale.com/install.sh | sh") {
+		t.Errorf("Tailscale not installed:\n%s", all)
+	}
+	if !strings.Contains(all, "tailscale up --auth-key=file:'/tmp/tiny-ts.Ab12Cd'") {
+		t.Errorf("tailscale up doesn't read the key from the file:\n%s", all)
+	}
+	if !strings.Contains(all, "rm -f '/tmp/tiny-ts.Ab12Cd'") {
+		t.Errorf("key file not removed:\n%s", all)
+	}
+	if len(sh.stdins) != 1 || strings.TrimSpace(sh.stdins[0]) != testKey {
+		t.Fatalf("stdin %q", sh.stdins)
+	}
+	if !strings.Contains(all, "umask 077") {
+		t.Errorf("key file not private:\n%s", all)
+	}
+}
+
+// A failing tailscale up that echoes the key back still never shows it,
+// and the key file is removed on the way out.
+func TestJoinTailnetFailureRedactsKey(t *testing.T) {
+	sh := &fakeShell{answer: func(cmd string) string {
+		switch {
+		case strings.HasPrefix(cmd, "command -v tailscale"):
+			return "/usr/bin/tailscale"
+		case strings.Contains(cmd, "mktemp"):
+			return "/tmp/tiny-ts.X"
+		case strings.HasPrefix(cmd, "tailscale up"):
+			return "!invalid key " + testKey
+		case strings.HasPrefix(cmd, "tailscale ip -4"):
+			return "!not logged in"
+		}
+		return ""
+	}}
+	var log sayLog
+	_, err := joinTailnet(sh, testKey, log.say)
+	if err == nil {
+		t.Fatal("no error")
+	}
+	if strings.Contains(err.Error(), testKey) || strings.Contains(strings.Join(log, "\n"), testKey) {
+		t.Fatalf("key in error %q / log %q", err, log)
+	}
+	if !strings.Contains(strings.Join(sh.cmds, "\n"), "rm -f '/tmp/tiny-ts.X'") {
+		t.Fatal("key file left behind after a failure")
+	}
+}
+
+// A server already on a tailnet keeps its settings: no tailscale up, no
+// key file.
+func TestJoinTailnetAlreadyJoined(t *testing.T) {
+	sh := &fakeShell{answer: func(cmd string) string {
+		switch {
+		case strings.HasPrefix(cmd, "command -v tailscale"):
+			return "/usr/bin/tailscale"
+		case strings.HasPrefix(cmd, "tailscale ip -4"):
+			return "100.70.0.9"
+		}
+		return ""
+	}}
+	var log sayLog
+	ip, err := joinTailnet(sh, testKey, log.say)
+	if err != nil || ip != "100.70.0.9" {
+		t.Fatalf("ip %q err %v", ip, err)
+	}
+	if len(sh.stdins) != 0 || strings.Contains(strings.Join(sh.cmds, "\n"), "tailscale up") {
+		t.Fatalf("ran up again: %q", sh.cmds)
+	}
+}
+
+// k3s's certificate names both the public address and the tailnet one.
+func TestK3sExecNamesTailnetAddress(t *testing.T) {
+	got := k3sExec(InstallRequest{Host: "203.0.113.7", APIPort: 6443}, "100.88.1.2")
+	if got != "server --write-kubeconfig-mode 600 --tls-san 203.0.113.7 --tls-san 100.88.1.2 --https-listen-port 6443" {
+		t.Fatal(got)
+	}
+	if got := k3sExec(InstallRequest{Host: "192.168.1.20", APIPort: 6443}, ""); got != "server --write-kubeconfig-mode 600 --tls-san 192.168.1.20 --https-listen-port 6443" {
+		t.Fatal(got)
+	}
+}
+
+const ociRules = `# Generated by iptables-save
+*filter
+:INPUT ACCEPT [0:0]
+:FORWARD ACCEPT [0:0]
+:OUTPUT ACCEPT [0:0]
+-A INPUT -m state --state RELATED,ESTABLISHED -j ACCEPT
+-A INPUT -p icmp -j ACCEPT
+-A INPUT -i lo -j ACCEPT
+-A INPUT -p udp --sport 123 -j ACCEPT
+-A INPUT -p tcp -m state --state NEW -m tcp --dport 22 -j ACCEPT
+-A INPUT -p tcp -m state --state NEW -m tcp --dport 2222 -j ACCEPT
+-A INPUT -j REJECT --reject-with icmp-host-prohibited
+COMMIT
+`
+
+// Only the port 22 ACCEPT lines are picked, never 2222 or other rules.
+func TestPublicSSHRules(t *testing.T) {
+	got := publicSSHRules(ociRules)
+	if len(got) != 1 || got[0] != "-A INPUT -p tcp -m state --state NEW -m tcp --dport 22 -j ACCEPT" {
+		t.Fatalf("%q", got)
+	}
+	if got := publicSSHRules(`-A INPUT -p tcp --dport 22 -m comment --comment "ssh in" -j ACCEPT`); len(got) != 0 {
+		t.Fatalf("a quoted rule can't be removed safely: %q", got)
+	}
+}
+
+// Closing public SSH removes the rule live and from the file, keeps a
+// backup, and only after checking tailscale0 is accepted.
+func TestClosePublicSSH(t *testing.T) {
+	sh := &fakeShell{answer: func(cmd string) string {
+		if strings.HasPrefix(cmd, "cat /etc/iptables/rules.v4") {
+			return ociRules
+		}
+		return ""
+	}}
+	var log sayLog
+	if err := closePublicSSH(sh, log.say); err != nil {
+		t.Fatal(err)
+	}
+	all := strings.Join(sh.cmds, "\n")
+	check := strings.Index(all, "iptables -C ts-input -i tailscale0 -j ACCEPT")
+	del := strings.Index(all, "iptables -D 'INPUT' '-p' 'tcp' '-m' 'state' '--state' 'NEW' '-m' 'tcp' '--dport' '22' '-j' 'ACCEPT'")
+	if check < 0 || del < 0 || check > del {
+		t.Fatalf("commands:\n%s", all)
+	}
+	for _, want := range []string{"cp -p /etc/iptables/rules.v4 /etc/iptables/rules.v4.bak-tiny", "grep -vxF -e '-A INPUT -p tcp -m state --state NEW -m tcp --dport 22 -j ACCEPT'"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("missing %q in:\n%s", want, all)
+		}
+	}
+	if strings.Contains(all, "2222") {
+		t.Errorf("touched another port:\n%s", all)
+	}
+	if !strings.Contains(strings.Join(log, "\n"), "ports ok") {
+		t.Errorf("log %q", log)
+	}
+}
+
+// Without tailscale's own accept rule, nothing is removed: closing port
+// 22 then could lock the owner out.
+func TestClosePublicSSHNeedsTailscaleRule(t *testing.T) {
+	sh := &fakeShell{answer: func(cmd string) string {
+		switch {
+		case strings.HasPrefix(cmd, "cat /etc/iptables/rules.v4"):
+			return ociRules
+		case strings.HasPrefix(cmd, "iptables -C ts-input"):
+			return "!no such rule"
+		}
+		return ""
+	}}
+	var log sayLog
+	if err := closePublicSSH(sh, log.say); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(strings.Join(sh.cmds, "\n"), "iptables -D") {
+		t.Fatalf("removed a rule anyway: %q", sh.cmds)
+	}
+	if !strings.Contains(strings.Join(log, "\n"), "ports warn") {
+		t.Fatalf("log %q", log)
+	}
+}
+
+// Elsewhere (no rules.v4), public ports are left as they were and the
+// log says so.
+func TestClosePublicSSHElsewhere(t *testing.T) {
+	sh := &fakeShell{}
+	var log sayLog
+	if err := closePublicSSH(sh, log.say); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(strings.Join(sh.cmds, "\n"), "iptables -D") {
+		t.Fatalf("%q", sh.cmds)
+	}
+	if l := strings.Join(log, "\n"); !strings.Contains(l, "left as they were") {
+		t.Fatalf("log %q", log)
+	}
+}
+
+// The auth key is never written to the app log via the request: its
+// String form, which the install log could print, hides it.
+func TestInstallRequestHidesKey(t *testing.T) {
+	r := InstallRequest{Name: "office", Host: "203.0.113.7", User: "ubuntu", TailscaleAuthKey: testKey}
+	if s := fmt.Sprintf("%v %+v", r, r); strings.Contains(s, testKey) {
+		t.Fatalf("%s", s)
+	}
+}

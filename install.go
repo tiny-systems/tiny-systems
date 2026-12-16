@@ -56,7 +56,22 @@ type InstallRequest struct {
 	// Token, when set instead, is a pasted Claude key to sign helpers in
 	// with. Stored like SignIn stores it; never logged.
 	Token string `json:"token,omitempty"`
+	// TailscaleAuthKey, when set, joins the computer to the user's tailnet
+	// and the greenhouse is reached at its tailnet address; then public SSH
+	// is closed where that can be done safely. Used once, never stored or
+	// logged.
+	TailscaleAuthKey string `json:"tailscaleAuthKey,omitempty"`
 }
+
+// String keeps the passwords, the Claude key and the Tailscale key out of
+// anything that prints a request.
+func (r InstallRequest) String() string {
+	return fmt.Sprintf("{name:%s host:%s port:%d user:%s namespace:%s gvisor:%v tailscale:%v}",
+		r.Name, r.Host, r.Port, r.User, r.Namespace, r.GVisor, r.TailscaleAuthKey != "")
+}
+
+// GoString is String for %#v.
+func (r InstallRequest) GoString() string { return r.String() }
 
 // InstallEvent is one line of progress, sent as "install:event".
 type InstallEvent struct {
@@ -150,12 +165,32 @@ func (a *App) install(ctx context.Context, req InstallRequest, emit func(Install
 		return nil, err
 	}
 
+	// addr is where this Mac reaches the greenhouse from now on: the
+	// computer's tailnet address when it joins one, else the one typed.
+	addr, tsIP := req.Host, ""
+	if key := strings.TrimSpace(req.TailscaleAuthKey); key != "" {
+		say("tailnet", "info", "joining your tailnet")
+		if tsIP, err = joinTailnet(r, key, say); err != nil {
+			return nil, err
+		}
+		say("tailnet", "info", "checking this Mac reaches %s over the tailnet", tsIP)
+		if err := a.waitTailnetSSH(ctx, tsIP, req.Port); err != nil {
+			return nil, fmt.Errorf("%s joined your tailnet as %s, but this Mac can't reach it there (%v). Sign in to Tailscale in Settings → General, or turn on the Tailscale app, then run setup again", req.Host, tsIP, err)
+		}
+		addr = tsIP
+		say("tailnet", "ok", "on your tailnet as %s", tsIP)
+	}
+
 	if have, _ := r.out("command -v k3s || true", false); have != "" {
 		say("k3s", "ok", "k3s is already installed; keeping it")
+		if tsIP != "" {
+			if err := addK3sSAN(r, tsIP, say); err != nil {
+				return nil, err
+			}
+		}
 	} else {
 		say("k3s", "info", "installing k3s (a couple of minutes)")
-		cmd := fmt.Sprintf("curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC=%s sh -",
-			shellQuote(fmt.Sprintf("server --write-kubeconfig-mode 600 --tls-san %s --https-listen-port %d", req.Host, apiPort(req))))
+		cmd := fmt.Sprintf("curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC=%s sh -", shellQuote(k3sExec(req, tsIP)))
 		if err := r.stream(cmd, true); err != nil {
 			return nil, fmt.Errorf("k3s install failed: %w", err)
 		}
@@ -177,7 +212,7 @@ func (a *App) install(ctx context.Context, req InstallRequest, emit func(Install
 	if err != nil {
 		return nil, fmt.Errorf("read k3s kubeconfig: %w", err)
 	}
-	kubeconfigPath, backup, err := mergeKubeconfig([]byte(raw), req.Name, req.Host, apiPort(req))
+	kubeconfigPath, backup, err := mergeKubeconfig([]byte(raw), req.Name, addr, apiPort(req))
 	if err != nil {
 		return nil, err
 	}
@@ -196,6 +231,9 @@ func (a *App) install(ctx context.Context, req InstallRequest, emit func(Install
 	if err != nil {
 		return nil, err
 	}
+	if cfg, err = routeConfig(cfg, a.tailnetRoute()); err != nil {
+		return nil, err
+	}
 	rctx, rcancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer rcancel()
 	// k3s ships kube-router, which programs a new pod's policy a moment
@@ -208,7 +246,7 @@ func (a *App) install(ctx context.Context, req InstallRequest, emit func(Install
 	t := Target{Name: req.Name, Context: req.Name, Namespace: req.Namespace}
 	if req.GVisor {
 		// Installing gVisor protects nothing until sessions run under it.
-		c, err := fleet.Connect(t.Context, t.Namespace)
+		c, err := a.connect(t.Context, t.Namespace)
 		if err == nil {
 			err = c.SandboxOn(rctx, "gvisor")
 		}
@@ -232,7 +270,7 @@ func (a *App) install(ctx context.Context, req InstallRequest, emit func(Install
 		key, err := claudeKey(tok)
 		if err == nil {
 			var c *fleet.Client
-			if c, err = fleet.Connect(t.Context, t.Namespace); err == nil {
+			if c, err = a.connect(t.Context, t.Namespace); err == nil {
 				err = storeClaudeToken(ctx, c, key, tok)
 			}
 		}
@@ -243,6 +281,9 @@ func (a *App) install(ctx context.Context, req InstallRequest, emit func(Install
 		}
 	} else {
 		say("credentials", "warn", "helpers aren't signed in yet: add a Claude key from Greenhouses")
+	}
+	if tsIP != "" {
+		a.lockDown(req, r.hostKey, tsIP, say)
 	}
 	a.mu.Lock()
 	delete(a.stores, t.Context+"/"+t.Namespace)
@@ -257,9 +298,18 @@ type remote struct {
 	root     bool
 	sudoPass string
 	log      func(string)
+	// hostKey is the key the server showed, to recognise it again at its
+	// tailnet address.
+	hostKey ssh.PublicKey
 }
 
 func dialRemote(req InstallRequest, log func(string)) (*remote, error) {
+	return dialRemoteVia(req, log, nil, nil)
+}
+
+// dialRemoteVia is dialRemote over dial (the system's when nil), checking
+// the host key with hostKeys (known_hosts when nil).
+func dialRemoteVia(req InstallRequest, log func(string), dial dialFunc, hostKeys ssh.HostKeyCallback) (*remote, error) {
 	// One publickey method holding every key: the SSH client tries each
 	// method name only once, so a second publickey method (agent keys,
 	// then files) would never be offered. The named key goes first, before
@@ -306,18 +356,29 @@ func dialRemote(req InstallRequest, log func(string)) (*remote, error) {
 	if len(auths) == 0 {
 		return nil, errors.New("no SSH key found: load one into your SSH agent (ssh-add) or name a key file")
 	}
-	hostKeys, err := hostKeyCallback(req.TrustFingerprint)
-	if err != nil {
-		return nil, err
+	if hostKeys == nil {
+		var err error
+		if hostKeys, err = hostKeyCallback(req.TrustFingerprint); err != nil {
+			return nil, err
+		}
 	}
 	addr := net.JoinHostPort(req.Host, strconv.Itoa(req.Port))
 	var algos []string
 	if home, herr := os.UserHomeDir(); herr == nil {
 		algos = knownHostAlgorithms(filepath.Join(home, ".ssh", "known_hosts"), addr)
 	}
-	c, err := ssh.Dial("tcp", addr, &ssh.ClientConfig{
-		User: req.User, Auth: auths, HostKeyCallback: hostKeys, HostKeyAlgorithms: algos, Timeout: 15 * time.Second,
-	})
+	var seen ssh.PublicKey
+	cfg := &ssh.ClientConfig{
+		User: req.User, Auth: auths, HostKeyAlgorithms: algos, Timeout: 15 * time.Second,
+		HostKeyCallback: func(h string, ra net.Addr, k ssh.PublicKey) error {
+			seen = k
+			return hostKeys(h, ra, k)
+		},
+	}
+	if dial == nil {
+		dial = (&net.Dialer{}).DialContext
+	}
+	c, err := sshDial(dial, addr, cfg)
 	if err != nil {
 		var uh UnknownHostError
 		if errors.As(err, &uh) {
@@ -325,7 +386,25 @@ func dialRemote(req InstallRequest, log func(string)) (*remote, error) {
 		}
 		return nil, fmt.Errorf("ssh: %w", err)
 	}
-	return &remote{client: c, user: req.User, sudoPass: req.SudoPassword, log: log}, nil
+	return &remote{client: c, user: req.User, sudoPass: req.SudoPassword, log: log, hostKey: seen}, nil
+}
+
+// sshDial is ssh.Dial over a given dialer.
+func sshDial(dial dialFunc, addr string, cfg *ssh.ClientConfig) (*ssh.Client, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), cfg.Timeout)
+	defer cancel()
+	conn, err := dial(ctx, "tcp", addr)
+	if err != nil {
+		return nil, err
+	}
+	_ = conn.SetDeadline(time.Now().Add(cfg.Timeout))
+	cc, chans, reqs, err := ssh.NewClientConn(conn, addr, cfg)
+	if err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	_ = conn.SetDeadline(time.Time{})
+	return ssh.NewClient(cc, chans, reqs), nil
 }
 
 // hostKeyCallback checks ~/.ssh/known_hosts. An unknown host is refused
@@ -422,6 +501,23 @@ func (r *remote) out(cmd string, sudo bool) (string, error) {
 			msg = strings.TrimSpace(stdout.String())
 		}
 		return "", fmt.Errorf("%s: %s", err, lastLines(msg, 6))
+	}
+	return strings.TrimSpace(stdout.String()), nil
+}
+
+// feed runs a command without sudo with stdin as its input: the way a
+// secret reaches the server without being in any command line.
+func (r *remote) feed(cmd, stdin string) (string, error) {
+	s, err := r.client.NewSession()
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = s.Close() }()
+	s.Stdin = strings.NewReader(stdin)
+	var stdout, stderr bytes.Buffer
+	s.Stdout, s.Stderr = &stdout, &stderr
+	if err := s.Run("sh -c " + shellQuote(cmd)); err != nil {
+		return "", fmt.Errorf("%s: %s", err, lastLines(strings.TrimSpace(stderr.String()), 6))
 	}
 	return strings.TrimSpace(stdout.String()), nil
 }
@@ -693,7 +789,7 @@ func (a *App) copyCredentials(ctx context.Context, from, to Target) error {
 	if err != nil {
 		return err
 	}
-	dst, err := fleet.Connect(to.Context, to.Namespace)
+	dst, err := a.connect(to.Context, to.Namespace)
 	if err != nil {
 		return err
 	}
