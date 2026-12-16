@@ -286,7 +286,7 @@ package. Greenhouses are tiny CLI profiles (`tiny profile save`). It reads
 Build (Go 1.26, Node 22, [Wails](https://wails.io) v2.11):
 
 ```sh
-go install github.com/wailsapp/wails/v2/cmd/wails@v2.11.0
+scripts/install-wails.sh   # wails v2.11 built with a newer x/tools (plain go install fails on tsnet)
 wails build -ldflags "-X main.version=0.1.0"
 open "build/bin/Tiny Systems.app"
 ```

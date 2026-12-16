@@ -52,7 +52,7 @@ jobs:
         with:
           node-version: 22
       - name: Install wails
-        run: go install github.com/wailsapp/wails/v2/cmd/wails@$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v2)
+        run: scripts/install-wails.sh
       - name: Build (unsigned)
         run: scripts/release-mac.sh build "${{ steps.v.outputs.version }}"
       - name: Pack app

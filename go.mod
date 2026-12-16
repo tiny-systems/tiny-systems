@@ -10,6 +10,7 @@ require (
 	golang.org/x/crypto v0.59.0
 	k8s.io/client-go v0.36.0
 	rsc.io/qr v0.2.0
+	tailscale.com v1.96.0
 )
 
 require (
@@ -146,7 +147,6 @@ require (
 	golang.zx2c4.com/wireguard/windows v0.5.3 // indirect
 	gopkg.in/evanphx/json-patch.v4 v4.13.0 // indirect
 	gvisor.dev/gvisor v0.0.0-20260224225140-573d5e7127a8 // indirect
-	tailscale.com v1.96.0 // indirect
 )
 
 // replace github.com/wailsapp/wails/v2 v2.11.0 => /Users/mtrofimenko/go/pkg/mod
