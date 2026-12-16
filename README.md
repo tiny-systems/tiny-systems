@@ -201,6 +201,17 @@ picked.
   for support on the clipboard: versions, VMs, each greenhouse's health and
   the end of the log (`~/Library/Logs/Tiny Systems/app.log`). It holds no
   keys.
+- **Tailscale** (Settings → General): **Sign in** puts the app itself on
+  your tailnet, with Tailscale's own library inside the app, so
+  greenhouses at tailnet addresses (100.64.0.0/10, `fd7a:115c:a1e0::/48`,
+  `*.ts.net`) are reachable without the Tailscale app, which needs macOS
+  13 and a VPN approval. The login opens in your browser; the app shows up
+  on the tailnet as `tiny-systems-<this Mac>`. Only connections to tailnet
+  addresses go through it, and only while it's signed in; everything else,
+  including the Tailscale app's own routes, is untouched. Nothing listens
+  on the internet. Its state lives in `~/Library/Application
+  Support/Tiny Systems/tailscale`; **Sign out** logs the node out and
+  deletes it. Login links and keys are never written to the log.
 - **Updates.** The app updates itself with
   [Sparkle](https://sparkle-project.org): it checks once a day, shows
   what's new, and installs when you say so, or by itself the next time
@@ -235,6 +246,25 @@ What it's careful about:
   certificate. A kubeconfig that asks to run a program, skips TLS checks
   or names a proxy is never copied to this Mac.
 - Running it again on the same machine keeps what's there.
+
+**Over your tailnet, with no public ports.** Under **Advanced**, a
+**Tailscale auth key** ([make one](https://login.tailscale.com/admin/settings/keys);
+one-off is best) joins the computer to your tailnet during setup:
+Tailscale is installed with its official script, brought up with the
+key, and the greenhouse is set up at the computer's tailnet address (k3s's
+certificate names it; the kubeconfig points at it). The key reaches the
+computer on stdin into a private temporary file that `tailscale up
+--auth-key=file:` reads and that is deleted right after; it is never in a
+command line, the log or an event, and never stored. Setup checks this
+Mac reaches the computer over the tailnet (sign in under Settings →
+Tailscale, or have the Tailscale app on) before going on. At the end it
+connects again over the tailnet, recognising the computer by the host key
+it showed before, and closes public SSH from there: on Ubuntu images that
+keep `/etc/iptables/rules.v4` (Oracle Cloud's, for one) the port 22
+ACCEPT rule is removed live and from the file (a backup is kept), once
+Tailscale's own rule accepting its interface is in place. Elsewhere the
+log says public ports were left as they were; close them in your
+provider's firewall. A computer already on a tailnet keeps its settings.
 
 ## For developers
 

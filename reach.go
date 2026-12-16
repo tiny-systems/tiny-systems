@@ -1,7 +1,6 @@
 package main
 
 import (
-	"crypto/tls"
 	"fmt"
 	"net"
 	"net/url"
@@ -41,7 +40,8 @@ func (a *App) reachable(t Target) error {
 	server, proxied := contextServer(t.Context)
 	var err error
 	if server != "" && !proxied {
-		if perr := probeAPI(apiAddr(server), probeTimeout); perr != nil {
+		addr := apiAddr(server)
+		if perr := probeAPIWith(dialerFor(addr, a.tailnetRoute()), addr, probeTimeout); perr != nil {
 			err = fmt.Errorf("%s can't be reached: its API server at %s doesn't answer (%v)", t.Context, apiAddr(server), perr)
 		}
 	}
@@ -88,10 +88,5 @@ func apiAddr(server string) string {
 // sent after it: this only asks whether a server is there, so the
 // certificate isn't checked here (the real client checks it).
 func probeAPI(addr string, timeout time.Duration) error {
-	d := &net.Dialer{Timeout: timeout}
-	c, err := tls.DialWithDialer(d, "tcp", addr, &tls.Config{InsecureSkipVerify: true}) //nolint:gosec // liveness probe only; no data is exchanged
-	if err != nil {
-		return err
-	}
-	return c.Close()
+	return probeAPIWith((&net.Dialer{}).DialContext, addr, timeout)
 }

@@ -13,7 +13,7 @@ const SLOW = 3200; // longer than a list redraw (2.5 s), so busy must survive on
 // Reads the window repeats on its own clock; a click can't own them.
 const POLL = new Set(['Fleet', 'Health', 'Monitor', 'Plans', 'Channels', 'Targets', 'Gardens', 'SetBadge', 'Local',
   'PhoneStatus', 'CheckUpdate', 'Updater', 'Runs', 'KeepGoing', 'Queue', 'Schedules', 'Suggestion', 'Version', 'GetSettings',
-  'Startup', 'DemoSelect', 'MacSessions', 'Presets', 'Seen', 'ReadShown', 'Notify']);
+  'Startup', 'DemoSelect', 'MacSessions', 'Presets', 'Seen', 'ReadShown', 'Notify', 'TailnetStatus']);
 // What counts as saying so: anything marked busy, a spinner, a skeleton.
 // Toggles whose button shows its new state at once (the microphone is on
 // the moment you press it); the native call behind them isn't waited on.

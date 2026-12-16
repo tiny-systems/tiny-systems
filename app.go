@@ -167,10 +167,16 @@ type App struct {
 	demoMCP map[string][]agentsv1.MCPServer
 	// demoPR is the demo garden's helpers' pull requests.
 	demoPR map[string]PR
+	// tn is the embedded Tailscale node (see tailnet.go).
+	tn *tailnet
+	// testRoute, when set, stands in for tn's routing (tests).
+	testRoute tailnetRoute
 }
 
 func NewApp() *App {
-	return &App{stores: map[string]*fleet.Client{}, terms: map[string]*terminal{}}
+	a := &App{stores: map[string]*fleet.Client{}, terms: map[string]*terminal{}}
+	a.tn = newTailnet(filepath.Join(appDir(), "tailscale"), func(u string) { a.openURL(u) })
+	return a
 }
 
 func (a *App) startup(ctx context.Context) {
@@ -189,6 +195,9 @@ func (a *App) startup(ctx context.Context) {
 		} else {
 			_ = savePhone(c)
 		}
+	}
+	if !demoOn() {
+		go func() { defer guard("tailscale", nil); a.tn.autostart() }()
 	}
 	if !demoOn() && loadSettings().StartVMs {
 		go func() { defer guard("start VMs", nil); a.startVMs() }()
@@ -218,6 +227,7 @@ func includeDefaultKubeconfig() {
 
 func (a *App) shutdown(context.Context) {
 	a.stopPhone()
+	a.tn.close()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for _, t := range a.terms {
@@ -741,7 +751,7 @@ func (a *App) store(t Target) (*fleet.Client, error) {
 	if s, ok := a.stores[key]; ok {
 		return s, nil
 	}
-	c, err := fleet.Connect(t.Context, t.Namespace)
+	c, err := a.connect(t.Context, t.Namespace)
 	if err != nil {
 		return nil, err
 	}

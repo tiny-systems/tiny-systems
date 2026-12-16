@@ -74,6 +74,7 @@
   const later = (ms, fn) => setTimeout(fn, ms);
   const notInDemo = () => Promise.reject(new Error('Not available in the demo: get the app to do this on your own computers.'));
   const appSettings = { openAtLogin: false, startVMs: true, checkUpdates: true, autoUpdate: true };
+  const tailnet = { state: 'off' };
 
   function emit(name, ...args) {
     const list = handlers.get(name);
@@ -561,6 +562,15 @@
     ForgetPhone: async () => ({ on: false, links: [] }),
     SetPhoneWiFi: async () => ({ on: false, wifi: false, links: [] }),
     SetPhoneTailscale: async () => ({ on: false, tailscale: false, links: [] }),
+    // The app's own Tailscale node: signing in takes a moment, like the
+    // real one waiting for the browser, then it's on a pretend tailnet.
+    TailnetStatus: async () => ({ ...tailnet }),
+    TailnetSignIn: async () => {
+      await new Promise((ok) => setTimeout(ok, 800));
+      Object.assign(tailnet, { state: 'connected', tailnet: 'example.ts.net', name: 'tiny-systems-demo.example.ts.net', ip: '100.100.7.7' });
+      return { ...tailnet };
+    },
+    TailnetSignOut: async () => { for (const k of Object.keys(tailnet)) delete tailnet[k]; tailnet.state = 'off'; return { ...tailnet }; },
     Interrupt: async () => {},
     AttachImage: async (t, name, file) => `/workspace/uploads/pasted-${Date.now()}.png`,
     SaveSettings: async (v) => { Object.assign(appSettings, v); },

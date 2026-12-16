@@ -1110,6 +1110,7 @@ export namespace main {
 	    trustFingerprint: string;
 	    copyFrom?: Target;
 	    token?: string;
+	    tailscaleAuthKey?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new InstallRequest(source);
@@ -1130,6 +1131,7 @@ export namespace main {
 	        this.trustFingerprint = source["trustFingerprint"];
 	        this.copyFrom = this.convertValues(source["copyFrom"], Target);
 	        this.token = source["token"];
+	        this.tailscaleAuthKey = source["tailscaleAuthKey"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -1761,6 +1763,28 @@ export namespace main {
 	        this.type = source["type"];
 	        this.data = source["data"];
 	        this.size = source["size"];
+	    }
+	}
+	export class TailnetStatus {
+	    state: string;
+	    loginURL?: string;
+	    tailnet?: string;
+	    ip?: string;
+	    name?: string;
+	    error?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new TailnetStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.state = source["state"];
+	        this.loginURL = source["loginURL"];
+	        this.tailnet = source["tailnet"];
+	        this.ip = source["ip"];
+	        this.name = source["name"];
+	        this.error = source["error"];
 	    }
 	}
 	

@@ -257,6 +257,12 @@ export function StopVM(arg1:string):Promise<void>;
 
 export function Suggestion(arg1:main.Target,arg2:string):Promise<string>;
 
+export function TailnetSignIn():Promise<main.TailnetStatus>;
+
+export function TailnetSignOut():Promise<main.TailnetStatus>;
+
+export function TailnetStatus():Promise<main.TailnetStatus>;
+
 export function Targets():Promise<Array<main.Target>>;
 
 export function TermInput(arg1:string,arg2:string):Promise<void>;

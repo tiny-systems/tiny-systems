@@ -60,7 +60,7 @@ function showBusy(b, act) {
   b.disabled = true;
   b.setAttribute('aria-busy', 'true');
   act.els.add(b);
-  // A button rebuilt mid-work shows the time at once, not a tick later,
+  // A button rebuilt mid-work shows the time at once, not a tick later.
   // and one rebuilt just before the 3 s mark gets it at the mark.
   const text = elapsedText(act);
   if (text) b.dataset.elapsed = text;
@@ -5552,12 +5552,72 @@ function phoneSection(st) {
   return box;
 }
 
+// tsWords says where the app's own Tailscale node stands.
+function tsWords(s) {
+  const name = (s.name || '').split('.')[0];
+  switch (s.state) {
+    case 'connected': return `Connected to ${s.tailnet || 'your tailnet'}${name ? ` as ${name}` : ''}${s.ip ? ` (${s.ip})` : ''}`;
+    case 'needsLogin': return 'Waiting for you to sign in, in the browser';
+    case 'needsApproval': return 'Waiting for your tailnet’s admin to approve this Mac';
+    case 'starting': return 'Connecting…';
+    default: return 'Not signed in';
+  }
+}
+
+// tailscaleSection is the app's own node on the user's tailnet: signed
+// in, greenhouses at tailnet addresses are reached through it, with no
+// Tailscale app and nothing opened to the internet.
+function tailscaleSection(st) {
+  const box = el('div', 'ts-box');
+  const draw = (s) => {
+    const line = el('p', 'ts-status', tsWords(s));
+    line.dataset.state = s.state;
+    const fallback = el('p', 'hint sv-hint ts-link');
+    fallback.hidden = true;
+    const showLink = (url) => {
+      if (!url) return;
+      const a = el('a', '', 'open the sign-in page');
+      a.href = '#';
+      a.onclick = (e) => { e.preventDefault(); BrowserOpenURL(url); };
+      fallback.replaceChildren('Sign in in the browser window that opened. Didn’t open? ', a, '.');
+      fallback.hidden = false;
+    };
+    if (s.state === 'needsLogin') showLink(s.loginURL);
+    const signIn = async () => {
+      // The sign-in returns when the browser part is done; meanwhile the
+      // page offers the login link in case no browser window opened.
+      const poll = setInterval(async () => {
+        try { const n = await App.TailnetStatus(); if (n.state === 'needsLogin') showLink(n.loginURL); } catch { /* next tick */ }
+      }, 1500);
+      try {
+        const n = await App.TailnetSignIn();
+        draw(n);
+        toast('On your tailnet: greenhouses there are reachable from the app');
+      } catch (err) {
+        toast(friendly(err), true);
+        try { draw(await App.TailnetStatus()); } catch { /* keep what's shown */ }
+      } finally { clearInterval(poll); }
+    };
+    const signOut = async () => {
+      try { draw(await App.TailnetSignOut()); toast('Signed out of Tailscale'); } catch (err) { toast(friendly(err), true); }
+    };
+    const on = s.state === 'connected' || s.state === 'needsApproval';
+    box.replaceChildren(line,
+      el('p', 'hint sv-hint', 'Reach greenhouses on your tailnet without the Tailscale app; nothing is opened to the internet. Only connections to tailnet addresses go through it.'),
+      fallback,
+      ...(s.error ? [el('p', 'hint sv-hint warn', s.error)] : []),
+      gsRow(on ? gsBtn('Sign out', signOut) : gsBtn('Sign in', signIn, 'btn small primary')));
+  };
+  draw(st);
+  return box;
+}
+
 // renderSettings draws the Settings page. Each switch saves the moment
 // it changes: a page has no Save button to forget.
 async function renderSettings() {
   const page = $('#sv');
-  let cur, updater, phone;
-  try { [cur, updater, phone] = await Promise.all([App.GetSettings(), App.Updater(), App.PhoneStatus()]); } catch (err) {
+  let cur, updater, phone, tailnet;
+  try { [cur, updater, phone, tailnet] = await Promise.all([App.GetSettings(), App.Updater(), App.PhoneStatus(), App.TailnetStatus().catch(() => ({ state: 'off' }))]); } catch (err) {
     page.replaceChildren(el('p', 'gv-note', `Couldn’t read the settings: ${friendly(err)}`));
     return;
   }
@@ -5591,6 +5651,7 @@ async function renderSettings() {
     section('Updates',
       check('checkUpdates', 'Tell me when a new version is out'),
       ...(updater ? [check('autoUpdate', 'Install updates automatically when the app quits')] : [])),
+    section('Tailscale', tailscaleSection(tailnet)),
     section('Phone', phoneSection(phone)),
     section('Help',
       el('p', 'hint sv-hint', 'Each part of the app has a ? that explains it, and opens that card by itself the first time you see it.'),
@@ -6665,6 +6726,14 @@ function stepDetails(where) {
     const r = el('div', 'row2');
     r.append(field('SSH port', 'port', { type: 'number', value: '22', min: '1', max: '65535' }), field('Key file', 'keyFile', { placeholder: '~/.ssh/id_ed25519' }, 'optional'));
     adv.append(r, field('Sudo password', 'sudoPassword', { type: 'password', autocomplete: 'off', placeholder: 'only if asked; never stored' }, 'optional'));
+    // With a key, the computer joins the tailnet and is reached there;
+    // public SSH is closed where that can be done safely.
+    const keys = el('a', '', 'Make a key');
+    keys.href = 'https://login.tailscale.com/admin/settings/keys';
+    keys.onclick = (e) => { e.preventDefault(); BrowserOpenURL(keys.href); };
+    const tsHint = el('p', 'hint');
+    tsHint.append('Joins the computer to your tailnet: the greenhouse is reached there, and public SSH is closed where that can be done safely. Used once, never stored. ', keys, ' (one-off, not reusable, is best).');
+    adv.append(field('Tailscale auth key', 'tailscaleAuthKey', { type: 'password', autocomplete: 'off', placeholder: 'tskey-auth-…' }, 'optional'), tsHint);
   }
   adv.append(field('Namespace', 'namespace', { placeholder: 'tiny' }, 'optional'));
   form.append(adv);
@@ -6682,22 +6751,24 @@ function stepDetails(where) {
       grow({ local: true, name: slug(d.name), gvisor: !!d.gvisor, cpus: Number(d.cpus), memoryGB: Number(d.memoryGB), diskGB: Number(d.diskGB), copyFrom, token, account });
     } else {
       grow({ name: slug(d.name), host: d.host.trim(), user: d.user.trim(), port: Number(d.port) || 22, keyFile: (d.keyFile || '').trim(), sudoPassword: d.sudoPassword || '',
-        namespace: (d.namespace || '').trim() || 'tiny', gvisor: !!d.gvisor, trustFingerprint: '', copyFrom, token, account });
+        namespace: (d.namespace || '').trim() || 'tiny', gvisor: !!d.gvisor, trustFingerprint: '', copyFrom, token, account,
+        tailscaleAuthKey: (d.tailscaleAuthKey || '').trim() });
     }
   };
   wizard(el('h2', '', where === 'mac' ? 'Greenhouse on this Mac' : 'Greenhouse on another computer'), form);
 }
 
 const STEPS = [
-  ['vm', 'Create a virtual machine'], ['connect', 'Connect'], ['preflight', 'Check the computer'], ['k3s', 'Install Kubernetes'],
+  ['vm', 'Create a virtual machine'], ['connect', 'Connect'], ['preflight', 'Check the computer'], ['tailnet', 'Join your tailnet'], ['k3s', 'Install Kubernetes'],
   ['gvisor', 'Install the sandbox'], ['kubeconfig', 'Save the connection'], ['runtime', 'Set up the greenhouse'], ['credentials', 'Sign helpers in'],
+  ['ports', 'Close public ports'],
 ];
 
 function grow(req) {
   wz.req = req;
   const list = el('div', 'steps');
   list.id = 'steps';
-  for (const [id, label] of STEPS.filter(([id]) => (id !== 'gvisor' || req.gvisor) && (id !== 'vm' || req.local))) {
+  for (const [id, label] of STEPS.filter(([id]) => (id !== 'gvisor' || req.gvisor) && (id !== 'vm' || req.local) && (!['tailnet', 'ports'].includes(id) || req.tailscaleAuthKey))) {
     const s = el('div', 'step');
     s.dataset.step = id;
     s.append(el('span', 'ic'), el('span', '', label), el('span', 'sd'));

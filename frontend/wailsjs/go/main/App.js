@@ -506,6 +506,18 @@ export function Suggestion(arg1, arg2) {
   return window['go']['main']['App']['Suggestion'](arg1, arg2);
 }
 
+export function TailnetSignIn() {
+  return window['go']['main']['App']['TailnetSignIn']();
+}
+
+export function TailnetSignOut() {
+  return window['go']['main']['App']['TailnetSignOut']();
+}
+
+export function TailnetStatus() {
+  return window['go']['main']['App']['TailnetStatus']();
+}
+
 export function Targets() {
   return window['go']['main']['App']['Targets']();
 }
