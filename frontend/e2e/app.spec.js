@@ -42,7 +42,8 @@ test('answering a question with an option', async ({ page }) => {
   await expect(card).toContainText('Pick one');
   await card.getByRole('button', { name: 'Pin to UTC' }).click();
   await expect(page.locator('.ask-card.answered')).toContainText('You answered Pin to UTC');
-  await expect(page.locator('#rail-badge')).toHaveText('1');
+  // Still waiting: Rue's port and Basil's request draft.
+  await expect(page.locator('#rail-badge')).toHaveText('2');
   await expect(page.locator('#pane-body')).toContainText('Got it', { timeout: 5000 });
 });
 
@@ -1949,4 +1950,31 @@ test('opening a helper for collaboration asks what it can help with', async ({ p
   await expect(page.locator('#menu').getByRole('button', { name: 'Close for collaboration' })).toBeVisible();
   await page.locator('#menu').getByRole('button', { name: 'Close for collaboration' }).click();
   await expect(mark).toHaveCount(0, { timeout: 5000 });
+});
+
+test('a parked draft counts as needing you everywhere, while its helper still works', async ({ page }) => {
+  await page.goto('/');
+  // Fern's question, Rue's port and Basil's draft.
+  await expect(page.locator('#rail-badge')).toHaveText('3');
+  await expect(page.locator('.rail-tile .rail-tile-badge')).toHaveText('3');
+  await expect(page).toHaveTitle('Tiny Systems (3)');
+  const basil = page.locator('#rows .row[data-id$="/s-basil"]');
+  await expect(basil.locator('.st')).toHaveText('Working');
+  await expect(basil.locator('.badge')).toHaveText('1');
+});
+
+test('the chat card shows what the other side said last', async ({ page }) => {
+  await page.goto('/?select=s-basil');
+  const last = page.locator('#pane-body .ask-card.draft .draft-last');
+  await expect(last).toContainText('sam · New pricing page');
+  await expect(last).toContainText("I'll serve the page at /pricing for good");
+});
+
+test('a draft link that isn’t a web address shows as text, not a link', async ({ page }) => {
+  await page.goto('/?select=s-basil&draftlink=' + encodeURIComponent('file:///etc/passwd'));
+  const card = page.locator('#pane-body .ask-card.draft');
+  await expect(card).toContainText('file:///etc/passwd');
+  await expect(card.getByRole('button', { name: 'file:///etc/passwd' })).toHaveCount(0);
+  await page.goto('/?select=s-basil&draftlink=' + encodeURIComponent('https://example.com/pr/1'));
+  await expect(page.locator('#pane-body .ask-card.draft').getByRole('button', { name: 'https://example.com/pr/1' })).toBeVisible();
 });

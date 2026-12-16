@@ -420,7 +420,7 @@ function renderRail() {
   const tiles = state.targets.map((t) => {
     const key = keyOf(t);
     const f = state.fleets[key];
-    const n = (f?.rows || []).filter((r) => plantKind(r) === 'ask').length;
+    const n = (f?.rows || []).filter(needsYou).length;
     const b = el('button', 'rail-tile' + (f?.error ? ' asleep' : '') + (key === ws && state.view === 'helpers' ? ' on' : ''));
     b.dataset.key = key;
     b.textContent = (gardenName(t).match(/[A-Za-z0-9]/)?.[0] || '?').toUpperCase();
@@ -723,7 +723,7 @@ function channelSections(t, mine, helperRows) {
   for (const c of live) {
     const rows = mine.filter((r) => home(r) === c.name);
     rows.forEach((r) => placed.add(r.name));
-    out.push(chanRow(t, c, rows.length, rows.some((r) => r.kind === 'ask')));
+    out.push(chanRow(t, c, rows.length, rows.some(needsYou)));
     if (!state.collapsed.has(`${key}#${c.name}`)) out.push(...helperRows(rows));
   }
   const archived = (ch?.channels || []).filter((c) => c.archived);
@@ -1058,7 +1058,7 @@ function needsYouFirst(rows) {
     if (!r.depth || !families.length) families.push([r]);
     else families[families.length - 1].push(r);
   }
-  const asks = (f) => f.some((r) => r.kind === 'ask');
+  const asks = (f) => f.some(needsYou);
   return [...families.filter(asks), ...families.filter((f) => !asks(f))].flat();
 }
 
@@ -3644,7 +3644,11 @@ function actionCard(r, m) {
 
 const DONT_SEND = "Don't send"; // the answer tiny reads as "send nothing"
 const RQ_STATES = ['open', 'proposed', 'agreed', 'building', 'delivered', 'closed'];
-const isDraft = (m) => m?.action?.type === 'sendRequest';
+function isDraft(m) { return m?.action?.type === 'sendRequest'; }
+// needsYou: a helper with a card waiting on you. A parked request draft
+// counts though its helper still shows as working (plantKind), so every
+// count (Dock, rail, tiles, title, notifications) agrees with its row.
+function needsYou(r) { return (r.kind || plantKind(r)) === 'ask' || isDraft(r.question); }
 
 // loadRequests reads a greenhouse's requests: at most every 10 s in the
 // background (for the rail's count), on every refresh while the Requests
@@ -3812,10 +3816,18 @@ function requestMsg(v, m) {
   return box;
 }
 
+// webURL is url when it is an absolute http(s) address, else ''. A link
+// comes from another person's helper: anything else (file:, javascript:,
+// an app's own scheme) is shown as text and never opened.
+function webURL(url) {
+  try { const u = new URL(url); return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : ''; } catch { return ''; }
+}
+
 function linkButton(url) {
+  if (!webURL(url)) return el('span', 'rq-link plain', url);
   const b = el('button', 'linkish rq-link', url);
   b.type = 'button';
-  b.onclick = () => BrowserOpenURL(url);
+  b.onclick = () => BrowserOpenURL(webURL(url));
   return b;
 }
 
@@ -3847,6 +3859,14 @@ function draftCard(r, m, req) {
   if (title) head.append(el('span', 'draft-on', ` on “${title}”`));
   if (known) head.append(stateChip(known.State));
   card.append(head);
+  // What the other side said last, so a reply is never to something unseen.
+  const theirs = known && [...(known.Messages || [])].reverse().find((x) => x.side !== known.MySide);
+  if (theirs && m.open) {
+    const last = el('div', 'draft-last');
+    last.append(el('b', '', `${partyName(theirs.side === 'to' ? known.To : known.From) || 'They'}${theirs.intent ? ` (${theirs.intent})` : ''}: `), theirs.text || '');
+    last.title = theirs.text || '';
+    card.append(last);
+  }
   if (!m.open) {
     const a = el('div', 'answer');
     if (m.answer === DONT_SEND) a.append('You didn’t send it');
@@ -6094,7 +6114,7 @@ async function renderSettings() {
 }
 
 function renderBadge() {
-  const n = allRows().filter((r) => r.kind === 'ask').length;
+  const n = allRows().filter(needsYou).length;
   const b = $('#rail-badge');
   b.hidden = !n;
   b.textContent = String(n);
@@ -7354,7 +7374,8 @@ async function start() {
   await refresh();
   const pick = await App.DemoSelect();
   if (pick === 'gardens') { setView('gardens'); setInterval(refresh, REFRESH_MS); return; }
-  const first = allRows().find((r) => (pick ? r.name === pick : r.kind === 'ask')) || allRows()[0];
+  // A question that holds its helper up opens first, then a parked draft.
+  const first = (pick ? allRows().find((r) => r.name === pick) : allRows().find((r) => r.kind === 'ask') || allRows().find(needsYou)) || allRows()[0];
   if (first) select(first.key, first.name);
   setInterval(refresh, REFRESH_MS);
   loadMacSessions();
