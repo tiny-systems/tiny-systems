@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -37,11 +38,15 @@ func TestMacSessions(t *testing.T) {
 	write("old", "d.jsonl", `{"type":"user","cwd":"`+proj+`","message":{"content":"old"}}`, now.Add(-60*24*time.Hour))
 
 	got := macSessionsIn(root, home, now)
+	withRecentLines(got)
 	if len(got) != 1 {
 		t.Fatalf("got %d sessions: %+v", len(got), got)
 	}
 	if got[0].Dir != proj || got[0].First != "Fix the checkout test" || got[0].Recent {
 		t.Errorf("got %+v", got[0])
+	}
+	if want := []MacLine{{Who: "you", Text: "Fix the checkout test"}}; !reflect.DeepEqual(got[0].Last, want) {
+		t.Errorf("last = %+v, want %+v", got[0].Last, want)
 	}
 }
 

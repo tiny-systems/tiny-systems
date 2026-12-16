@@ -24,6 +24,10 @@ type MacSession struct {
 	First  string    `json:"first"`
 	At     time.Time `json:"at"`
 	Recent bool      `json:"recent"` // written in the last 90 seconds: probably still open
+	// Last is the last few things said, oldest first: what tells one
+	// conversation from another when several share a folder name.
+	Last []MacLine `json:"last"`
+	log  string    // the conversation's log file, read for Last
 }
 
 const (
@@ -44,7 +48,15 @@ func (a *App) MacSessions() []MacSession {
 	if len(out) > macSessionsMax {
 		out = out[:macSessionsMax]
 	}
+	withRecentLines(out)
 	return out
+}
+
+// withRecentLines fills Last, only for the conversations that are shown.
+func withRecentLines(ss []MacSession) {
+	for i := range ss {
+		ss[i].Last = recentLines(ss[i].log, ss[i].Agent)
+	}
 }
 
 // codexMacSessions is MacSessions' Codex half.
@@ -61,7 +73,7 @@ func codexMacSessions(root, home string, now time.Time) []MacSession {
 		seen[r.Cwd] = true
 		out = append(out, MacSession{
 			Agent: agentCodex, Dir: r.Cwd, Name: filepath.Base(r.Cwd), First: r.First, At: r.At,
-			Recent: now.Sub(r.At) < 90*time.Second,
+			Recent: now.Sub(r.At) < 90*time.Second, log: r.Path,
 		})
 	}
 	return out
@@ -96,7 +108,7 @@ func macSessionsIn(root, home string, now time.Time) []MacSession {
 		seen[cwd] = true
 		out = append(out, MacSession{
 			Agent: agentClaude, Dir: cwd, Name: filepath.Base(cwd), First: first, At: at,
-			Recent: now.Sub(at) < 90*time.Second,
+			Recent: now.Sub(at) < 90*time.Second, log: t,
 		})
 	}
 	slices.SortFunc(out, func(a, b MacSession) int { return b.At.Compare(a.At) })
