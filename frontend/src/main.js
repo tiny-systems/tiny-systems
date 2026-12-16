@@ -398,6 +398,35 @@ function workspaceTarget() {
   return state.targets.find((t) => keyOf(t) === state.workspace) || state.targets[0] || null;
 }
 
+// renderRail draws a tile per greenhouse in the left rail: its initial,
+// a count of helpers that need you, dimmed while asleep. A tile opens its
+// greenhouse's helpers; + adds one.
+function renderRail() {
+  const box = $('#rail-gardens');
+  if (!box) return;
+  const ws = keyOf(workspaceTarget() || {});
+  const tiles = state.targets.map((t) => {
+    const key = keyOf(t);
+    const f = state.fleets[key];
+    const n = (f?.rows || []).filter((r) => plantKind(r) === 'ask').length;
+    const b = el('button', 'rail-tile' + (f?.error ? ' asleep' : '') + (key === ws && state.view === 'helpers' ? ' on' : ''));
+    b.dataset.key = key;
+    b.textContent = (gardenName(t).match(/[A-Za-z0-9]/)?.[0] || '?').toUpperCase();
+    const label = gardenName(t) + (f?.error ? ' (asleep)' : '') + (n ? `, ${n} need${n === 1 ? 's' : ''} you` : '');
+    b.setAttribute('aria-label', label);
+    b.title = label;
+    if (key === ws) b.setAttribute('aria-current', 'true');
+    if (n) b.append(el('span', 'rail-tile-badge', String(n)));
+    b.onclick = () => { if (state.view !== 'helpers') { state.garden = null; setView('helpers'); } pickWorkspace(t); };
+    return b;
+  });
+  const add = el('button', 'rail-tile add', '+');
+  add.setAttribute('aria-label', 'Add a greenhouse');
+  add.title = 'Add a greenhouse';
+  add.onclick = () => { state.garden = null; setView('gardens'); $('#add-garden').click(); };
+  box.replaceChildren(...tiles, add);
+}
+
 function pickWorkspace(t) {
   if (!t) return;
   const key = keyOf(t);
@@ -406,17 +435,6 @@ function pickWorkspace(t) {
   state.workspace = key;
   try { localStorage.setItem('workspace', state.workspace); } catch { /* private window */ }
   renderList();
-}
-
-// switchMenu lists the greenhouses to work in, and where they're managed.
-function switchMenu(anchor) {
-  const items = state.targets.map((t) => {
-    const n = (state.fleets[keyOf(t)]?.rows || []).filter((r) => plantKind(r) === 'ask').length;
-    return [gardenName(t) + (n ? `  · ${n} need${n === 1 ? 's' : ''} you` : ''), keyOf(t) === keyOf(workspaceTarget() || {}) ? 'on' : '', () => pickWorkspace(t)];
-  });
-  items.push(['Add a greenhouse…', 'sep', () => { state.garden = null; setView('gardens'); $('#add-garden').click(); }]);
-  items.push(['Manage greenhouses…', '', () => { state.garden = null; setView('gardens'); }]);
-  openMenu(anchor, items);
 }
 
 // settingsTabs: Settings has the app's own settings and the greenhouses.
@@ -577,6 +595,7 @@ function skeletonRows(key, t) {
 
 function renderList() {
   syncPhase();
+  renderRail();
   listTips = new Set();
   const rows = allRows();
   const q = state.query.toLowerCase();
@@ -611,15 +630,6 @@ function renderList() {
     gn.title = `Open ${gardenName(t)}`;
     gn.onclick = () => openGarden(t);
     g.append(dot, gn);
-    if (!q) {
-      const sw = el('button', 'ws-switch');
-      sw.setAttribute('aria-label', 'Switch greenhouse');
-      sw.setAttribute('aria-haspopup', 'menu');
-      sw.title = 'Switch greenhouse';
-      sw.append(caret());
-      sw.onclick = (e) => { e.stopPropagation(); switchMenu(e.currentTarget); };
-      g.append(sw);
-    }
     if (f && !asleep) {
       for (const p of state.plans[key]?.list || []) { const ring = planRing(p); if (ring) g.append(ring); }
       const add = el('button', 'gadd');
@@ -772,48 +782,69 @@ function renderChannelPane(body) {
   const [q, slot] = tip('channel');
   head.append(el('h2', '', '#' + c.name), el('span', 'hint', c.title || ''));
   if (c.archived) head.append(el('span', 'chan-tag', 'archived'));
-  head.append(q);
+  head.append(el('span', 'chan-fill'));
   pane.append(head, slot);
-  const form = el('form', 'chan-topic');
-  const ta = el('textarea');
-  ta.name = 'topic';
-  ta.rows = 5;
-  ta.value = c.topic || '';
-  ta.placeholder = 'What this channel is for: the project, the repo, the conventions. Every helper started here reads it first.';
-  const count = el('span', 'hint');
-  const save = el('button', 'btn small primary', 'Save topic');
-  save.type = 'submit';
-  const sync = () => {
-    const n = ta.value.length;
-    count.textContent = n > 4000 ? `${n} of 4000 characters: too long` : `${n} of 4000`;
-    count.classList.toggle('warn', n > 4000);
-    save.disabled = n > 4000 || ta.value === (c.topic || '');
-  };
-  ta.oninput = sync;
-  sync();
-  form.onsubmit = async (e) => {
-    e.preventDefault();
-    save.disabled = true;
-    try {
-      await App.UpdateChannel(t, c.name, c.title || '', ta.value.trim());
-      c.topic = ta.value.trim();
-      toast('Topic saved');
-      ta.blur();
-      await loadChannels(t);
-      renderPane();
-    } catch (err) { toast(friendly(err), true); sync(); }
-  };
-  const l = el('label', 'field');
-  l.append('Topic', ta);
-  form.append(l, gsRow(save, count));
-  pane.append(form);
+  // The topic reads as text; Edit topic opens it for editing.
+  const editing = state.chanEdit === state.chanSel || !c.topic;
+  const topicBox = el('section', 'chan-topic-box');
+  if (!editing) {
+    const top = el('div', 'chan-topic-head');
+    const edit = el('button', 'linkish', 'Edit topic');
+    edit.type = 'button';
+    edit.onclick = () => { state.chanEdit = state.chanSel; renderPane(); requestAnimationFrame(() => $('.chan-pane textarea')?.focus()); };
+    top.append(el('span', 'chan-label', 'Topic'), edit);
+    topicBox.append(top, el('p', 'chan-topic-text', c.topic));
+  } else {
+    const form = el('form', 'chan-topic');
+    const ta = el('textarea');
+    ta.name = 'topic';
+    ta.rows = 4;
+    ta.value = c.topic || '';
+    ta.placeholder = 'What this channel is for: the project, the repo, the conventions. Every helper started here reads it first.';
+    const count = el('span', 'hint');
+    const save = el('button', 'btn small primary', 'Save topic');
+    save.type = 'submit';
+    const sync = () => {
+      const n = ta.value.length;
+      count.textContent = n > 4000 ? `${n} of 4000 characters: too long` : `${n} of 4000`;
+      count.classList.toggle('warn', n > 4000);
+      save.disabled = n > 4000 || ta.value === (c.topic || '');
+    };
+    ta.oninput = sync;
+    sync();
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await App.UpdateChannel(t, c.name, c.title || '', ta.value.trim());
+        c.topic = ta.value.trim();
+        state.chanEdit = null;
+        toast('Topic saved');
+        ta.blur();
+        await loadChannels(t);
+        renderPane();
+      } catch (err) { toast(friendly(err), true); sync(); }
+    };
+    const l = el('label', 'field');
+    l.append('Topic', ta);
+    const btns = [save, count];
+    if (c.topic) {
+      const cancel = el('button', 'btn small ghost', 'Cancel');
+      cancel.type = 'button';
+      cancel.onclick = () => { state.chanEdit = null; renderPane(); };
+      btns.splice(1, 0, cancel);
+    }
+    form.append(l, gsRow(...btns));
+    topicBox.append(form);
+  }
+  pane.append(topicBox);
   const rows = allRows().filter((r) => r.key === key && r.channel === c.name);
-  const list = el('div', 'chan-helpers');
-  list.append(el('h3', '', rows.length ? `Helpers (${rows.length})` : 'No helpers here yet'));
+  const list = el('section', 'chan-helpers');
+  list.append(el('div', 'chan-label', rows.length ? `Helpers · ${rows.length}` : 'No helpers here yet'));
   for (const r of rows) {
     const b = el('button', 'chan-helper');
     b.type = 'button';
-    b.append(el('b', '', helperName(r.name)), el('span', 'hint', r.title || ''));
+    const k = plantKind(r);
+    b.append(el('span', `chan-dot ${k}`), el('b', '', helperName(r.name)), el('span', `chan-st ${k}`, STATE[k] || ''), el('span', 'hint', r.title || ''));
     b.onclick = () => select(key, r.name);
     list.append(b);
   }
@@ -828,7 +859,8 @@ function renderChannelPane(body) {
       renderPane();
     } catch (err) { toast(friendly(err), true); }
   }));
-  pane.append(gsRow(...acts));
+  // Actions sit in the header, beside the name.
+  head.append(gsRow(...acts), q);
   body.replaceChildren(pane);
 }
 
@@ -1941,6 +1973,12 @@ function redrawHelper() {
   renderPane();
 }
 
+// modeOff says a helper can't show that tab now.
+const MODE_ORDER = ['chat', 'changes', 'files', 'terminal', 'shell', 'monitor'];
+function modeOff(r, m) {
+  return (m === 'terminal' && !r.attachable) || (m !== 'chat' && r.kind === 'seed') || (m === 'files' && (r.paused || r.asleep || r.phase !== 'Running'));
+}
+
 function tabbar(r) {
   const t = targetOf(r.key);
   const bar = el('div', 'tabbar');
@@ -1958,17 +1996,22 @@ function tabbar(r) {
   if (r.kind !== 'wait') st.append(el('span', 'sd'), STATE[r.kind]);
   const seg = el('div', 'seg');
   const agentName = AGENT_NAME[r.agent] || 'Claude Code';
-  for (const [m, label, hint] of [
+  // Three tabs: the conversation, what it changed, its files. The
+  // assistant's own screen, a shell and monitoring live under …; the one
+  // open shows as a fourth tab while it's open.
+  const modes = [
     ['chat', 'Chat', ''],
     ['changes', 'Changes', 'What it changed in the project'],
     ['files', 'Files', 'Its project folder and the files you sent it'],
     ['terminal', 'Assistant', `${agentName} itself, live: its own screen, where you can type to it directly`],
     ['shell', 'Shell', 'A plain command line in its project folder, beside the assistant. Doesn’t disturb it.'],
     ['monitor', 'Monitoring', 'Processor, memory, its model’s memory and effort, and the plan'],
-  ]) {
+  ];
+  const offTab = (m) => modeOff(r, m);
+  for (const [m, label, hint] of modes.filter(([m], i) => i < 3 || state.mode === m)) {
     const b = el('button', '', label);
     b.setAttribute('aria-pressed', String(state.mode === m));
-    b.disabled = (m === 'terminal' && !r.attachable) || (m !== 'chat' && r.kind === 'seed') || (m === 'files' && (r.paused || r.asleep || r.phase !== 'Running'));
+    b.disabled = offTab(m);
     b.title = b.disabled ? 'Available while the helper is running' : hint;
     b.onclick = () => switchMode(m);
     seg.append(b);
@@ -1976,7 +2019,8 @@ function tabbar(r) {
   const more = el('button', 'icon-btn');
   more.setAttribute('aria-label', 'More');
   more.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="5" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="19" cy="12" r="1.7" fill="currentColor"/></svg>';
-  more.onclick = (e) => openMenu(e.currentTarget, helperMenu(r));
+  const views = modes.slice(3).filter(([m]) => !offTab(m) && state.mode !== m).map(([m, label]) => [m === 'terminal' ? `${agentName}’s screen` : label, '', () => switchMode(m)]);
+  more.onclick = (e) => openMenu(e.currentTarget, [...views, ...helperMenu(r)]);
   const use = usagePill(r);
   const find = el('button', 'icon-btn find-btn');
   find.setAttribute('aria-label', 'Search the conversation');
@@ -2642,8 +2686,40 @@ function todoEl(e, latest) {
   return box;
 }
 
+// The helper image types a fixed message into the assistant after an
+// infrastructure restart. It isn't yours; it shows as one grey line.
+const RESTART_MSG = /^The infrastructure restarted your session\./;
+
+// collapseRestarts turns each restart prompt into a 'restart' entry and
+// folds runs of identical cycles (restart, the same reply) into the last
+// one with a count, so three restarts are one line and one reply.
+function collapseRestarts(list) {
+  const cycles = [];
+  let cur = null;
+  for (const e of list) {
+    if (e.kind === 'you' && RESTART_MSG.test(e.text || '')) {
+      cur = { head: { kind: 'restart', at: e.at, count: 1 }, rest: [] };
+      cycles.push(cur);
+    } else if (cur && e.kind !== 'you') {
+      cur.rest.push(e);
+    } else {
+      cur = null;
+      cycles.push({ head: null, rest: [e] });
+    }
+  }
+  const said = (c) => c.rest.filter((x) => x.kind === 'text').map((x) => x.text).join('\n');
+  const out = [];
+  for (let i = 0; i < cycles.length; i++) {
+    const c = cycles[i], next = cycles[i + 1];
+    if (c.head && next?.head && said(c) === said(next)) { next.head.count += c.head.count; continue; }
+    if (c.head) out.push(c.head);
+    out.push(...c.rest);
+  }
+  return out;
+}
+
 function renderFullChat(inner, r, tx) {
-  const entries = tx.entries;
+  const entries = collapseRestarts(tx.entries);
   // Your messages already in the log aren't repeated from tiny's record;
   // ones it hasn't reached yet (a resting helper's inbox) still show.
   const said = new Set(entries.filter((e) => e.kind === 'you').map((e) => e.text.trim()));
@@ -2721,6 +2797,7 @@ function renderFullChat(inner, r, tx) {
     }
     switch (e.kind) {
       case 'you': out.push(youEl(e.text)); helperOpen = false; break;
+      case 'restart': out.push(el('div', 'sys-note', `Restarted${e.count > 1 ? ` ${e.count} times` : ''} by the greenhouse · picked up where it left off`)); helperOpen = false; break;
       case 'text': helperHead(it.at); out.push(Object.assign(mdEl(e.text), { className: 'md indent' })); break;
       case 'tool': helperHead(it.at); out.push(stepEl(e)); break;
       case 'todo': helperHead(it.at); out.push(todoEl(e, e === lastTodo)); break;
@@ -2975,8 +3052,9 @@ function runShortcut(id, arg, from) {
   }
 }
 function tabTo(i) {
-  const b = document.querySelectorAll('#pane-body .tabbar .seg button')[i];
-  if (b && !b.disabled) b.click();
+  const r = selectedRow();
+  const m = MODE_ORDER[i];
+  if (r && m && !modeOff(r, m)) switchMode(m);
 }
 function shortcutSheet() {
   const d = $('#keys-dialog');
@@ -4210,8 +4288,8 @@ const enc = new TextEncoder();
 const toB64 = (s) => { let b = ''; for (const c of enc.encode(s)) b += String.fromCharCode(c); return btoa(b); };
 const fromB64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const theme = {
-  background: '#0D110E', foreground: '#DCE6DE', cursor: '#46D87A', selectionBackground: '#2B3A2F',
-  black: '#1D231E', red: '#EF7461', green: '#46D87A', yellow: '#F4B44C', blue: '#7FB2E0', magenta: '#E58BB5', cyan: '#6FCFC1', white: '#DCE6DE',
+  background: '#0F1114', foreground: '#DDE1E5', cursor: '#5CC98A', selectionBackground: '#2A2F36',
+  black: '#20242A', red: '#E5735F', green: '#5CC98A', yellow: '#E9B04D', blue: '#7FB2E0', magenta: '#E58BB5', cyan: '#6FCFC1', white: '#DCE6DE',
   brightBlack: '#5D6A61', brightRed: '#F59585', brightGreen: '#7BE7A0', brightYellow: '#F7CB7A', brightBlue: '#A3C9EC', brightMagenta: '#EFADCB', brightCyan: '#97DDD3', brightWhite: '#F4F8F5',
 };
 
@@ -5451,6 +5529,7 @@ function setListWidth(w, keep = true) {
 
 function setView(v) {
   state.view = v;
+  renderRail();
   // Gardens and Settings are whole pages: no helper list beside them.
   $('#app').classList.toggle('gardens', v === 'gardens' || v === 'settings' || v === 'map');
   $('#gardens-view').hidden = v !== 'gardens';

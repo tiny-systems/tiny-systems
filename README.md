@@ -27,9 +27,11 @@ The window has three parts: the rail (Helpers, Map, Settings), the list of
 helpers with what each is doing, and the conversation with the one you
 picked.
 
-- **Channels.** A greenhouse works like a Slack workspace. The top of the
-  list is the greenhouse you're working in; its arrow switches greenhouse
-  and leads to managing them. Under it, **Channels** groups helpers by
+- **Channels.** A greenhouse works like a Slack workspace. Each one has a
+  tile in the left rail, marked with its initial and a count of helpers
+  that need you (dimmed while asleep); a tile opens that greenhouse, **+**
+  adds one. The top of the list names the greenhouse you're working in.
+  Under it, **Channels** groups helpers by
   project, each channel with a topic every helper started in it reads
   first, and **Direct** lists helpers with no channel. A channel with a
   helper that needs you is marked. Open a channel to edit its topic,
@@ -126,7 +128,7 @@ picked.
   the first lines it printed. A download says how big it is and how long
   it has taken ("downloading the assistant (968 MB) · 1m 20s"; on a
   greenhouse on this Mac, how much has arrived), on one line that keeps
-  updating in the Assistant tab too. The app has each greenhouse fetch a
+  updating on the assistant's screen too. The app has each greenhouse fetch a
   new version's helper image in the background as soon as it sees it, so
   the first helper after an update starts in seconds instead of waiting
   on that download.
@@ -151,6 +153,13 @@ picked.
   only Code Assist Standard and Enterprise accounts can still sign in that
   way.) When Gemini asks before running a command, the helper's chat shows
   the command with **Allow once** and **Decline**.
+- **The look.** Quiet graphite: neutral surfaces, with green only for
+  working, amber only for needs you and red only for trouble; one type
+  scale. A helper has three tabs, **Chat**, **Changes** and **Files**; its
+  assistant's own screen, a shell and **Monitoring** open from **…** (and
+  ⌘4–⌘6) and show as a fourth tab while open. Restarts by the greenhouse
+  show as one grey line ("Restarted 3 times by the greenhouse"), not as
+  messages from you. A channel's topic reads as text with **Edit topic**.
 - **Every click answers.** A button whose work takes a moment spins, then
   shows how long it has been going, and can't be clicked twice; the state
   survives the list redrawing. Work whose button has gone (a menu item, a

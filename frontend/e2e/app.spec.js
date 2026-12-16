@@ -6,6 +6,12 @@ async function pickNew(page, button, what = 'New helper') {
   await page.locator('#menu').getByRole('button', { name: what }).click();
 }
 
+// The assistant's screen, the shell and monitoring open from the helper's … menu.
+async function openView(page, name) {
+  await page.locator('.tabbar .icon-btn[aria-label=More]').click();
+  await page.locator('#menu').getByRole('button', { name }).click();
+}
+
 // Greenhouses are managed under Settings.
 async function openGreenhouses(page) {
   await page.locator('.rail-btn[data-view=settings]').click();
@@ -49,7 +55,7 @@ test('an open question ends the chat even when asked long ago', async ({ page })
 
 test('monitoring names the model and its effort, and changes the effort', async ({ page }) => {
   await page.goto('/?select=s-basil');
-  await page.locator('.tabbar .seg button', { hasText: 'Monitoring' }).click();
+  await openView(page, 'Monitoring');
   const m = page.locator('.monitor');
   await expect(m.locator('.mon-model')).toHaveText('Sonnet 5.5');
   await expect(m.locator('.mon-effort button[aria-pressed=true]')).toHaveText('high');
@@ -127,7 +133,7 @@ test('starting a new helper', async ({ page }) => {
 
 test('the terminal opens and echoes typing', async ({ page }) => {
   await page.goto('/?select=s-basil');
-  await page.getByRole('button', { name: 'Assistant', exact: true }).click();
+  await openView(page, /screen$/);
   await expect(page.locator('.xterm')).toContainText('Welcome to Claude Code', { timeout: 5000 });
   await page.locator('.xterm').click();
   await page.keyboard.type('hello');
@@ -234,7 +240,7 @@ test('a permission request says what it does, and Allow carries it out', async (
 
 test('the shell tab opens a plain shell', async ({ page }) => {
   await page.goto('/?select=s-basil');
-  await page.getByRole('button', { name: 'Shell' }).click();
+  await openView(page, 'Shell');
   await expect(page.locator('.xterm')).toContainText('A shell on the helper', { timeout: 5000 });
   await page.getByRole('button', { name: 'Chat' }).click();
   await expect(page.locator('.composer .attach')).toBeVisible();
@@ -425,7 +431,7 @@ test('monitoring shows how full its memory is, with compact and model switch', a
   await page.goto('/?select=s-fern');
   // Not nearly full: nothing about it in the header.
   await expect(page.locator('.tabbar .usage')).toHaveCount(0);
-  await page.locator('.tabbar .seg button', { hasText: 'Monitoring' }).click();
+  await openView(page, 'Monitoring');
   const m = page.locator('.monitor');
   await expect(m).toContainText('Opus 5.5');
   await expect(m).toContainText('128k of 200k');
@@ -789,7 +795,7 @@ test('the Files tab browses the project and what was sent, with what changed tag
 
 test('a helper shows CPU and memory of its size, and its size can be changed', async ({ page }) => {
   await page.goto('/?select=s-basil');
-  await page.locator('.tabbar .seg button', { hasText: 'Monitoring' }).click();
+  await openView(page, 'Monitoring');
   await expect(page.locator('.monitor')).toContainText(/of 2 cores/);
   await page.locator('.monitor').getByRole('button', { name: 'Change size…' }).click();
   const d = page.locator('#wizard');
@@ -823,7 +829,7 @@ test('voice input types what is said into the message box', async ({ page }) => 
 
 test('any helper can be restarted from Monitoring, after a confirm', async ({ page }) => {
   await page.goto('/?select=s-basil');
-  await page.locator('.tabbar .seg button', { hasText: 'Monitoring' }).click();
+  await openView(page, 'Monitoring');
   await page.locator('.monitor').getByRole('button', { name: 'Restart…' }).click();
   const d = page.locator('#confirm-dialog');
   await expect(d).toContainText('Restart Welcome email draft?');
@@ -1314,7 +1320,7 @@ test('a greenhouse page lists what needs a look on Overview, counted on its tab 
 
 test('a starting helper’s Assistant tab shows the download on one line, then connects', async ({ page }) => {
   await page.goto('/?select=s-basil&downloading=1');
-  await page.locator('#pane-body .tabbar .seg button', { hasText: 'Assistant' }).click();
+  await openView(page, /screen$/);
   const term = page.locator('.term .xterm-rows');
   await expect(term).toContainText('ready', { timeout: 15000 });
   const text = await term.innerText();
@@ -1534,11 +1540,11 @@ test('the list shows channels, each with its helpers, then direct helpers', asyn
   await chans.nth(1).locator('.chan-fold').click();
   await expect(rows.locator('.row', { hasText: 'New pricing page' })).toHaveCount(0);
   await expect(chans.nth(1)).toBeVisible();
-  // The switcher lists the greenhouses and where they're managed.
-  await rows.locator('.group .ws-switch').click();
-  const menu = page.locator('#menu');
-  await expect(menu.getByRole('button', { name: /Greenhouse/ })).toBeVisible();
-  await menu.getByRole('button', { name: 'Manage greenhouses…' }).click();
+  // The rail has a tile per greenhouse, and + to add one.
+  const tiles = page.locator('#rail-gardens .rail-tile');
+  await expect(tiles.first()).toHaveAttribute('aria-label', /^Greenhouse/);
+  await expect(tiles.first()).toHaveAttribute('aria-current', 'true');
+  await page.locator('#rail-gardens .rail-tile.add').click();
   await expect(page.locator('#gardens-view')).toBeVisible();
   await expect(page.locator('.rail-btn[data-view=settings]')).toHaveAttribute('aria-current', 'true');
 });
@@ -1574,7 +1580,7 @@ test('a channel is created with a topic and helpers start in it', async ({ page 
   await d.getByRole('button', { name: 'Create channel' }).click();
   const pane = page.locator('.chan-pane');
   await expect(pane.locator('h2')).toHaveText('#docs');
-  await expect(pane.locator('textarea')).toHaveValue('The help site. Short pages, plain words.');
+  await expect(pane.locator('.chan-topic-text')).toHaveText('The help site. Short pages, plain words.');
   await pane.getByRole('button', { name: 'New helper here' }).click();
   await expect(page.locator('#new-channel')).toHaveValue('docs');
   await page.locator('#new-dialog textarea[name=task]').fill('Write the getting started page');
@@ -1747,14 +1753,12 @@ test('the helper list is resized by dragging its edge, within limits, and keeps 
   expect(Math.round(await width())).toBe(316);
 });
 
-test('the greenhouse header is one switcher, without a plan ring that knows nothing', async ({ page }) => {
+test('the greenhouse header names it, without a plan ring that knows nothing', async ({ page }) => {
   await page.goto('/?deadplan=1');
   const g = page.locator('#rows .group:not(.mac-group)');
   await expect(g.locator('.gn b')).toHaveText('Greenhouse');
-  // The arrow sits right after the name, not at the far edge.
-  const name = await g.locator('.gn b').boundingBox();
-  const sw = await g.locator('.ws-switch').boundingBox();
-  expect(sw.x - (name.x + name.width)).toBeLessThan(12);
+  // Switching is the rail's tiles now: no arrow in the header.
+  await expect(g.locator('.ws-switch')).toHaveCount(0);
   // A reading where every limit has reset since says nothing: no ring.
   await expect(g.locator('.plan')).toHaveCount(1);
   await expect(g.locator('.plan-pct')).not.toHaveText(/≥0%/);
@@ -1762,8 +1766,7 @@ test('the greenhouse header is one switcher, without a plan ring that knows noth
 
 test('a greenhouse without channels lists its helpers plainly, with a quiet New channel', async ({ page }) => {
   await page.goto('/?second=1');
-  await page.locator('#rows .group .ws-switch').click();
-  await page.locator('#menu').getByRole('button', { name: 'Office' }).click();
+  await page.locator('#rail-gardens .rail-tile[aria-label^="Office"]').click();
   await expect(page.locator('#rows .group:not(.mac-group) .gn')).toContainText('Office');
   await expect(page.locator('#rows .chan-head')).toHaveCount(0);
   await expect(page.locator('#rows')).not.toContainText('No channels yet');
@@ -1813,4 +1816,12 @@ test('work whose button has gone shows in the activity tray until it ends', asyn
   const item = page.locator('#activity .activity-item');
   await expect(item).toContainText('Pause…');
   await expect(item).toHaveCount(0, { timeout: 5000 });
+});
+
+test('restarts by the greenhouse are one grey line, not your messages', async ({ page }) => {
+  await page.goto('/?select=s-basil&restarts=s-basil');
+  const body = page.locator('#pane-body');
+  await expect(body.locator('.sys-note')).toHaveText('Restarted 3 times by the greenhouse · picked up where it left off');
+  await expect(body.locator('.msg-you', { hasText: 'infrastructure restarted' })).toHaveCount(0);
+  await expect(body.getByText('The task was already complete, so I’m stopping.')).toHaveCount(1);
 });
