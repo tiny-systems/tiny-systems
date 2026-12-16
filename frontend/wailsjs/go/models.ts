@@ -469,12 +469,32 @@ export namespace main {
 	        this.result = source["result"];
 	    }
 	}
+	export class RequestDraft {
+	    label: string;
+	    intent: string;
+	    text: string;
+	    link?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RequestDraft(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.label = source["label"];
+	        this.intent = source["intent"];
+	        this.text = source["text"];
+	        this.link = source["link"];
+	    }
+	}
 	export class RequestCard {
 	    request?: string;
 	    title?: string;
 	    state?: string;
 	    suggested: string;
-	    drafts: string[];
+	    to?: string;
+	    proposal?: string;
+	    drafts: RequestDraft[];
 	
 	    static createFrom(source: any = {}) {
 	        return new RequestCard(source);
@@ -486,8 +506,28 @@ export namespace main {
 	        this.title = source["title"];
 	        this.state = source["state"];
 	        this.suggested = source["suggested"];
-	        this.drafts = source["drafts"];
+	        this.to = source["to"];
+	        this.proposal = source["proposal"];
+	        this.drafts = this.convertValues(source["drafts"], RequestDraft);
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class Asking {
 	    name: string;
@@ -1716,6 +1756,7 @@ export namespace main {
 		    return a;
 		}
 	}
+	
 	
 	
 	export class Schedule {

@@ -16,9 +16,22 @@ type RequestCard struct {
 	Request   string `json:"request,omitempty"` // empty for a draft that opens a new request
 	Title     string `json:"title,omitempty"`
 	State     string `json:"state,omitempty"`
-	Suggested string `json:"suggested"`
-	// Drafts are the labels of the messages the helper offers.
-	Drafts []string `json:"drafts"`
+	Suggested string `json:"suggested"` // the label of one of Drafts
+	// To is the session a new request goes to; Proposal the pending
+	// proposal an accept would accept.
+	To       string `json:"to,omitempty"`
+	Proposal string `json:"proposal,omitempty"`
+	// Drafts are the messages the helper offers, as the params carry them:
+	// the window shows these, not the card's flat text.
+	Drafts []RequestDraft `json:"drafts"`
+}
+
+// RequestDraft is one message a helper offers to send.
+type RequestDraft struct {
+	Label  string `json:"label"`
+	Intent string `json:"intent"`
+	Text   string `json:"text"`
+	Link   string `json:"link,omitempty"`
 }
 
 // requestCardOf reads a sendRequest question's params; nil for any other
@@ -28,15 +41,10 @@ func requestCardOf(q *agentsv1.Question) *RequestCard {
 		return nil
 	}
 	m := q.Spec.Action.Params
-	c := &RequestCard{Request: m["request"], Title: m["title"], State: m["state"], Suggested: m["suggested"], Drafts: []string{}}
-	var drafts []struct {
-		Label string `json:"label"`
-	}
-	if json.Unmarshal([]byte(m["drafts"]), &drafts) != nil {
-		return c
-	}
-	for _, d := range drafts {
-		c.Drafts = append(c.Drafts, d.Label)
+	c := &RequestCard{Request: m["request"], Title: m["title"], State: m["state"], Suggested: m["suggested"], To: m["to"], Proposal: m["proposal"], Drafts: []RequestDraft{}}
+	var drafts []RequestDraft
+	if json.Unmarshal([]byte(m["drafts"]), &drafts) == nil {
+		c.Drafts = append(c.Drafts, drafts...)
 	}
 	return c
 }

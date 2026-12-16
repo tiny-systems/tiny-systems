@@ -16,8 +16,8 @@ func TestAskingCarriesRequestCard(t *testing.T) {
 	q.Spec.Options = []string{"Accept", "Counter", "Don't send"}
 	q.Spec.Action = &agentsv1.QuestionAction{Type: agentsv1.ActionSendRequest, Params: map[string]string{
 		"request": "r-1", "session": "s-fern", "title": "Export CSV",
-		"drafts":    `[{"label":"Accept","intent":"accept","text":"Yes."},{"label":"Counter","intent":"propose","text":"Only monthly."}]`,
-		"suggested": "Accept",
+		"drafts":    `[{"label":"Accept","intent":"accept","text":"Yes."},{"label":"Counter","intent":"propose","text":"Only monthly.","link":"https://x/y"}]`,
+		"suggested": "Accept", "proposal": "m2", "to": "s-rue",
 	}}
 	f := fleetFrom(Fleet{}, fleet.Snapshot{Rows: []fleet.Row{{Name: "s-fern", Question: q}}})
 	got := f.Rows[0].Question
@@ -28,8 +28,12 @@ func TestAskingCarriesRequestCard(t *testing.T) {
 	if c.Request != "r-1" || c.Title != "Export CSV" || c.Suggested != "Accept" {
 		t.Errorf("card %+v", c)
 	}
-	if len(c.Drafts) != 2 || c.Drafts[0] != "Accept" || c.Drafts[1] != "Counter" {
-		t.Errorf("drafts %v", c.Drafts)
+	want := []RequestDraft{{Label: "Accept", Intent: "accept", Text: "Yes."}, {Label: "Counter", Intent: "propose", Text: "Only monthly.", Link: "https://x/y"}}
+	if len(c.Drafts) != 2 || c.Drafts[0] != want[0] || c.Drafts[1] != want[1] {
+		t.Errorf("drafts %+v, want %+v", c.Drafts, want)
+	}
+	if c.Proposal != "m2" || c.To != "s-rue" {
+		t.Errorf("proposal %q to %q", c.Proposal, c.To)
 	}
 
 	// Other actions carry no card.
@@ -83,7 +87,7 @@ func TestDemoRequests(t *testing.T) {
 	if len(owners) != 2 || open != 2 {
 		t.Errorf("owners %v, open sessions %d", owners, open)
 	}
-	if card == nil || card.Request.Request != list[0].Name && card.Request.Request == "" {
+	if card == nil || card.Request.Request != list[0].Name {
 		t.Errorf("demo has no draft card for the request: %+v", card)
 	}
 	if err := a.SetCollaboration(demoTarget(), "s-basil", true, "Emails"); err != nil {

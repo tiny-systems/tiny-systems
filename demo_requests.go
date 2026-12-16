@@ -59,6 +59,8 @@ func demoDraftQuestion() *Asking {
 			"drafts": `[{"label":"Accept","intent":"accept","text":"That works: /pricing is what the email will link to."},{"label":"Ask for a date","intent":"comment","text":"When exactly does it ship?"}]`,
 		}},
 		Request: &RequestCard{Request: demoRequest, Title: "A stable link to the pricing page for the welcome email",
-			State: string(agentsv1.StateProposed), Suggested: "Accept", Drafts: []string{"Accept", "Ask for a date"}},
+			State: string(agentsv1.StateProposed), Suggested: "Accept", Drafts: []RequestDraft{
+				{Label: "Accept", Intent: "accept", Text: "That works: /pricing is what the email will link to."},
+				{Label: "Ask for a date", Intent: "comment", Text: "When exactly does it ship?"}}},
 	}
 }
