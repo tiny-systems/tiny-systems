@@ -151,4 +151,4 @@ require (
 
 // replace github.com/wailsapp/wails/v2 v2.11.0 => /Users/mtrofimenko/go/pkg/mod
 
-replace github.com/tiny-systems/tiny => /Users/mtrofimenko/Work/Current/tiny-systems/tiny/.worktrees/requests-stage1
+replace github.com/tiny-systems/tiny => /Users/mtrofimenko/Work/Current/tiny-systems/tiny
