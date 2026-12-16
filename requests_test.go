@@ -1,0 +1,92 @@
+package main
+
+import (
+	"testing"
+
+	agentsv1 "github.com/tiny-systems/tiny/api/v1alpha1"
+	"github.com/tiny-systems/tiny/pkg/fleet"
+)
+
+// A helper's draft reaches the window as a card that knows which request
+// it answers and which draft the helper would send.
+func TestAskingCarriesRequestCard(t *testing.T) {
+	q := &agentsv1.Question{}
+	q.Name = "q-draft"
+	q.Spec.Text = "Reply to the billing helper?"
+	q.Spec.Options = []string{"Accept", "Counter", "Don't send"}
+	q.Spec.Action = &agentsv1.QuestionAction{Type: agentsv1.ActionSendRequest, Params: map[string]string{
+		"request": "r-1", "session": "s-fern", "title": "Export CSV",
+		"drafts":    `[{"label":"Accept","intent":"accept","text":"Yes."},{"label":"Counter","intent":"propose","text":"Only monthly."}]`,
+		"suggested": "Accept",
+	}}
+	f := fleetFrom(Fleet{}, fleet.Snapshot{Rows: []fleet.Row{{Name: "s-fern", Question: q}}})
+	got := f.Rows[0].Question
+	if got == nil || got.Request == nil {
+		t.Fatalf("no request card: %+v", got)
+	}
+	c := got.Request
+	if c.Request != "r-1" || c.Title != "Export CSV" || c.Suggested != "Accept" {
+		t.Errorf("card %+v", c)
+	}
+	if len(c.Drafts) != 2 || c.Drafts[0] != "Accept" || c.Drafts[1] != "Counter" {
+		t.Errorf("drafts %v", c.Drafts)
+	}
+
+	// Other actions carry no card.
+	q.Spec.Action = &agentsv1.QuestionAction{Type: "exposePort"}
+	f = fleetFrom(Fleet{}, fleet.Snapshot{Rows: []fleet.Row{{Name: "s-fern", Question: q}}})
+	if f.Rows[0].Question.Request != nil {
+		t.Error("an exposePort card has a request card")
+	}
+}
+
+// The demo greenhouse has two owners, an open session each, and one
+// request waiting for me with a draft to approve.
+func TestDemoRequests(t *testing.T) {
+	a := &App{}
+	list, err := a.Requests(demoTarget())
+	if err != nil {
+		t.Fatal(err)
+	}
+	waiting := 0
+	for _, r := range list {
+		if r.WaitsForMe {
+			waiting++
+			if r.State != "proposed" || len(r.Drafts) == 0 {
+				t.Errorf("waiting request %+v", r)
+			}
+			got, err := a.Request(demoTarget(), r.Name)
+			if err != nil || got.Name != r.Name {
+				t.Errorf("Request(%s) = %+v, %v", r.Name, got, err)
+			}
+		}
+	}
+	if waiting != 1 {
+		t.Fatalf("%d requests wait for me, want 1: %+v", waiting, list)
+	}
+	owners, open := map[string]bool{}, 0
+	var card *Asking
+	for _, r := range demoFleet().Rows {
+		if r.Owner != "" {
+			owners[r.Owner] = true
+		}
+		if r.CollabOpen {
+			open++
+			if r.About == "" {
+				t.Errorf("%s is open without saying what for", r.Name)
+			}
+		}
+		if r.Question != nil && r.Question.Request != nil {
+			card = r.Question
+		}
+	}
+	if len(owners) != 2 || open != 2 {
+		t.Errorf("owners %v, open sessions %d", owners, open)
+	}
+	if card == nil || card.Request.Request != list[0].Name && card.Request.Request == "" {
+		t.Errorf("demo has no draft card for the request: %+v", card)
+	}
+	if err := a.SetCollaboration(demoTarget(), "s-basil", true, "Emails"); err != nil {
+		t.Errorf("SetCollaboration in the demo: %v", err)
+	}
+}

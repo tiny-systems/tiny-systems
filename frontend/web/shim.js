@@ -552,6 +552,15 @@
     UpdateChannel: async (t, name, title, topic) => { const c = (state.channels || []).find((x) => x.name === name); if (c) Object.assign(c, { title, topic }); },
     ArchiveChannel: async (t, name, archived) => { const c = (state.channels || []).find((x) => x.name === name); if (c) c.archived = archived; },
     SetHelperChannel: async (t, name, channel) => { const r = row(name); if (r) r.channel = channel || undefined; },
+    // Requests: one in the demo, between your emails helper and Sam's website helper.
+    Requests: async () => { await ready; return clone(state.requests || []); },
+    Request: async (t, name) => {
+      await ready;
+      const r = (state.requests || []).find((x) => x.Name === name);
+      if (!r) throw new Error(`there's no request ${name}`);
+      return clone(r);
+    },
+    SetCollaboration: async (t, name, open, about) => { await ready; const r = row(name); if (r) { r.collabOpen = open || undefined; r.about = about; } },
     CheckRun: async (t, r) => { await ready; if (!(r.input || '').trim()) throw new Error(`playbook ${r.playbook} needs a question or text to work on`); return `${r.playbook} on \u201c${r.input}\u201d: 3 members (Claude, Codex, Gemini) answer independently, quorum 2, at most 30 minutes, 4Gi of memory.`; },
     StartRun: async (t, r) => {
       await ready;

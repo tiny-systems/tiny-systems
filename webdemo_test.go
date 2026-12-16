@@ -20,6 +20,7 @@ type webDemo struct {
 	Playbooks     []fleet.PlaybookInfo      `json:"playbooks"`
 	Channels      []fleet.ChannelView       `json:"channels"`
 	Runs          []fleet.RunView           `json:"runs"`
+	Requests      []fleet.RequestView       `json:"requests"`
 	Conversations map[string][]Message      `json:"conversations"`
 	Shown         map[string]ShownFile      `json:"shown"`
 	Changes       map[string]Changes        `json:"changes"`
@@ -77,6 +78,7 @@ func buildWebDemo() webDemo {
 	d.Playbooks = demoPlaybooks()
 	d.Channels = a.demoChannelViews()
 	d.Runs = demoSeeded()
+	d.Requests = demoRequests()
 	d.GardenSet, _ = a.GardenSettings(demoTarget())
 	for _, r := range f.Rows {
 		d.Conversations[r.Name] = demoConversation(r.Name)

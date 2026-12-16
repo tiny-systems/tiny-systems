@@ -105,8 +105,8 @@ func TestPhoneHandler(t *testing.T) {
 			waiting++
 		}
 	}
-	if waiting != 2 {
-		t.Errorf("demo garden should have 2 waiting, got %d", waiting)
+	if waiting != 3 {
+		t.Errorf("demo garden should have 3 waiting, got %d", waiting)
 	}
 
 	ans := func(q, a string) (int, string) {

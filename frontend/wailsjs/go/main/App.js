@@ -362,6 +362,14 @@ export function Rename(arg1, arg2, arg3) {
   return window['go']['main']['App']['Rename'](arg1, arg2, arg3);
 }
 
+export function Request(arg1, arg2) {
+  return window['go']['main']['App']['Request'](arg1, arg2);
+}
+
+export function Requests(arg1) {
+  return window['go']['main']['App']['Requests'](arg1);
+}
+
 export function Resize(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['Resize'](arg1, arg2, arg3, arg4);
 }
@@ -428,6 +436,10 @@ export function SendQueuedNow(arg1, arg2, arg3) {
 
 export function SetBadge(arg1) {
   return window['go']['main']['App']['SetBadge'](arg1);
+}
+
+export function SetCollaboration(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['SetCollaboration'](arg1, arg2, arg3, arg4);
 }
 
 export function SetEgressMode(arg1, arg2) {

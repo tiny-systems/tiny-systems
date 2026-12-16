@@ -62,6 +62,11 @@ type Row struct {
 	Exit     *int     `json:"exit,omitempty"`
 	Attach   bool     `json:"attachable"`
 	Tags     []string `json:"tags,omitempty"`
+	// Owner is the person the helper works for; CollabOpen says other
+	// people's helpers may send it requests, About what for.
+	Owner      string `json:"owner,omitempty"`
+	CollabOpen bool   `json:"collabOpen,omitempty"`
+	About      string `json:"about,omitempty"`
 	// Stage is the startup step of a helper that isn't running yet:
 	// "waiting for a machine", "downloading agent:0.18.0 …".
 	Stage string `json:"stage,omitempty"`
@@ -93,6 +98,9 @@ type Asking struct {
 	// Action is what allowing it does, when the helper asked permission
 	// for something (open a port, start a helper) rather than a decision.
 	Action *Action `json:"action,omitempty"`
+	// Request is set on a helper's draft of a request message: the request
+	// it belongs to and the draft it suggests.
+	Request *RequestCard `json:"request,omitempty"`
 }
 
 // Action is a request a helper made that an answer carries out with your
@@ -408,6 +416,7 @@ func fleetFrom(f Fleet, snap fleet.Snapshot) Fleet {
 			Title: r.Title, DisplayName: r.DisplayName, Activity: r.Activity, Turn: r.Turn, Message: r.Message, Task: r.Task, Agent: agentOr(r.Agent),
 			CPU: r.CPU, Mem: r.Mem, Age: shortAge(r.Age), Paused: r.Paused, Asleep: r.Asleep, Waking: r.Waking, Command: r.Command, Exit: r.Exit,
 			Attach: r.Pod != "" && r.Phase == "Running" && !r.Command,
+			Owner:  r.Owner, CollabOpen: r.CollabOpen, About: r.About,
 		}
 		if w := r.InboxWait; w != nil {
 			row.Wait = &Wait{Reason: w.Reason, Since: w.Since.UTC().Format(time.RFC3339)}
@@ -415,7 +424,7 @@ func fleetFrom(f Fleet, snap fleet.Snapshot) Fleet {
 		if r.Question != nil {
 			row.Question = &Asking{Name: r.Question.Name, Session: r.Name, Text: r.Question.Spec.Text,
 				Options: r.Question.Spec.Options, Idle: r.Question.Spec.Reason == "notification",
-				Permission: r.Question.Spec.Reason == reasonPermission, Action: actionOf(r.Question)}
+				Permission: r.Question.Spec.Reason == reasonPermission, Action: actionOf(r.Question), Request: requestCardOf(r.Question)}
 			f.NeedsYou++
 		}
 		if r.Phase == "Running" && !r.Paused && !r.Asleep {
@@ -424,7 +433,7 @@ func fleetFrom(f Fleet, snap fleet.Snapshot) Fleet {
 		f.Rows = append(f.Rows, row)
 	}
 	for _, q := range snap.Loose {
-		f.Loose = append(f.Loose, Asking{Name: q.Name, Text: q.Spec.Text, Options: q.Spec.Options, Action: actionOf(&q)})
+		f.Loose = append(f.Loose, Asking{Name: q.Name, Text: q.Spec.Text, Options: q.Spec.Options, Action: actionOf(&q), Request: requestCardOf(&q)})
 		f.NeedsYou++
 	}
 	return f

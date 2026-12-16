@@ -185,6 +185,10 @@ export function RemoveStoredKey(arg1:main.Target):Promise<void>;
 
 export function Rename(arg1:main.Target,arg2:string,arg3:string):Promise<void>;
 
+export function Request(arg1:main.Target,arg2:string):Promise<sessions.RequestView>;
+
+export function Requests(arg1:main.Target):Promise<Array<sessions.RequestView>>;
+
 export function Resize(arg1:main.Target,arg2:string,arg3:string,arg4:string):Promise<void>;
 
 export function Restart(arg1:main.Target,arg2:string):Promise<void>;
@@ -218,6 +222,8 @@ export function SendMessage(arg1:main.Target,arg2:string,arg3:string):Promise<vo
 export function SendQueuedNow(arg1:main.Target,arg2:string,arg3:string):Promise<void>;
 
 export function SetBadge(arg1:number):Promise<void>;
+
+export function SetCollaboration(arg1:main.Target,arg2:string,arg3:boolean,arg4:string):Promise<void>;
 
 export function SetEgressMode(arg1:main.Target,arg2:string):Promise<void>;
 

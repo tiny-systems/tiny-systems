@@ -469,6 +469,26 @@ export namespace main {
 	        this.result = source["result"];
 	    }
 	}
+	export class RequestCard {
+	    request?: string;
+	    title?: string;
+	    state?: string;
+	    suggested: string;
+	    drafts: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new RequestCard(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.request = source["request"];
+	        this.title = source["title"];
+	        this.state = source["state"];
+	        this.suggested = source["suggested"];
+	        this.drafts = source["drafts"];
+	    }
+	}
 	export class Asking {
 	    name: string;
 	    session?: string;
@@ -477,6 +497,7 @@ export namespace main {
 	    idle: boolean;
 	    permission?: boolean;
 	    action?: Action;
+	    request?: RequestCard;
 	
 	    static createFrom(source: any = {}) {
 	        return new Asking(source);
@@ -491,6 +512,7 @@ export namespace main {
 	        this.idle = source["idle"];
 	        this.permission = source["permission"];
 	        this.action = this.convertValues(source["action"], Action);
+	        this.request = this.convertValues(source["request"], RequestCard);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -787,6 +809,9 @@ export namespace main {
 	    exit?: number;
 	    attachable: boolean;
 	    tags?: string[];
+	    owner?: string;
+	    collabOpen?: boolean;
+	    about?: string;
 	    stage?: string;
 	    wait?: Wait;
 	
@@ -820,6 +845,9 @@ export namespace main {
 	        this.exit = source["exit"];
 	        this.attachable = source["attachable"];
 	        this.tags = source["tags"];
+	        this.owner = source["owner"];
+	        this.collabOpen = source["collabOpen"];
+	        this.about = source["about"];
 	        this.stage = source["stage"];
 	        this.wait = this.convertValues(source["wait"], Wait);
 	    }
@@ -1689,6 +1717,7 @@ export namespace main {
 		}
 	}
 	
+	
 	export class Schedule {
 	    id: string;
 	    text: string;
@@ -1870,6 +1899,28 @@ export namespace sessions {
 	        this.main = source["main"];
 	    }
 	}
+	export class DraftView {
+	    Question: string;
+	    Session: string;
+	    Options: string[];
+	    Suggested: string;
+	    Intent: string;
+	    Text: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DraftView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.Question = source["Question"];
+	        this.Session = source["Session"];
+	        this.Options = source["Options"];
+	        this.Suggested = source["Suggested"];
+	        this.Intent = source["Intent"];
+	        this.Text = source["Text"];
+	    }
+	}
 	export class Egress {
 	    mode: string;
 	    enforced?: string;
@@ -1958,6 +2009,65 @@ export namespace sessions {
 	        this.count = source["count"];
 	        this.last = this.convertValues(source["last"], null);
 	        this.lookup = source["lookup"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class RequestView {
+	    Name: string;
+	    Title: string;
+	    Kind: string;
+	    State: string;
+	    Resolution: string;
+	    From: v1alpha1.RequestParty;
+	    To: v1alpha1.RequestParty;
+	    MySide: string;
+	    WaitsForMe: boolean;
+	    Plan: string;
+	    Delivered: string;
+	    HandledIn: string;
+	    Messages: v1alpha1.RequestMessage[];
+	    Drafts: DraftView[];
+	    // Go type: time
+	    Updated: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new RequestView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.Name = source["Name"];
+	        this.Title = source["Title"];
+	        this.Kind = source["Kind"];
+	        this.State = source["State"];
+	        this.Resolution = source["Resolution"];
+	        this.From = this.convertValues(source["From"], v1alpha1.RequestParty);
+	        this.To = this.convertValues(source["To"], v1alpha1.RequestParty);
+	        this.MySide = source["MySide"];
+	        this.WaitsForMe = source["WaitsForMe"];
+	        this.Plan = source["Plan"];
+	        this.Delivered = source["Delivered"];
+	        this.HandledIn = source["HandledIn"];
+	        this.Messages = this.convertValues(source["Messages"], v1alpha1.RequestMessage);
+	        this.Drafts = this.convertValues(source["Drafts"], DraftView);
+	        this.Updated = this.convertValues(source["Updated"], null);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -2126,6 +2236,23 @@ export namespace transcript {
 
 }
 
+export namespace v1 {
+	
+	export class Time {
+	
+	
+	    static createFrom(source: any = {}) {
+	        return new Time(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	
+	    }
+	}
+
+}
+
 export namespace v1alpha1 {
 	
 	export class MCPServer {
@@ -2144,6 +2271,70 @@ export namespace v1alpha1 {
 	        this.url = source["url"];
 	        this.command = source["command"];
 	        this.args = source["args"];
+	    }
+	}
+	export class RequestMessage {
+	    id: string;
+	    side: string;
+	    intent: string;
+	    text: string;
+	    options?: string[];
+	    chosen?: string;
+	    approvedBy?: string;
+	    at?: v1.Time;
+	    link?: string;
+	    accepts?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RequestMessage(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.side = source["side"];
+	        this.intent = source["intent"];
+	        this.text = source["text"];
+	        this.options = source["options"];
+	        this.chosen = source["chosen"];
+	        this.approvedBy = source["approvedBy"];
+	        this.at = this.convertValues(source["at"], v1.Time);
+	        this.link = source["link"];
+	        this.accepts = source["accepts"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class RequestParty {
+	    session?: string;
+	    owner?: string;
+	    about?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RequestParty(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.session = source["session"];
+	        this.owner = source["owner"];
+	        this.about = source["about"];
 	    }
 	}
 	export class Schedule {
