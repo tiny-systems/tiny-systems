@@ -1356,6 +1356,7 @@ h1 .tip-btn { width: 18px; height: 18px; font-size: var(--fs-1); margin-left: 8p
 .rail-tile.asleep { opacity: .55; }
 .rail-tile.add { background: transparent; border: 1px dashed var(--line-2); color: var(--text-3); font-weight: 400; }
 .rail-tile.add:hover { color: var(--text); border-color: var(--text-3); }
+.rail-tile-warn { position: absolute; bottom: -3px; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--amber); border: 2px solid var(--bg); }
 .rail-tile-badge { position: absolute; top: -7px; right: -9px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px; line-height: 14px !important; background: var(--amber); color: #1B1405; font-size: var(--fs-1); font-weight: 700; line-height: 16px; border: 2px solid var(--bg); box-sizing: content-box; }
 
 /* A system notice in the conversation (a restart): one quiet line. */

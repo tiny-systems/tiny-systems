@@ -410,6 +410,16 @@ function workspaceTarget() {
   return state.targets.find((t) => keyOf(t) === state.workspace) || state.targets[0] || null;
 }
 
+// needsRuntimeUpdate says a greenhouse's runtime predates something this
+// app uses (channels, requests) or is behind its release. It shows as a
+// small mark on the greenhouse's tile and its Advanced tab; the update
+// itself is there, under Greenhouse runtime.
+function needsRuntimeUpdate(key) {
+  const h = state.health[key]?.h;
+  return /update the runtime/i.test(state.channels[key]?.reason || '') || !!state.requests[key]?.old ||
+    !!(h && (h.runtimeOutdated || (h.runtimeMissing || []).length));
+}
+
 // renderRail draws a tile per greenhouse in the left rail: its initial,
 // a count of helpers that need you, dimmed while asleep. A tile opens its
 // greenhouse's helpers; + adds one.
@@ -424,11 +434,13 @@ function renderRail() {
     const b = el('button', 'rail-tile' + (f?.error ? ' asleep' : '') + (key === ws && state.view === 'helpers' ? ' on' : ''));
     b.dataset.key = key;
     b.textContent = (gardenName(t).match(/[A-Za-z0-9]/)?.[0] || '?').toUpperCase();
-    const label = gardenName(t) + (f?.error ? ' (asleep)' : '') + (n ? `, ${n} need${n === 1 ? 's' : ''} you` : '');
+    const old = needsRuntimeUpdate(key);
+    const label = gardenName(t) + (f?.error ? ' (asleep)' : '') + (n ? `, ${n} need${n === 1 ? 's' : ''} you` : '') + (old ? '. Its runtime needs an update: Settings → Greenhouses → Advanced' : '');
     b.setAttribute('aria-label', label);
     b.title = label;
     if (key === ws) b.setAttribute('aria-current', 'true');
     if (n) b.append(el('span', 'rail-tile-badge', String(n)));
+    if (old) b.append(el('span', 'rail-tile-warn', ''));
     b.onclick = () => { if (state.view !== 'helpers') { state.garden = null; setView('helpers'); } pickWorkspace(t); };
     return b;
   });
@@ -685,8 +697,22 @@ function renderList() {
     seen.kinds.set(id, b.dataset.kind);
   }
   seen.rows = new Set([...(seen.rows || []), ...now]);
+  // A redraw between press and release replaces the pressed button, and
+  // the click goes nowhere: while a press is under way the new list waits
+  // and goes in on release.
+  if (listPressed) { listPending = out; return; }
   box.replaceChildren(...out);
 }
+let listPressed = false, listPending = null;
+$('#rows').addEventListener('pointerdown', () => { listPressed = true; });
+const releaseList = () => {
+  if (!listPressed) return;
+  listPressed = false;
+  // After the click has been dispatched to the button still in place.
+  setTimeout(() => { if (listPending && !listPressed) { const out = listPending; listPending = null; $('#rows').replaceChildren(...out); } }, 0);
+};
+window.addEventListener('pointerup', releaseList, true);
+window.addEventListener('pointercancel', releaseList, true);
 
 // channelSections is a greenhouse's list: its channels, each with its
 // helpers under it, then Direct, the helpers with no channel. A helper
@@ -698,11 +724,10 @@ function channelSections(t, mine, helperRows) {
   const byName = Object.fromEntries(mine.map((r) => [r.name, r]));
   const home = (r, seen = 0) => r.channel || (r.parent && byName[r.parent] && seen < 8 ? home(byName[r.parent], seen + 1) : '');
   const out = [];
+  // A runtime too old for channels is marked on the greenhouse's tile and
+  // Advanced tab (needsRuntimeUpdate), never in the list.
   if (ch?.reason) {
-    const note = el('div', 'chan-note');
-    note.append(el('span', '', cap(ch.reason)));
-    if (/update the runtime/i.test(ch.reason)) note.append(gsBtn('Update…', () => openGarden(t, 'advanced')));
-    out.push(note);
+    // nothing here
   } else if (ch?.channels?.length) {
     const head = el('div', 'chan-head');
     const [q, slot] = listTip('channels');
@@ -5304,6 +5329,7 @@ function gardenTabs(t, gs) {
     const n = id === 'internet' && state.gardenTab !== 'internet' ? unseenRefusals(t, gs).length : 0;
     if (n) b.append(el('span', 'gp-badge', String(n)));
     if (id === 'assistants' && gs?.model?.mode === 'none') b.append(el('span', 'gp-dot', ''));
+    if (id === 'advanced' && needsRuntimeUpdate(keyOf(t))) b.append(el('span', 'gp-dot', ''));
     b.onclick = () => {
       if (state.gardenTab === id) return;
       state.gardenTab = id;

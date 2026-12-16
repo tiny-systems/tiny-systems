@@ -1594,12 +1594,35 @@ test('greenhouses are managed in Settings, not from the rail', async ({ page }) 
   await expect(page.locator('#sv h1')).toHaveText('Settings');
 });
 
-test('an old runtime says channels need an update', async ({ page }) => {
+test('an old runtime is marked on its tile and Advanced tab, not with a button in the helper list', async ({ page }) => {
   await page.goto('/?oldruntime=1');
-  const note = page.locator('#rows .chan-note');
-  await expect(note).toContainText('Update the runtime to use channels');
-  await expect(page.locator('#rows .chan')).toHaveCount(0);
   await expect(page.locator('#rows .row').first()).toBeVisible();
+  // Nothing about runtimes in the helper list.
+  await expect(page.locator('#rows .chan-note')).toHaveCount(0);
+  await expect(page.locator('#rows').getByRole('button', { name: /Update/ })).toHaveCount(0);
+  await expect(page.locator('#rows .chan')).toHaveCount(0);
+  // The greenhouse's tile carries a small mark that says why.
+  const tile = page.locator('.rail-tile:not(.add)').first();
+  await expect(tile.locator('.rail-tile-warn')).toBeVisible();
+  await expect(tile).toHaveAttribute('title', /update/i);
+  // Its page marks the Advanced tab, where Update runtime is.
+  await openGreenhouses(page);
+  await page.locator('#gv-rows .glink').first().click();
+  await expect(page.locator('#gp').getByRole('tab', { name: 'Advanced' }).locator('.gp-dot')).toBeVisible();
+});
+
+test('a click in the helper list lands even when the list redraws between press and release', async ({ page }) => {
+  await page.goto('/');
+  const row = page.locator('#rows .row').nth(1);
+  const name = await row.locator('.rn, b').first().textContent();
+  const box = await row.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  // Longer than the list's refresh: without holding the redraw, the
+  // pressed row is replaced and the click goes nowhere.
+  await page.waitForTimeout(3000);
+  await page.mouse.up();
+  await expect(page.locator('#rows .row[aria-current=true]')).toContainText(name.trim());
 });
 
 test('a channel is created with a topic and helpers start in it', async ({ page }) => {
