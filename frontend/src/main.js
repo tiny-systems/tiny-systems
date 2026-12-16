@@ -60,6 +60,11 @@ function showBusy(b, act) {
   b.disabled = true;
   b.setAttribute('aria-busy', 'true');
   act.els.add(b);
+  // A button rebuilt mid-work shows the time at once, not a tick later,
+  // and one rebuilt just before the 3 s mark gets it at the mark.
+  const text = elapsedText(act);
+  if (text) b.dataset.elapsed = text;
+  else setTimeout(() => { if (b.getAttribute('aria-busy') === 'true' && !b.dataset.elapsed) b.dataset.elapsed = elapsedText(act) || '3s'; }, 3000 - (performance.now() - act.since) + 5);
   if (performance.now() - act.since > 120) b.classList.add('busy');
   else setTimeout(() => { if (b.getAttribute('aria-busy') === 'true') b.classList.add('busy'); }, 120 - (performance.now() - act.since));
 }
@@ -72,11 +77,15 @@ function clearBusy(b) {
   delete b.dataset.wasDisabled;
 }
 // Running work past 3 s says for how long, on every button showing it.
+function elapsedText(act) {
+  const s = Math.floor((performance.now() - act.since) / 1000);
+  if (s < 3) return '';
+  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
 setInterval(() => {
   for (const act of running.values()) {
-    const s = Math.floor((performance.now() - act.since) / 1000);
-    if (s < 3) continue;
-    const text = s < 60 ? `${s}s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    const text = elapsedText(act);
+    if (!text) continue;
     for (const b of act.els) if (b.isConnected) b.dataset.elapsed = text;
   }
 }, 1000);
