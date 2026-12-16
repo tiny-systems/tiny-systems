@@ -118,6 +118,20 @@ textarea::placeholder { color: var(--text-3); }
 .pair h1 { margin: 6px 0 0; font-size: 34px; line-height: 1.05; font-weight: 500; letter-spacing: -0.04em; }
 .pair ol { margin: 0; padding-left: 20px; color: var(--text-2); display: flex; flex-direction: column; gap: 6px; }
 .pair p { margin: 0; color: var(--text-3); font-size: 14px; }
+/* A helper's request draft: every message it offers, in full. */
+.rq-title { font-size: 15px; color: var(--text-2); overflow-wrap: anywhere; }
+.rq-last { padding: 10px 14px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line-2); font-size: 14px; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.rq-last b { display: block; font-weight: 500; color: var(--text-3); font-size: 12.5px; margin-bottom: 2px; }
+.rq-draft { padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line-2); display: flex; flex-direction: column; gap: 6px; }
+.rq-draft.sug { border-color: #46D87A55; }
+.rq-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rq-top b { font-weight: 600; font-size: 15px; }
+.rq-intent { font-size: 12px; color: var(--text-3); }
+.rq-sug { font-size: 11.5px; padding: 2px 9px; border-radius: 99px; background: var(--leaf-bg); color: var(--leaf); font-weight: 500; }
+.rq-draft .q { font-size: 15px; }
+.rq-link { font-size: 14px; color: var(--leaf); overflow-wrap: anywhere; }
+.rq-link.plain { color: var(--text-2); }
+.hint { font-size: 13px; color: var(--text-3); }
 .toast { position: fixed; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); max-width: 528px; margin: 0 auto; padding: 13px 16px; border-radius: 16px; background: #222A23f2; border: 1px solid var(--line-2); box-shadow: 0 20px 40px -20px #000; z-index: 3; }
 .toast.bad { border-color: #EF746160; color: var(--red); }
 @media (prefers-reduced-motion: no-preference) { .toast { animation: up .2s ease-out; } @keyframes up { from { transform: translateY(8px); opacity: 0; } } }
@@ -339,6 +353,48 @@ function actionParts(a) {
   return { title: kind ? kind.title(p) : a.type, rows, warn };
 }
 
+/* A helper's request draft (a sendRequest card): the helper never sends a
+   message itself; tapping one of its drafts sends that one, from this
+   Mac, with your access. Everything is drawn as text. */
+const DONT_SEND = "Don't send"; // the answer tiny reads as "send nothing", as the desktop sends it
+function webURL(url) {
+  try { const u = new URL(url); return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : ''; } catch { return ''; }
+}
+// The card's text starts with tiny's header block: the request's line,
+// then for a reply the other side's last message, each line quoted "> ".
+function draftHeader(text) {
+  const lines = String(text || '').split('\n\n')[0].split('\n');
+  return { line: lines[0] || '', last: lines.slice(1).filter((l) => l.startsWith('> ')).map((l) => l.slice(2)).join('\n') };
+}
+function requestCard(g, q, c) {
+  const req = q.request, hd = draftHeader(q.text);
+  c.append(el('div', 'what', req.request ? 'Reply on a request' : 'New request'));
+  const line = req.request ? (req.title || hd.line) : `${req.to ? `To ${req.to}: ` : ''}${req.title || ''}`;
+  if (line) c.append(el('div', 'rq-title', line));
+  if (req.request && hd.last) { const l = el('div', 'rq-last'); l.append(el('b', '', 'They wrote'), hd.last); c.append(l); }
+  const drafts = [...(req.drafts || [])].sort((a, b) => (b.label === req.suggested) - (a.label === req.suggested));
+  for (const d of drafts) {
+    const box = el('div', 'rq-draft' + (d.label === req.suggested ? ' sug' : '')), top = el('div', 'rq-top');
+    top.append(el('b', '', d.label));
+    if (d.intent) top.append(el('span', 'rq-intent', d.intent));
+    if (d.label === req.suggested) top.append(el('span', 'rq-sug', 'suggested'));
+    box.append(top, el('div', 'q', d.text || ''));
+    if (d.link && d.intent === 'redirect') box.append(el('div', 'rq-link plain', `Handled in request ${d.link}`));
+    else if (d.link && webURL(d.link)) { const a = el('a', 'rq-link', d.link); a.href = webURL(d.link); a.target = '_blank'; a.rel = 'noopener noreferrer'; box.append(a); }
+    else if (d.link) box.append(el('div', 'rq-link plain', d.link));
+    c.append(box);
+  }
+  const opts = el('div', 'opts'), btns = [];
+  for (const d of drafts) {
+    const b = el('button', d.label === req.suggested ? 'btn allow' : 'btn', d.label);
+    if (d.label === req.suggested) b.title = 'Suggested';
+    b.onclick = () => answer(g, q, d.label, btns); btns.push(b); opts.append(b);
+  }
+  const no = el('button', 'btn quiet', 'Don’t send');
+  no.onclick = () => answer(g, q, DONT_SEND, btns); btns.push(no); opts.append(no);
+  c.append(el('div', 'hint', 'Nothing is sent until you tap one.'), opts);
+}
+
 const state = { gardens: [], busy: new Set(), open: null, drafts: {} };
 
 async function answer(g, q, text, btns) {
@@ -347,7 +403,7 @@ async function answer(g, q, text, btns) {
   try {
     await call('POST', '/api/answer', { context: g.target.context, namespace: g.target.namespace, question: q.name, answer: text });
     delete state.drafts[q.name];
-    toast(q.action ? (/^allow$/i.test(text) ? 'Allowed' : 'Denied') : 'Answer sent');
+    toast(q.request ? (text === DONT_SEND ? 'Not sent' : 'Sent') : q.action ? (/^allow$/i.test(text) ? 'Allowed' : 'Denied') : 'Answer sent');
     await refresh();
   } catch (e) { toast(e.message, true); btns.forEach((b) => { b.disabled = false; }); }
   finally { state.busy.delete(q.name); }
@@ -369,6 +425,7 @@ function waitingCard(g, q, title) {
   who.append(el('b', '', title || q.session || 'A helper'), el('span', '', gardenName(g.target)));
   h.append(avatar('ask'), who);
   c.append(h);
+  if (q.request) { requestCard(g, q, c); return c; }
   if (q.action) {
     const { title: what, rows, warn } = actionParts(q.action);
     c.append(el('div', 'what', what));

@@ -183,6 +183,8 @@ const state = {
   files: { for: '', dir: 'repo', list: null, error: '', loading: false },
   collapsed: new Set(), // parents whose helpers are folded, by key/name
   health: {},          // garden key -> {h, at}
+  requests: {},        // garden key -> { list, at } or { err, at }: requests either side of which you own
+  rqSel: null,         // {key, name}: the request open on the Requests page
   gardens: [],
 };
 
@@ -388,6 +390,7 @@ async function askFleet(t) {
     rememberCount(key, (f.rows || []).length);
     loadPlans(t);
     loadChannels(t);
+    loadRequests(t);
   }
   await shown(key);
 }
@@ -417,7 +420,7 @@ function renderRail() {
   const tiles = state.targets.map((t) => {
     const key = keyOf(t);
     const f = state.fleets[key];
-    const n = (f?.rows || []).filter((r) => plantKind(r) === 'ask').length;
+    const n = (f?.rows || []).filter(needsYou).length;
     const b = el('button', 'rail-tile' + (f?.error ? ' asleep' : '') + (key === ws && state.view === 'helpers' ? ' on' : ''));
     b.dataset.key = key;
     b.textContent = (gardenName(t).match(/[A-Za-z0-9]/)?.[0] || '?').toUpperCase();
@@ -567,6 +570,8 @@ async function shown(key) {
     }
   } else if (state.view === 'map') {
     renderMap();
+  } else if (state.view === 'requests') {
+    renderRequests();
   } else if (state.garden && state.gardenTab === 'runs') {
     refreshRuns(state.garden);
   } else if (!state.garden || state.gardenTab === 'overview') {
@@ -718,7 +723,7 @@ function channelSections(t, mine, helperRows) {
   for (const c of live) {
     const rows = mine.filter((r) => home(r) === c.name);
     rows.forEach((r) => placed.add(r.name));
-    out.push(chanRow(t, c, rows.length, rows.some((r) => r.kind === 'ask')));
+    out.push(chanRow(t, c, rows.length, rows.some(needsYou)));
     if (!state.collapsed.has(`${key}#${c.name}`)) out.push(...helperRows(rows));
   }
   const archived = (ch?.channels || []).filter((c) => c.archived);
@@ -1053,7 +1058,7 @@ function needsYouFirst(rows) {
     if (!r.depth || !families.length) families.push([r]);
     else families[families.length - 1].push(r);
   }
-  const asks = (f) => f.some((r) => r.kind === 'ask');
+  const asks = (f) => f.some(needsYou);
   return [...families.filter(asks), ...families.filter((f) => !asks(f))].flat();
 }
 
@@ -1068,10 +1073,11 @@ function rowEl(r, kids = 0) {
   name.append(rn, agentMark(r.agent));
   const chipText = repoLabel(r.task) || (r.command ? 'command' : '');
   if (chipText) name.append(el('span', 'chip', chipText));
+  if (r.collabOpen) name.append(collabMark(r));
   // The state is spelled out, in its colour, before what it's doing (a
   // grey tile alone didn't say "resting"), except plain waiting: a helper
   // that finished its turn is the quiet default, and says nothing.
-  const detail = r.question ? (r.question.idle ? 'finished its turn' : r.question.text)
+  const detail = r.question && r.kind === 'ask' ? (r.question.idle ? 'finished its turn' : r.question.request ? 'a request message waits for you' : r.question.text)
     : r.kind === 'fail' ? (r.message || '') : (r.kind === 'grow' && r.stage ? cap(r.stage) : '') || r.activity || r.title || r.task || '';
   const preview = el('div', 'preview');
   if (r.kind !== 'wait') preview.append(el('span', `st st-${r.kind}`, STATE[r.kind] || r.phase));
@@ -1801,7 +1807,8 @@ function renderPane() {
     body.replaceChildren(e);
     return;
   }
-  const switched = body.dataset.for !== `${r.key}/${r.name}`;
+  // Opened from a search while already open: rebuild, so the find bar comes up.
+  const switched = body.dataset.for !== `${r.key}/${r.name}` || state.findNext?.for === `${r.key}/${r.name}`;
   // While you type, the composer stays as it is (only the conversation is
   // redrawn). Otherwise, same helper, same state, chat open: update the
   // conversation in place. Either way keep where you've scrolled to
@@ -2242,7 +2249,7 @@ function sizeDialog(r) {
   form.append(pick('Processor', 'cpu', z.cpuSize, maxCpu, maxCpu <= 4 ? 0.5 : 1, cores),
     pick('Memory', 'memory', z.memSize, maxMem, maxMem <= 8 ? 0.5 : 1, gb));
   form.append(el('p', 'hint', `${helperName(r.name)} restarts with the new size, in about half a minute. Its files and conversation stay, and it carries on as it does after a rest.`));
-  if (r.kind === 'grow' && !r.question) form.append(el('p', 'hint warn', `It’s in the middle of a turn: the restart interrupts it. Waiting until it finishes is safer.`));
+  if (r.kind === 'grow') form.append(el('p', 'hint warn', `It’s in the middle of a turn: the restart interrupts it. Waiting until it finishes is safer.`));
   if (r.paused) form.append(el('p', 'hint', 'It’s resting: the new size applies when you resume it.'));
   const go = el('button', 'btn primary', 'Change size');
   go.type = 'submit';
@@ -2361,6 +2368,11 @@ function helperMenu(r) {
   if (!r.command && r.phase !== 'Done') items.push(['Schedule a message…', '', () => scheduleDialog(r)]);
   if (!r.command && r.phase !== 'Done') items.push(['MCP servers…', '', () => mcpDialog(r)]);
   if (keepable(r)) items.push([keepingOn(r) ? 'Stop keeping going' : 'Don’t stop until done', '', () => setKeep(r, !keepingOn(r))]);
+  if (!r.command) {
+    items.push(r.collabOpen
+      ? ['Close for collaboration', '', () => run(`${helperName(r.name)} is closed for collaboration`, () => App.SetCollaboration(t, r.name, false, r.about || ''))]
+      : ['Open for collaboration…', '', () => collabDialog(r)]);
+  }
   items.push(['Send to another helper…', '', () => deliverDialog(r)]);
   if (!r.command && otherGardens(r.key).length) items.push(['Copy to another greenhouse…', '', () => copyDialog(r)]);
   if (!r.command) items.push(['Copy to this Mac…', '', () => copyHome(r)]);
@@ -2459,7 +2471,9 @@ function renderChat(inner, r) {
     const meta = el('div', 'meta');
     meta.append(el('b', '', helperName(r.name)), clock(m.at));
     const text = el('div', 'text');
-    if (m.question && m.action) {
+    if (m.question && isDraft(m)) {
+      text.append(draftCard(r, m, m.request));
+    } else if (m.question && m.action) {
       text.append(m.text);
       text.append(actionCard(r, m));
     } else if (m.question) {
@@ -2495,7 +2509,7 @@ function renderChat(inner, r) {
     h._mid = mid;
     out.push(h);
   }
-  if (r.kind === 'grow' && !r.question) {
+  if (r.kind === 'grow') {
     const w = el('div', 'working');
     w.append(el('span', 'spin'), r.stage ? cap(r.stage) : r.activity || r.title || 'Working…');
     out.push(w);
@@ -2789,7 +2803,7 @@ function renderFullChat(inner, r, tx) {
       }
       helperHead(it.at);
       const text = el('div', 'text indent');
-      if (m.question && m.action) { text.append(m.text, actionCard(r, m)); } else if (m.question) {
+      if (m.question && isDraft(m)) { text.append(draftCard(r, m, m.request)); } else if (m.question && m.action) { text.append(m.text, actionCard(r, m)); } else if (m.question) {
         text.append(m.idle ? 'Finished a step and is waiting for you.' : m.permission ? Object.assign(el('div', 'ask-text'), { textContent: m.text }) : m.text);
         const card = el('div', 'ask-card' + (m.open ? '' : ' answered'));
         if (m.open && (m.options || []).length) {
@@ -2817,7 +2831,7 @@ function renderFullChat(inner, r, tx) {
   const keep = keepEl(r);
   if (keep) out.push(keep);
   if (r.kind === 'seed') out.push(startupEl(r));
-  if (r.kind === 'grow' && !r.question) {
+  if (r.kind === 'grow') {
     const w = el('div', 'working');
     w.append(el('span', 'spin'), r.stage ? cap(r.stage) : r.activity || 'Working…');
     out.push(w);
@@ -2895,7 +2909,7 @@ function stuckEl(r) {
 // Restart on demand: a fresh container on today's helper image, for a
 // helper that's stuck or should pick up a new release.
 async function confirmRestart(r) {
-  const busy = r.kind === 'grow' && !r.question;
+  const busy = r.kind === 'grow';
   const body = `${helperName(r.name)} gets a fresh container on the latest helper software, in about half a minute. Its files and conversation stay.` +
     (busy ? ' It’s in the middle of a turn: restarting interrupts it.' : '');
   if (await ask({ title: `Restart ${helperName(r.name)}?`, body, ok: 'Restart', keep: 'Cancel' })) restart(r);
@@ -3118,7 +3132,7 @@ function textOfData(url) {
 }
 
 function saveShown(r, file) {
-  App.SaveShown(targetOf(r.key), r.name, file).then((dest) => { if (dest) toast(`Saved to ${dest.replace(/^\/Users\/[^/]+/, '~')}`); }, (e) => toast(friendly(e), true));
+  return App.SaveShown(targetOf(r.key), r.name, file).then((dest) => { if (dest) toast(`Saved to ${dest.replace(/^\/Users\/[^/]+/, '~')}`); }, (e) => toast(friendly(e), true));
 }
 
 function shownEl(r, file) {
@@ -3185,8 +3199,10 @@ $('#viewer-close').onclick = () => dismiss($('#viewer'));
 
 function openQuestion() {
   // A permission prompt takes only its own choices: a typed message
-  // waits in the inbox until the prompt is answered.
-  return [...state.convo].reverse().find((m) => m.question && m.open && !m.permission);
+  // waits in the inbox until the prompt is answered. A request draft
+  // takes only its card's own buttons too: what you type to your helper
+  // must never go to another person's helper as your reply.
+  return [...state.convo].reverse().find((m) => m.question && m.open && !m.permission && !isDraft(m));
 }
 
 // Slash commands that make sense from here: their effect shows in the
@@ -3451,7 +3467,7 @@ function composer(r) {
   inner.append(ta);
   // Stop: while it works, end the current step the way Esc does in the CLI.
   // Only while it works: a helper waiting for you has nothing to stop.
-  if (r.kind === 'grow' && !r.question && r.attachable) {
+  if (r.kind === 'grow' && r.attachable) {
     const stop = el('button', 'stop');
     stop.setAttribute('aria-label', 'Stop');
     stop.title = 'Stop what it’s doing (like Esc). It keeps the conversation and waits for you.';
@@ -3617,6 +3633,373 @@ function actionCard(r, m) {
     card.append(a);
   }
   return card;
+}
+
+/* Requests: a thread between two helpers of different people (a bug, a
+   feature, a question). Nothing a helper writes goes to the other side
+   until its person approves the draft card: a draft's label sends that
+   draft, Edit… sends your own words, Don't send sends nothing. The card's
+   options are read from the draft's structure (each option's label,
+   intent, text and link), never out of the question's flat text. */
+
+const DONT_SEND = "Don't send"; // the answer tiny reads as "send nothing"
+const RQ_STATES = ['open', 'proposed', 'agreed', 'building', 'delivered', 'closed'];
+const RQ_OLD = /predates requests|no matches for kind|could not find the requested resource/i;
+function isDraft(m) { return m?.action?.type === 'sendRequest'; }
+// needsYou: a helper with a card waiting on you. A parked request draft
+// counts though its helper still shows as working (plantKind), so every
+// count (Dock, rail, tiles, title, notifications) agrees with its row.
+function needsYou(r) { return (r.kind || plantKind(r)) === 'ask' || isDraft(r.question); }
+
+// loadRequests reads a greenhouse's requests: at most every 10 s in the
+// background (for the rail's count), on every refresh while the Requests
+// page is open, and at once when forced (after an answer). A forced read
+// while one is under way reads again after it: the one under way started
+// before the answer and can't show it.
+function loadRequests(t, force = false) {
+  const key = keyOf(t);
+  const was = state.requests[key];
+  if (was?.reading && force) return (was.again ||= was.reading.then(() => loadRequests(t, true)));
+  if (was?.reading) return was.reading;
+  if (!force && state.view !== 'requests' && was && Date.now() - was.at < 10000) return Promise.resolve();
+  const reading = App.Requests(t).then((list) => {
+    state.requests[key] = { list: list || [], at: Date.now() };
+  }).catch((e) => {
+    // A runtime from before requests has no Request kind: that's a
+    // greenhouse to update, not an error.
+    if (RQ_OLD.test(String(e))) state.requests[key] = { list: [], old: true, at: Date.now() };
+    else state.requests[key] = { list: was?.list || [], err: friendly(e), at: Date.now() };
+  }).finally(() => {
+    renderRequestsBadge();
+    if (state.view === 'requests') renderRequests();
+  });
+  state.requests[key] = { ...(was || { list: [], at: 0 }), reading };
+  return reading;
+}
+
+const requestsOf = (key) => state.requests[key]?.list || [];
+const requestByName = (key, name) => (name ? requestsOf(key).find((v) => v.Name === name) : null);
+
+function renderRequestsBadge() {
+  const n = state.targets.reduce((sum, t) => sum + requestsOf(keyOf(t)).filter((v) => v.WaitsForMe).length, 0);
+  const btn = $('.rail-btn[data-view=requests]');
+  if (!btn) return;
+  const b = $('#rq-badge');
+  b.hidden = !n;
+  b.textContent = String(n);
+  const label = n ? `Requests, ${n} wait${n === 1 ? 's' : ''} for you` : 'Requests';
+  btn.setAttribute('aria-label', label);
+  btn.title = label;
+}
+
+// partyName is a side of a request as people say it: whose helper, which.
+function partyName(p) {
+  if (!p) return '';
+  const who = p.session ? helperName(p.session) : '';
+  return [p.owner, who].filter(Boolean).join(' · ');
+}
+const otherSide = (v) => (v.MySide === 'to' ? v.From : v.To);
+const mySide = (v) => (v.MySide === 'to' ? v.To : v.From);
+
+function stateChip(st) {
+  const s = RQ_STATES.includes(st) ? st : 'open';
+  return el('span', `rq-state rq-${s}`, s);
+}
+
+// The list: requests still going first, the ones waiting for you first
+// among them; closed ones after. Newest activity first otherwise.
+function sortedRequests() {
+  const all = [];
+  for (const t of state.targets) for (const v of requestsOf(keyOf(t))) all.push({ key: keyOf(t), v });
+  const rank = ({ v }) => (v.State === 'closed' ? 2 : v.WaitsForMe ? 0 : 1);
+  return all.sort((a, b) => rank(a) - rank(b) || String(b.v.Updated).localeCompare(String(a.v.Updated)));
+}
+
+function requestRow(key, v) {
+  const b = el('button', 'rq-row' + (v.State === 'closed' ? ' closed' : ''));
+  b.dataset.act = `rq:${key}/${v.Name}`;
+  b.setAttribute('aria-current', String(state.rqSel?.key === key && state.rqSel?.name === v.Name));
+  const top = el('div', 'rq-row-top');
+  top.append(el('span', 'rq-row-title', v.Title || v.Name));
+  if (v.WaitsForMe) {
+    const dot = el('span', 'rq-dot');
+    dot.title = 'Waits for you';
+    dot.setAttribute('aria-label', 'Waits for you');
+    top.append(dot);
+  }
+  const meta = el('div', 'rq-row-meta');
+  meta.append(el('span', 'rq-kind', v.Kind || 'request'), el('span', 'rq-other', partyName(otherSide(v))), stateChip(v.State));
+  b.append(top, meta);
+  b.onclick = () => openRequest(key, v.Name);
+  return b;
+}
+
+// openRequest shows a request at once from the list and reads it again,
+// so the thread is current; the row says it's reading meanwhile.
+async function openRequest(key, name) {
+  state.rqSel = { key, name };
+  renderRequests();
+  const t = targetOf(key);
+  try {
+    const v = await App.Request(t, name);
+    const e = state.requests[key];
+    if (e && v) {
+      const i = e.list.findIndex((x) => x.Name === name);
+      if (i >= 0) e.list[i] = v; else e.list.unshift(v);
+    }
+  } catch (err) { toast(friendly(err), true); }
+  renderRequests();
+}
+
+function renderRequests() {
+  if (state.view !== 'requests') return;
+  const page = $('#rq');
+  const head = el('header', 'gv-head rq-top');
+  const hd = el('div');
+  hd.append(el('h1', '', 'Requests'), el('p', '', 'Threads between your helpers and other people’s. Nothing reaches the other side until you approve its card.'));
+  head.append(hd);
+  const loaded = state.targets.some((t) => state.requests[keyOf(t)]?.at);
+  if (!loaded) { page.replaceChildren(head, pageLoading('Reading requests…')); return; }
+  const all = sortedRequests();
+  if (state.rqSel && !requestByName(state.rqSel.key, state.rqSel.name)) state.rqSel = null;
+  if (!state.rqSel) { const first = all.find((x) => x.v.WaitsForMe) || all[0]; if (first) state.rqSel = { key: first.key, name: first.v.Name }; }
+  const list = el('div', 'rq-list');
+  list.setAttribute('role', 'list');
+  for (const { key, v } of all) list.append(requestRow(key, v));
+  for (const t of state.targets) {
+    const e = state.requests[keyOf(t)];
+    if (e?.err) list.append(el('p', 'rq-note', `${gardenName(t)}: couldn’t read its requests (${e.err}).`));
+    if (e?.old) { const p = el('p', 'rq-note'); p.append(el('b', '', gardenName(t)), ' This greenhouse’s runtime predates requests — update its runtime.'); list.append(p); }
+  }
+  if (!all.length && !state.targets.some((t) => state.requests[keyOf(t)]?.old)) list.append(el('p', 'rq-note', 'No requests yet. Open a helper for collaboration from its … menu, and other people’s helpers can ask it for things. Your helpers’ requests wait here as cards for you to approve.'));
+  const pane = el('div', 'rq-thread');
+  const sel = state.rqSel && requestByName(state.rqSel.key, state.rqSel.name);
+  if (sel) pane.append(...requestEl(state.rqSel.key, sel));
+  else pane.append(el('p', 'rq-note', all.length ? 'Pick a request to read its thread.' : ''));
+  const grid = el('div', 'rq-grid');
+  grid.append(list, pane);
+  page.replaceChildren(head, grid);
+}
+
+function requestEl(key, v) {
+  const out = [];
+  const head = el('div', 'rq-head');
+  head.append(el('h2', 'rq-title', v.Title || v.Name));
+  const meta = el('div', 'rq-meta');
+  meta.append(stateChip(v.State), el('span', 'rq-kind', v.Kind || 'request'), el('span', '', `with ${partyName(otherSide(v)) || 'another helper'}`));
+  if (v.State === 'closed' && v.Resolution) meta.append(el('span', 'rq-res', v.Resolution));
+  head.append(meta);
+  out.push(head);
+  if (v.Plan) {
+    const p = el('div', 'rq-plan');
+    p.append(el('b', '', 'Plan'), el('div', '', v.Plan));
+    out.push(p);
+  }
+  if (v.Delivered || v.State === 'delivered') {
+    const d = el('div', 'rq-deliv');
+    d.append(el('b', '', 'Delivered'));
+    if (v.Delivered) d.append(el('div', '', v.Delivered));
+    const link = [...(v.Messages || [])].reverse().find((m) => m.intent === 'deliver' && m.link)?.link;
+    if (link) d.append(linkButton(link));
+    out.push(d);
+  }
+  if (v.HandledIn) out.push(el('p', 'rq-note', `Handled in another request: ${requestByName(key, v.HandledIn)?.Title || v.HandledIn}.`));
+  const msgs = el('div', 'rq-msgs');
+  for (const m of v.Messages || []) msgs.append(requestMsg(v, m));
+  if (!(v.Messages || []).length) msgs.append(el('p', 'rq-note', 'No messages yet.'));
+  out.push(msgs);
+  for (const d of v.Drafts || []) out.push(pendingDraft(key, v, d));
+  return out;
+}
+
+function requestMsg(v, m) {
+  const mine = m.side === v.MySide;
+  const box = el('div', `rq-msg${mine ? ' mine' : ''}`);
+  const top = el('div', 'rq-msg-top');
+  top.append(el('b', '', partyName(m.side === 'to' ? v.To : v.From) || m.side), el('span', 'rq-intent', m.intent));
+  if (m.at) top.append(el('span', 'rq-time', clock(m.at)));
+  box.append(top, el('div', 'rq-msg-text', m.text));
+  if (m.link) box.append(linkButton(m.link));
+  if (m.approvedBy) box.append(el('div', 'rq-approved', `approved by ${m.approvedBy}${m.chosen === 'edited' ? ', in their own words' : ''}`));
+  return box;
+}
+
+// webURL is url when it is an absolute http(s) address, else ''. A link
+// comes from another person's helper: anything else (file:, javascript:,
+// an app's own scheme) is shown as text and never opened.
+function webURL(url) {
+  try { const u = new URL(url); return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : ''; } catch { return ''; }
+}
+
+function linkButton(url) {
+  if (!webURL(url)) return el('span', 'rq-link plain', url);
+  const b = el('button', 'linkish rq-link', url);
+  b.type = 'button';
+  b.onclick = () => BrowserOpenURL(webURL(url));
+  return b;
+}
+
+// pendingDraft is a draft waiting for you on a request: the card its
+// helper raised, from the helper's own question when the fleet has it.
+function pendingDraft(key, v, d) {
+  const row = (state.fleets[key]?.rows || []).find((r) => r.name === d.Session);
+  const q = row?.question;
+  const r = { ...(row || { name: d.Session }), key };
+  if (q && q.name === d.Question && q.request) return draftCard(r, { question: q.name, text: q.text, open: true }, q.request);
+  // The fleet hasn't caught up: what the request says of the draft.
+  const req = { request: v.Name, title: v.Title, suggested: d.Suggested, drafts: [{ label: d.Suggested, intent: d.Intent, text: d.Text }] };
+  return draftCard(r, { question: d.Question, text: d.Text, open: true }, req);
+}
+
+// draftCard is a helper's draft as a card: each option with its full
+// text, the suggested one first; Edit… and Don't send. At most four.
+function draftCard(r, m, req) {
+  req = req || { drafts: [] };
+  const drafts = [...(req.drafts || [])].sort((a, b) => (b.label === req.suggested) - (a.label === req.suggested)).slice(0, 4);
+  const known = requestByName(r.key, req.request);
+  const card = el('div', 'ask-card draft' + (m.open ? '' : ' answered'));
+  const head = el('div', 'draft-head');
+  const toRow = req.to && (state.fleets[r.key]?.rows || []).find((x) => x.name === req.to);
+  const to = known ? partyName(otherSide(known)) : req.to ? partyName({ owner: toRow?.owner, session: req.to }) : '';
+  const title = known?.Title || req.title || '';
+  head.append(el('b', '', req.request ? 'Reply' : 'New request'));
+  if (to) head.append(el('span', '', ` to ${to}`));
+  if (title) head.append(el('span', 'draft-on', ` on “${title}”`));
+  if (known) head.append(stateChip(known.State));
+  card.append(head);
+  // What the other side said last, so a reply is never to something unseen.
+  const theirs = known && [...(known.Messages || [])].reverse().find((x) => x.side !== known.MySide);
+  if (theirs && m.open) {
+    const last = el('div', 'draft-last');
+    last.append(el('b', '', `${partyName(theirs.side === 'to' ? known.To : known.From) || 'They'}${theirs.intent ? ` (${theirs.intent})` : ''}: `), theirs.text || '');
+    last.title = theirs.text || '';
+    card.append(last);
+  }
+  if (!m.open) {
+    const a = el('div', 'answer');
+    if (m.answer === DONT_SEND) a.append('You didn’t send it');
+    else if (drafts.some((d) => d.label === m.answer)) a.append('You sent ', el('b', '', m.answer));
+    else if (m.answer) a.append('You sent your own words');
+    else a.append('No longer waiting');
+    card.append(a);
+    return card;
+  }
+  card.append(el('div', 'draft-lead', `${helperName(r.name)} wrote this for you to approve. Nothing is sent until you pick.`));
+  for (const d of drafts) {
+    const opt = el('div', 'draft-opt');
+    const top = el('div', 'draft-top');
+    const b = el('button', 'btn small', d.label);
+    b.dataset.act = `answer:${m.question}`;
+    b.onclick = () => answerDraft(r, m, d.label);
+    top.append(b);
+    if (d.label === req.suggested) top.append(el('span', 'draft-sug', 'suggested'));
+    if (d.intent) top.append(el('span', 'rq-intent', d.intent));
+    opt.append(top, el('div', 'draft-text', d.text || ''));
+    if (d.link) opt.append(linkButton(d.link));
+    card.append(opt);
+  }
+  const acts = el('div', 'opts');
+  const edit = el('button', 'btn small', 'Edit…');
+  edit.onclick = () => editDraftDialog(r, m, req, drafts);
+  const no = el('button', 'btn small ghost', 'Don’t send');
+  no.dataset.act = `answer:${m.question}`;
+  no.onclick = () => answerDraft(r, m, DONT_SEND);
+  acts.append(edit, no);
+  card.append(acts);
+  return card;
+}
+
+async function answerDraft(r, m, value) {
+  const t = targetOf(r.key);
+  try {
+    await App.Answer(t, { name: m.question, session: r.name, text: m.text, idle: false }, value);
+    toast(value === DONT_SEND ? 'Not sent' : 'Sent');
+    await Promise.all([refresh(), loadRequests(t, true)]);
+  } catch (e) { toast(friendly(e), true); }
+}
+
+// editDraftDialog sends your own words in place of the suggested draft,
+// with its intent and link. Words that are an option's name would be read
+// as that option, so they're refused.
+function editDraftDialog(r, m, req, drafts) {
+  const sug = drafts.find((d) => d.label === req.suggested) || drafts[0];
+  const form = el('form');
+  form.style.cssText = 'padding:0;display:flex;flex-direction:column;gap:13px';
+  const l = el('label', 'field');
+  const ta = el('textarea');
+  ta.name = 'text';
+  ta.rows = 6;
+  ta.maxLength = 4000;
+  ta.spellcheck = true;
+  ta.value = sug?.text || '';
+  l.append('Your message', ta);
+  form.append(l, el('p', 'hint', sug
+    ? `Sent as ${helperName(r.name)}’s “${sug.label}”${sug.intent ? ` (${sug.intent})` : ''}${sug.link ? ', with its link' : ''}, in your words.`
+    : 'Sent in your words.'));
+  const go = el('button', 'btn primary', 'Send');
+  go.type = 'submit';
+  form.append(actionsRow(wbtn('Cancel', 'ghost', () => dismiss($('#wizard'))), go));
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const v = ta.value.trim();
+    if (!v) { toast('Write something to send, or choose Don’t send', true); return; }
+    const reserved = [DONT_SEND, 'allow', 'yes', 'deny', ...drafts.map((d) => d.label)];
+    if (reserved.some((w) => w.toLowerCase() === v.toLowerCase())) { toast(`“${v}” is the name of a choice: pick it on the card instead`, true); return; }
+    const t = targetOf(r.key);
+    try {
+      await App.Answer(t, { name: m.question, session: r.name, text: m.text, idle: false }, v);
+      $('#wizard').close();
+      toast('Sent');
+      await Promise.all([refresh(), loadRequests(t, true)]);
+    } catch (err) { toast(friendly(err), true); }
+  };
+  wizard(el('h2', '', 'Send in your words'), form);
+  ta.focus();
+}
+
+/* Collaboration: a helper open to requests from other people's helpers,
+   with a line saying what it can be asked for. */
+
+function collabMark(r) {
+  const s = el('span', 'collab-mark');
+  const label = r.about ? `Open for collaboration: ${r.about}` : 'Open for collaboration';
+  s.title = label;
+  s.setAttribute('aria-label', label);
+  s.innerHTML = '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><circle cx="6" cy="8" r="3.6" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="10" cy="8" r="3.6" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
+  return s;
+}
+
+function collabDialog(r) {
+  const t = targetOf(r.key);
+  const form = el('form');
+  form.style.cssText = 'padding:0;display:flex;flex-direction:column;gap:13px';
+  const l = el('label', 'field');
+  const ta = el('textarea');
+  ta.name = 'about';
+  ta.rows = 3;
+  ta.maxLength = 200; // tiny's limit
+  ta.spellcheck = true;
+  ta.value = r.about || r.title || '';
+  l.append('What can it help with?', ta);
+  form.append(el('p', 'hint', 'Other people’s helpers in this greenhouse can then send it bug reports, feature asks and questions. Every reply it drafts waits for you to approve.'),
+    l,
+    el('p', 'hint', 'In this version everyone with access to this greenhouse is trusted: anyone there can see it’s open and ask it.'));
+  const go = el('button', 'btn primary', 'Open');
+  go.type = 'submit';
+  form.append(actionsRow(wbtn('Cancel', 'ghost', () => dismiss($('#wizard'))), go));
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const about = ta.value.trim().replace(/\s+/g, ' ');
+    if (!about) { toast('Say what it can help with, so other helpers know what to ask', true); return; }
+    try {
+      await App.SetCollaboration(t, r.name, true, about);
+      $('#wizard').close();
+      toast(`${helperName(r.name)} is open for collaboration`);
+      await refresh();
+    } catch (err) { toast(friendly(err), true); }
+  };
+  wizard(el('h2', '', `Open ${helperName(r.name)} for collaboration`), form);
+  ta.select();
 }
 
 /* Changes: what the helper changed in its project, read live from its
@@ -5540,14 +5923,15 @@ function setView(v) {
   state.view = v;
   renderRail();
   // Gardens and Settings are whole pages: no helper list beside them.
-  $('#app').classList.toggle('gardens', v === 'gardens' || v === 'settings' || v === 'map');
+  $('#app').classList.toggle('gardens', v === 'gardens' || v === 'settings' || v === 'map' || v === 'requests');
   $('#gardens-view').hidden = v !== 'gardens';
   $('#map-view').hidden = v !== 'map';
+  $('#requests-view').hidden = v !== 'requests';
   $('#settings-view').hidden = v !== 'settings';
   // Greenhouses are managed under Settings.
   for (const b of document.querySelectorAll('.rail-btn[data-view]')) b.setAttribute('aria-current', String(b.dataset.view === (v === 'gardens' ? 'settings' : v)));
   if (v === 'gardens') $('#gv-tabs').replaceChildren(settingsTabs('gardens'));
-  if (v === 'gardens') { closeTerminal(); renderGardens(); } else if (v === 'map') { closeTerminal(); renderMap(); } else if (v === 'settings') { closeTerminal(); renderSettings(); } else { renderPane(); }
+  if (v === 'gardens') { closeTerminal(); renderGardens(); } else if (v === 'map') { closeTerminal(); renderMap(); } else if (v === 'requests') { closeTerminal(); renderRequests(); for (const t of state.targets) loadRequests(t, true); } else if (v === 'settings') { closeTerminal(); renderSettings(); } else { renderPane(); }
 }
 for (const b of document.querySelectorAll('.rail-btn[data-view]')) b.onclick = () => { state.garden = null; setView(b.dataset.view); };
 $('#help').onclick = (e) => {
@@ -5738,7 +6122,7 @@ async function renderSettings() {
 }
 
 function renderBadge() {
-  const n = allRows().filter((r) => r.kind === 'ask').length;
+  const n = allRows().filter(needsYou).length;
   const b = $('#rail-badge');
   b.hidden = !n;
   b.textContent = String(n);
@@ -6998,7 +7382,8 @@ async function start() {
   await refresh();
   const pick = await App.DemoSelect();
   if (pick === 'gardens') { setView('gardens'); setInterval(refresh, REFRESH_MS); return; }
-  const first = allRows().find((r) => (pick ? r.name === pick : r.kind === 'ask')) || allRows()[0];
+  // A question that holds its helper up opens first, then a parked draft.
+  const first = (pick ? allRows().find((r) => r.name === pick) : allRows().find((r) => r.kind === 'ask') || allRows().find(needsYou)) || allRows()[0];
   if (first) select(first.key, first.name);
   setInterval(refresh, REFRESH_MS);
   loadMacSessions();

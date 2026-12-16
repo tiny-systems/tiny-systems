@@ -34,6 +34,8 @@ type Message struct {
 	File string `json:"file,omitempty"`
 	// Action is what allowing a permission question does (see Asking).
 	Action *Action `json:"action,omitempty"`
+	// Request is set on a helper's draft of a request message (see Asking).
+	Request *RequestCard `json:"request,omitempty"`
 	// ID is your message's inbox id, so one still queued can be told
 	// apart (see Queue).
 	ID string `json:"id,omitempty"`
@@ -88,7 +90,7 @@ func conversationFrom(se *agentsv1.Session, qs []agentsv1.Question) []Message {
 		out = append(out, Message{
 			From: "helper", Text: q.Spec.Text, At: q.CreationTimestamp.Format(time.RFC3339),
 			Question: q.Name, Options: q.Spec.Options, Answer: q.Status.Answer, Open: !q.Answered(), Idle: idle,
-			Permission: q.Spec.Reason == reasonPermission, Action: actionOf(&q),
+			Permission: q.Spec.Reason == reasonPermission, Action: actionOf(&q), Request: requestCardOf(&q),
 		})
 	}
 	for _, f := range se.Status.Shown {

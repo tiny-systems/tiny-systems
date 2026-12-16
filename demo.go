@@ -20,11 +20,13 @@ func isDemo(t Target) bool { return t.Context == demoContext }
 func demoFleet() Fleet {
 	exit0 := 0
 	rows := []Row{
-		{Name: "s-basil", Channel: "emails", DisplayName: "Welcome email draft", Agent: "claude", Phase: "Running", Glyph: "●", Title: "Writing the welcome email for new customers", Activity: "Drafting the second paragraph, keeping it under 120 words", Age: "12m", Attach: true, CPU: "210m", Mem: "380Mi"},
+		{Name: "s-basil", Channel: "emails", DisplayName: "Welcome email draft", Agent: "claude", Phase: "Running", Glyph: "●", Title: "Writing the welcome email for new customers", Activity: "Drafting the second paragraph, keeping it under 120 words", Age: "12m", Attach: true, CPU: "210m", Mem: "380Mi",
+			Owner: demoMe, CollabOpen: true, About: demoBasilAbout, Question: demoDraftQuestion()},
 		{Name: "s-sorrel", Channel: "emails", DisplayName: "Welcome email link check", Agent: "codex", Parent: "s-basil", Depth: 1, Phase: "Running", Glyph: "●", Title: "Checking every link in the welcome email", Activity: "Checked 4 of the 6 links; the pricing and help links are next", Age: "6m", Attach: true, Turn: "idle"},
 		{Name: "s-fern", DisplayName: "Monday checkout test failure", Agent: "claude", Phase: "Running", Glyph: "✳", Title: "Fixing the checkout test that fails on Mondays", Age: "40m", Attach: true,
 			Question: &Asking{Name: "q-fern", Session: "s-fern", Text: "The test depends on the local time zone. Should I pin it to UTC, or make the test run in every time zone?", Options: []string{"Pin to UTC", "Every time zone"}}},
 		{Name: "s-rue", Channel: "website", DisplayName: "New pricing page", Agent: "gemini", Phase: "Running", Glyph: "✳", Title: "Building the new pricing page", Age: "25m", Attach: true,
+			Owner: demoSam, CollabOpen: true, About: demoRueAbout,
 			Question: &Asking{Name: "q-rue", Session: "s-rue", Text: demoRueAsk, Options: []string{"allow", "deny"},
 				Action: &Action{Type: "exposePort", Params: map[string]string{"port": "5173", "name": "pricing-preview"}}}},
 		{Name: "s-mint", Channel: "website", DisplayName: "Settings dark mode", Agent: "claude", Phase: "Done", Glyph: "✓", Title: "Added a dark mode to the settings page", Age: "2h", Exit: &exit0},
@@ -34,7 +36,7 @@ func demoFleet() Fleet {
 		{Name: "s-moss", Agent: "gemini", Phase: "starting", Glyph: "◌", Title: "Summarising last week's support tickets", Age: "20s",
 			Stage: plainStage("downloading agent:main (this takes a minute when it's new)")},
 	}
-	return Fleet{Target: demoTarget(), Rows: rows, ReadAt: time.Now().Format("15:04:05"), NeedsYou: 2, Running: 4}
+	return Fleet{Target: demoTarget(), Rows: rows, ReadAt: time.Now().Format("15:04:05"), NeedsYou: 3, Running: 4}
 }
 
 const demoRueAsk = "Can I open port 5173 so you can look at the page in your browser?"
@@ -68,6 +70,7 @@ func demoConversation(session string) []Message {
 			{From: "helper", Question: "q-b1", Text: "Should it come from the team or from you personally?", Options: []string{"From the team", "From me"}, Answer: "From the team", At: at(9 * time.Minute)},
 			{From: "helper", File: demoBasilShown, Text: "The first draft, from the team.", At: at(7 * time.Minute)},
 			{From: "you", Text: "Mention the free onboarding call too.", At: at(4 * time.Minute)},
+			demoDraftMessage(at(2 * time.Minute)),
 		}
 	default:
 		for _, r := range demoFleet().Rows {
