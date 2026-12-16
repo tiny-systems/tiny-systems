@@ -37,6 +37,30 @@ type KubeFileContext struct {
 	// Known is set when this Mac already has a context by this name; the
 	// copy gets a new one.
 	Known bool `json:"known"`
+	// Refused says why this greenhouse can't be added from a sent file.
+	Refused string `json:"refused,omitempty"`
+}
+
+// unsafeInSentFile says why a context from someone else's file mustn't be
+// used: a sent file is untrusted, so it may carry its server address, CA
+// and credentials inline, and nothing that runs a program on this Mac
+// (exec, auth providers), reads another local file, or reroutes traffic.
+func unsafeInSentFile(cl *clientcmdapi.Cluster, au *clientcmdapi.AuthInfo) string {
+	switch {
+	case cl == nil || au == nil:
+		return "its server or credentials are missing from the file"
+	case au.Exec != nil || au.AuthProvider != nil:
+		return "it signs in by running a program on this Mac, which a sent file may not do"
+	case au.TokenFile != "" || au.ClientCertificate != "" || au.ClientKey != "" || cl.CertificateAuthority != "":
+		return "it points at other files on this Mac; a sent file must carry its certificates inside"
+	case cl.ProxyURL != "":
+		return "it sends traffic through a proxy, which a sent file may not set"
+	case cl.InsecureSkipTLSVerify:
+		return "it turns off the server's certificate check"
+	case len(au.ClientCertificateData) == 0 && au.Token == "":
+		return "it carries no certificate or token to sign in with"
+	}
+	return ""
 }
 
 // KubeFile is what a picked file holds.
@@ -53,9 +77,11 @@ func readKubeFile(path string, known map[string]bool) (KubeFile, error) {
 	out := KubeFile{Path: path}
 	for name, ctx := range c.Contexts {
 		k := KubeFileContext{Context: name, User: ctx.AuthInfo, Namespace: orDefault(ctx.Namespace, "tiny"), Known: known[name]}
-		if cl := c.Clusters[ctx.Cluster]; cl != nil {
+		cl := c.Clusters[ctx.Cluster]
+		if cl != nil {
 			k.Server = cl.Server
 		}
+		k.Refused = unsafeInSentFile(cl, c.AuthInfos[ctx.AuthInfo])
 		out.Contexts = append(out.Contexts, k)
 	}
 	sort.Slice(out.Contexts, func(i, j int) bool { return out.Contexts[i].Context < out.Contexts[j].Context })
@@ -99,8 +125,8 @@ func storeKubeFile(src, store string, contexts []string, taken map[string]bool) 
 			return storedKube{}, fmt.Errorf("the file has no greenhouse named %q", name)
 		}
 		cl, au := c.Clusters[ctx.Cluster], c.AuthInfos[ctx.AuthInfo]
-		if cl == nil || au == nil {
-			return storedKube{}, fmt.Errorf("%q in this file is missing its server or its credentials", name)
+		if why := unsafeInSentFile(cl, au); why != "" {
+			return storedKube{}, fmt.Errorf("%q can't be added: %s", name, why)
 		}
 		nc := ctx.DeepCopy()
 		newName := free(name)

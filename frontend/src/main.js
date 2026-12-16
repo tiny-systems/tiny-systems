@@ -7246,6 +7246,7 @@ async function stepFile() {
     const info = el('div', 'kf-info');
     info.append(el('span', '', (c.server || '').replace(/^https?:\/\//, '')), el('span', '', `as ${c.user || 'unknown'} · ${c.namespace}`));
     if (c.known) info.append(el('span', 'warn', 'This Mac already has one by this name; the copy gets its own.'));
+    if (c.refused) { pick.checked = false; pick.disabled = true; name.disabled = true; info.append(el('span', 'warn', `Can't be added: ${c.refused}.`)); }
     row.append(pick, name, info);
     list.append(row);
   }

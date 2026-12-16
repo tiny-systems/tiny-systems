@@ -108,3 +108,46 @@ func TestForgetStoredContextDeletesUnusedFile(t *testing.T) {
 		t.Fatalf("file still there: %v", err)
 	}
 }
+
+// A sent file is untrusted: anything that runs a program, reads another
+// local file or goes through a proxy is refused, before anything is
+// stored or used.
+func TestSentFileMayNotRunProgramsOrReadFiles(t *testing.T) {
+	cases := map[string]func(*clientcmdapi.Cluster, *clientcmdapi.AuthInfo){
+		"exec": func(_ *clientcmdapi.Cluster, a *clientcmdapi.AuthInfo) {
+			a.Exec = &clientcmdapi.ExecConfig{Command: "/bin/sh"}
+		},
+		"auth-provider": func(_ *clientcmdapi.Cluster, a *clientcmdapi.AuthInfo) {
+			a.AuthProvider = &clientcmdapi.AuthProviderConfig{Name: "gcp"}
+		},
+		"token file": func(_ *clientcmdapi.Cluster, a *clientcmdapi.AuthInfo) { a.TokenFile = "/etc/passwd" },
+		"cert file":  func(_ *clientcmdapi.Cluster, a *clientcmdapi.AuthInfo) { a.ClientCertificate = "/tmp/x.crt" },
+		"key file":   func(_ *clientcmdapi.Cluster, a *clientcmdapi.AuthInfo) { a.ClientKey = "/tmp/x.key" },
+		"ca file":    func(c *clientcmdapi.Cluster, _ *clientcmdapi.AuthInfo) { c.CertificateAuthority = "/tmp/ca" },
+		"proxy":      func(c *clientcmdapi.Cluster, _ *clientcmdapi.AuthInfo) { c.ProxyURL = "http://evil:8080" },
+		"insecure":   func(c *clientcmdapi.Cluster, _ *clientcmdapi.AuthInfo) { c.InsecureSkipTLSVerify = true },
+	}
+	for name, spoil := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			p := sentFile(t, dir, "oci")
+			c, _ := clientcmd.LoadFromFile(p)
+			spoil(c.Clusters["oci"], c.AuthInfos["yuliya-oci"])
+			_ = clientcmd.WriteToFile(*c, p)
+			f, err := readKubeFile(p, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if f.Contexts[0].Refused == "" {
+				t.Fatalf("not refused: %+v", f.Contexts[0])
+			}
+			store := t.TempDir()
+			if _, err := storeKubeFile(p, store, []string{"oci"}, nil); err == nil {
+				t.Fatal("stored a refused context")
+			}
+			if left := storedKubeFiles(store); len(left) != 0 {
+				t.Fatalf("left %v", left)
+			}
+		})
+	}
+}
