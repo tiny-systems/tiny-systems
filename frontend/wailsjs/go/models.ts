@@ -1226,6 +1226,7 @@ export namespace main {
 	    user: string;
 	    namespace: string;
 	    known: boolean;
+	    refused?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new KubeFileContext(source);
@@ -1238,6 +1239,7 @@ export namespace main {
 	        this.user = source["user"];
 	        this.namespace = source["namespace"];
 	        this.known = source["known"];
+	        this.refused = source["refused"];
 	    }
 	}
 	export class KubeFile {
@@ -1376,6 +1378,20 @@ export namespace main {
 		    }
 		    return a;
 		}
+	}
+	export class MCPAddress {
+	    name: string;
+	    url: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new MCPAddress(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.url = source["url"];
+	    }
 	}
 	export class MacHits {
 	    dir: string;

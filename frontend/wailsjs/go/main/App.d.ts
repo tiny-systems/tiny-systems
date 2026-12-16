@@ -239,7 +239,7 @@ export function SetGateway(arg1:main.Target,arg2:boolean):Promise<void>;
 
 export function SetHelperChannel(arg1:main.Target,arg2:string,arg3:string):Promise<void>;
 
-export function SetHelperMCP(arg1:main.Target,arg2:string,arg3:Array<string>,arg4:Array<string>):Promise<void>;
+export function SetHelperMCP(arg1:main.Target,arg2:string,arg3:Array<string>,arg4:Array<string>,arg5:Array<main.MCPAddress>):Promise<void>;
 
 export function SetKeepGoing(arg1:main.Target,arg2:string,arg3:boolean):Promise<void>;
 

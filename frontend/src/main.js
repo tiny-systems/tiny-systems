@@ -7021,6 +7021,15 @@ async function mcpDialog(r) {
   const add = el('div', 'mcp-pick');
   for (const m of extra) add.append(mcpCheck(m, false));
   if (extra.length) form.append(el('div', 'field-k', 'Add from this Mac'), add);
+  // By address: for a server this Mac's Claude Code doesn't have, or a
+  // Mac with no Claude Code at all.
+  const typed = el('div', 'mcp-typed');
+  typed.hidden = true;
+  const tName = el('input'); tName.name = 'mcp-name'; tName.placeholder = 'lumistack'; tName.setAttribute('aria-label', 'Server name'); tName.spellcheck = false; tName.setAttribute('autocapitalize', 'off');
+  const tUrl = el('input'); tUrl.name = 'mcp-url'; tUrl.placeholder = 'https://mcp.example.com/mcp'; tUrl.setAttribute('aria-label', 'Server address'); tUrl.spellcheck = false; tUrl.setAttribute('autocapitalize', 'off');
+  typed.append(tName, tUrl, el('p', 'hint', 'Its site is added to the greenhouse’s allowed sites. Once saved, Sign in appears beside it.'));
+  const open = wbtn('Add by address', 'small ghost', () => { typed.hidden = false; open.hidden = true; tName.focus(); });
+  form.append(open, typed);
   form.append(el('p', 'hint', `Saving restarts ${helperName(r.name)} with these servers, in about half a minute; files and conversation stay. A server that asks you to sign in has a Sign in button here once it’s added.`));
   const go = el('button', 'btn primary', 'Save');
   go.type = 'submit';
@@ -7029,9 +7038,10 @@ async function mcpDialog(r) {
     e.preventDefault();
     const keep = [...mine.querySelectorAll('input[name="keep"]:checked')].map((c) => c.value);
     const more = pickedMCP(add);
+    const byAddress = !typed.hidden && (tName.value.trim() || tUrl.value.trim()) ? [{ name: tName.value, url: tUrl.value }] : [];
     go.disabled = true;
     try {
-      await App.SetHelperMCP(t, r.name, keep, more);
+      await App.SetHelperMCP(t, r.name, keep, more, byAddress);
       $('#wizard').close();
       toast(`${helperName(r.name)} restarts with its MCP servers`);
       refresh();

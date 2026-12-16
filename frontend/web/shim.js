@@ -226,7 +226,7 @@
       { name: 'getfound', kind: 'local' },
     ]; },
     HelperMCP: async (t, name) => { await ready; return clone(mcp[name] || []); },
-    SetHelperMCP: async (t, name, keep, more) => { await ready; const all = { higgsfield: 'https://mcp.higgsfield.ai/mcp', linear: 'https://mcp.linear.app/mcp' }; mcp[name] = [...(mcp[name] || []).filter((m) => keep.includes(m.name)), ...more.map((n) => ({ name: n, url: all[n] }))]; return null; },
+    SetHelperMCP: async (t, name, keep, more, typed = []) => { await ready; for (const m of typed) { if (!/^https:\/\/[^\s/]+/.test(m.url)) throw new Error('use the server\'s https:// address, as the service gives it'); } const all = { higgsfield: 'https://mcp.higgsfield.ai/mcp', linear: 'https://mcp.linear.app/mcp' }; mcp[name] = [...(mcp[name] || []).filter((m) => keep.includes(m.name)), ...typed.map((m) => ({ name: m.name.trim().toLowerCase(), url: m.url })), ...more.map((n) => ({ name: n, url: all[n] }))]; return null; },
     SignInMCP: async () => { await ready; return null; },
     OpenPR: async (t, name, bundle) => { await ready; await new Promise((r) => setTimeout(r, 1200)); prs[name] = { url: 'https://github.com/acme/shop/pull/42', number: 42, title: 'Welcome email for new customers', state: 'OPEN', passed: 3, pending: 0, failing: ['lint'] }; return clone(prs[name]); },
     HelperPR: async (t, name) => { await ready; return prs[name] ? clone(prs[name]) : null; },

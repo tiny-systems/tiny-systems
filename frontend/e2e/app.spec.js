@@ -2077,3 +2077,24 @@ test('a greenhouse is added from a file someone sent, with no Terminal', async (
   await expect(page.locator('#gv-rows')).toContainText('Oracle');
 });
 
+test('an MCP server is added to a helper by its address, with no Claude Code on the Mac', async ({ page }) => {
+  await page.goto('/?select=s-basil');
+  await page.locator('.tabbar .icon-btn[aria-label=More]').click();
+  await page.getByRole('button', { name: 'MCP servers…' }).click();
+  const wz = page.locator('#wizard');
+  await wz.getByRole('button', { name: 'Add by address' }).click();
+  await wz.locator('input[name=mcp-name]').fill('Lumistack');
+  await wz.locator('input[name=mcp-url]').fill('http://mcp.lumistack.example/mcp');
+  await wz.getByRole('button', { name: 'Save' }).click();
+  // A plain http address is refused with what to do instead.
+  await expect(page.locator('.toast')).toContainText('https://');
+  await wz.locator('input[name=mcp-url]').fill('https://mcp.lumistack.example/mcp');
+  await wz.getByRole('button', { name: 'Save' }).click();
+  await expect(page.locator('.toast').last()).toContainText('restarts with its MCP servers');
+  // Opened again, the helper has it, with Sign in beside it.
+  await page.locator('.tabbar .icon-btn[aria-label=More]').click();
+  await page.getByRole('button', { name: 'MCP servers…' }).click();
+  const row = wz.locator('.mcp-row.has', { hasText: 'lumistack' });
+  await expect(row).toContainText('mcp.lumistack.example');
+});
+

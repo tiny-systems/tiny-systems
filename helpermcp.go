@@ -32,15 +32,26 @@ func (a *App) HelperMCP(t Target, session string) ([]agentsv1.MCPServer, error) 
 }
 
 // SetHelperMCP gives a helper exactly these MCP servers: the ones it has
-// that are kept, plus the named ones from this Mac. It restarts to pick
-// them up, keeping its files and conversation.
-func (a *App) SetHelperMCP(t Target, session string, keep []string, fromMac []string) error {
+// that are kept, the named ones from this Mac, and any added by address
+// (whose sites join the greenhouse's allow-list, since you asked for
+// them). It restarts to pick them up, keeping its files and conversation.
+func (a *App) SetHelperMCP(t Target, session string, keep []string, fromMac []string, byAddress []MCPAddress) error {
+	var typed []agentsv1.MCPServer
+	var hosts []string
+	for _, m := range byAddress {
+		s, host, err := mcpByAddress(m.Name, m.URL)
+		if err != nil {
+			return err
+		}
+		typed = append(typed, s)
+		hosts = append(hosts, host)
+	}
 	have, err := a.HelperMCP(t, session)
 	if err != nil {
 		return err
 	}
 	list := slices.DeleteFunc(have, func(m agentsv1.MCPServer) bool { return !slices.Contains(keep, m.Name) })
-	for _, m := range webMCP(a.MacMCPServers(""), fromMac) {
+	for _, m := range append(typed, webMCP(a.MacMCPServers(""), fromMac)...) {
 		if !slices.ContainsFunc(list, func(x agentsv1.MCPServer) bool { return x.Name == m.Name }) {
 			list = append(list, m)
 		}
@@ -54,7 +65,15 @@ func (a *App) SetHelperMCP(t Target, session string, keep []string, fromMac []st
 		a.demoMCP[session] = list
 		return nil
 	}
-	return a.withStore(t, func(ctx context.Context, c *fleet.Client) error { return c.SetMCPServers(ctx, session, list) })
+	return a.withStore(t, func(ctx context.Context, c *fleet.Client) error {
+		for _, h := range hosts {
+			// No allow-list on this greenhouse: nothing to add.
+			if _, err := c.AllowHost(ctx, h); err != nil && !errors.Is(err, fleet.ErrNoProxy) {
+				return err
+			}
+		}
+		return c.SetMCPServers(ctx, session, list)
+	})
 }
 
 // mcpSignInFor is how long a helper's MCP sign-in can take.
