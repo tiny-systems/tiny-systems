@@ -154,6 +154,7 @@ picked.
   trusted: anyone there can see which helpers are open and send them
   requests, and there are no invitations or per-person permissions yet.
 - **Tooltips** show at once on hover, in the app's own style.
+- **A greenhouse from a file someone sent you**: Add greenhouse → **A file someone sent you**, pick the kubeconfig in Finder, choose and name the greenhouses it holds. The app keeps its own copy (0600, in its folder under Application Support), so nothing goes in `~/.kube` and no Terminal is needed; it says who the file logs in as. A name this Mac already uses gets its own in the copy. A sent file is treated as untrusted: it must carry its certificates or token inside; one that would run a program to sign in, read other files on this Mac, use a proxy or skip the certificate check is refused. Removing the last greenhouse from a file deletes the copy.
 - **Greenhouses** (under Settings). A small amber dot on a greenhouse's tile and its Advanced tab means its runtime needs **Update runtime**. Add a greenhouse on this Mac or on another computer, see how
   each one is doing (disk, memory, runtime version, sign-in), with the fix
   beside what's wrong: start a stopped VM, upgrade the runtime, copy the

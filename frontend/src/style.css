@@ -1430,3 +1430,13 @@ h1 .tip-btn { width: 18px; height: 18px; font-size: var(--fs-1); margin-left: 8p
    place of the browser's slow native ones. */
 #tip { position: fixed; z-index: 1000; max-width: 320px; padding: 5px 8px; border-radius: 6px; background: var(--raised); color: var(--text); border: 1px solid var(--line-2); font-size: var(--fs-2); line-height: 1.35; pointer-events: none; box-shadow: 0 4px 14px #0006; white-space: pre-line; }
 #tip[hidden] { display: none; }
+
+/* Add from a file: each greenhouse the file holds, to pick and name. */
+.kf-list { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 8px; }
+.kf-row { display: grid; grid-template-columns: auto 160px 1fr; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.kf-row input[type=text] { width: 100%; }
+.kf-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: var(--fs-2); color: var(--text-3); }
+.kf-info span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kf-info .warn, .kf-done .warn { color: var(--amber); }
+.kf-done p { margin: 6px 0; }
+.kf-done .ok { color: var(--leaf); }
