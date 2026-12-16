@@ -109,8 +109,9 @@ picked.
   (finished and stopped ones are left out, and the window says so),
   pass a note or a file from one helper to another, start a helper from
   a folder on this Mac (and continue its Claude Code or Codex
-  conversation; **On this Mac**, under the greenhouses, lists the recent ones
-  with **Copy to greenhouse** on hover), copy a helper to another greenhouse or back to
+  conversation; New helper → **Continue from this Mac** lists the recent
+  ones by their last few lines, with the assistant's mark, and opens the
+  one you pick read-only with **Copy to greenhouse** under it), copy a helper to another greenhouse or back to
   this Mac (a card lists what arrived), and
   export a conversation as Markdown. Save New helper choices (project,
   assistant, model, size, sandbox) as a **preset** and pick it next time.
