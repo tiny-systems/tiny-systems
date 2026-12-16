@@ -323,8 +323,8 @@ github.com/tailscale/xnet v0.0.0-20240729143630-8497ac4dab2e h1:zOGKqN5D5hHhiYUp
 github.com/tailscale/xnet v0.0.0-20240729143630-8497ac4dab2e/go.mod h1:orPd6JZXXRyuDusYilywte7k094d7dycXXU5YnWsrwg=
 github.com/tc-hib/winres v0.3.1 h1:CwRjEGrKdbi5CvZ4ID+iyVhgyfatxFoizjPhzez9Io4=
 github.com/tc-hib/winres v0.3.1/go.mod h1:C/JaNhH3KBvhNKVbvdlDWkbMDO9H4fKKDaN7/07SSuk=
-github.com/tiny-systems/tiny v0.19.49 h1:MG9PQ0wwT6bZvYyCht7WrHzsQ+GJZYMsIZvWSDujYgg=
-github.com/tiny-systems/tiny v0.19.49/go.mod h1:41dZ+7D0Si2ZkXJ/rJE400S2eLyJTqhUHTLid0Nh6vE=
+github.com/tiny-systems/tiny v0.19.50 h1:Aum1XmF7+FkVc2qGv3MZx20kzQg2HB4xoXgX1XFlDek=
+github.com/tiny-systems/tiny v0.19.50/go.mod h1:41dZ+7D0Si2ZkXJ/rJE400S2eLyJTqhUHTLid0Nh6vE=
 github.com/tkrajina/go-reflector v0.5.8 h1:yPADHrwmUbMq4RGEyaOUpz2H90sRsETNVpjzo3DLVQQ=
 github.com/tkrajina/go-reflector v0.5.8/go.mod h1:ECbqLgccecY5kPmPmXg1MrHW585yMcDkVl6IvJe64T4=
 github.com/u-root/u-root v0.14.0 h1:Ka4T10EEML7dQ5XDvO9c3MBN8z4nuSnGjcd1jmU2ivg=
