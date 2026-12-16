@@ -3644,6 +3644,7 @@ function actionCard(r, m) {
 
 const DONT_SEND = "Don't send"; // the answer tiny reads as "send nothing"
 const RQ_STATES = ['open', 'proposed', 'agreed', 'building', 'delivered', 'closed'];
+const RQ_OLD = /predates requests|no matches for kind|could not find the requested resource/i;
 function isDraft(m) { return m?.action?.type === 'sendRequest'; }
 // needsYou: a helper with a card waiting on you. A parked request draft
 // counts though its helper still shows as working (plantKind), so every
@@ -3652,16 +3653,22 @@ function needsYou(r) { return (r.kind || plantKind(r)) === 'ask' || isDraft(r.qu
 
 // loadRequests reads a greenhouse's requests: at most every 10 s in the
 // background (for the rail's count), on every refresh while the Requests
-// page is open, and at once when forced (after an answer).
+// page is open, and at once when forced (after an answer). A forced read
+// while one is under way reads again after it: the one under way started
+// before the answer and can't show it.
 function loadRequests(t, force = false) {
   const key = keyOf(t);
   const was = state.requests[key];
+  if (was?.reading && force) return (was.again ||= was.reading.then(() => loadRequests(t, true)));
   if (was?.reading) return was.reading;
   if (!force && state.view !== 'requests' && was && Date.now() - was.at < 10000) return Promise.resolve();
   const reading = App.Requests(t).then((list) => {
     state.requests[key] = { list: list || [], at: Date.now() };
   }).catch((e) => {
-    state.requests[key] = { list: was?.list || [], err: friendly(e), at: Date.now() };
+    // A runtime from before requests has no Request kind: that's a
+    // greenhouse to update, not an error.
+    if (RQ_OLD.test(String(e))) state.requests[key] = { list: [], old: true, at: Date.now() };
+    else state.requests[key] = { list: was?.list || [], err: friendly(e), at: Date.now() };
   }).finally(() => {
     renderRequestsBadge();
     if (state.view === 'requests') renderRequests();
@@ -3762,8 +3769,9 @@ function renderRequests() {
   for (const t of state.targets) {
     const e = state.requests[keyOf(t)];
     if (e?.err) list.append(el('p', 'rq-note', `${gardenName(t)}: couldn’t read its requests (${e.err}).`));
+    if (e?.old) { const p = el('p', 'rq-note'); p.append(el('b', '', gardenName(t)), ' This greenhouse’s runtime predates requests — update its runtime.'); list.append(p); }
   }
-  if (!all.length) list.append(el('p', 'rq-note', 'No requests yet. Open a helper for collaboration from its … menu, and other people’s helpers can ask it for things. Your helpers’ requests wait here as cards for you to approve.'));
+  if (!all.length && !state.targets.some((t) => state.requests[keyOf(t)]?.old)) list.append(el('p', 'rq-note', 'No requests yet. Open a helper for collaboration from its … menu, and other people’s helpers can ask it for things. Your helpers’ requests wait here as cards for you to approve.'));
   const pane = el('div', 'rq-thread');
   const sel = state.rqSel && requestByName(state.rqSel.key, state.rqSel.name);
   if (sel) pane.append(...requestEl(state.rqSel.key, sel));
@@ -3969,7 +3977,7 @@ function collabDialog(r) {
   const ta = el('textarea');
   ta.name = 'about';
   ta.rows = 3;
-  ta.maxLength = 300;
+  ta.maxLength = 200; // tiny's limit
   ta.spellcheck = true;
   ta.value = r.about || r.title || '';
   l.append('What can it help with?', ta);

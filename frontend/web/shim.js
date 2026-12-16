@@ -137,6 +137,13 @@
     });
   }
 
+  // held parks a read while a test holds that kind (window.__hold.fleet or
+  // .requests = true), until it calls window.__release(kind).
+  const parked = { fleet: [], requests: [] };
+  window.__hold = {};
+  window.__release = (kind) => { window.__hold[kind] = false; for (const ok of parked[kind].splice(0)) ok(); };
+  function held(kind) { return window.__hold[kind] ? new Promise((ok) => parked[kind].push(ok)) : null; }
+
   // approveDraft plays Store.Answer on a sendRequest card: a label sends
   // that draft, other words go with the suggested draft's intent, and
   // "Don't send" leaves the thread as it was. Either way the card is done.
@@ -196,7 +203,7 @@
     // ?slowfleet=1 (tests): the greenhouse takes 2 s to answer, like a far one.
     // ?fleetfail=N (tests): the first N asks fail, as a greenhouse on the
     // network does while macOS checks a freshly updated app.
-    Fleet: async (t) => { await ready; if (state.asleep) return { target: t, error: 'dial tcp 127.0.0.1:6443: connect: connection refused', rows: [] }; if (t?.context === OFFICE.context) return clone({ target: OFFICE, rows: office.rows, readAt: new Date().toLocaleTimeString() }); if ((state.fleetFails = (state.fleetFails || 0) + 1) <= Number(params.get('fleetfail') || 0)) return { error: 'dial tcp 192.168.31.76:6443: connect: no route to host', rows: [] }; if (params.get('slowfleet') && !state.fleetOnce) { state.fleetOnce = true; await new Promise((ok) => setTimeout(ok, 2000)); } recount(); return clone({ ...state.fleet, readAt: new Date().toLocaleTimeString() }); },
+    Fleet: async (t) => { await ready; await held('fleet'); if (state.asleep) return { target: t, error: 'dial tcp 127.0.0.1:6443: connect: connection refused', rows: [] }; if (t?.context === OFFICE.context) return clone({ target: OFFICE, rows: office.rows, readAt: new Date().toLocaleTimeString() }); if ((state.fleetFails = (state.fleetFails || 0) + 1) <= Number(params.get('fleetfail') || 0)) return { error: 'dial tcp 192.168.31.76:6443: connect: no route to host', rows: [] }; if (params.get('slowfleet') && !state.fleetOnce) { state.fleetOnce = true; await new Promise((ok) => setTimeout(ok, 2000)); } recount(); return clone({ ...state.fleet, readAt: new Date().toLocaleTimeString() }); },
     Gardens: async () => { await ready; return clone(state.gardens); },
     // ?slowhealth=1: a greenhouse that takes a while to answer.
     Health: async () => { await ready; if (params.get('slowhealth')) await new Promise((r) => setTimeout(r, 1500)); return clone(state.health); },
@@ -585,7 +592,15 @@
     ArchiveChannel: async (t, name, archived) => { const c = (state.channels || []).find((x) => x.name === name); if (c) c.archived = archived; },
     SetHelperChannel: async (t, name, channel) => { const r = row(name); if (r) r.channel = channel || undefined; },
     // Requests: one in the demo, between your emails helper and Sam's website helper.
-    Requests: async () => { await ready; return clone(state.requests || []); },
+    // ?requests=old (tests): a greenhouse whose runtime has no Request kind.
+    Requests: async () => {
+      await ready;
+      if (new URLSearchParams(location.search).get('requests') === 'old') throw new Error('no matches for kind "Request" in version "agents.tinysystems.io/v1alpha1"');
+      // Read now, answer later: a held read is as stale as a slow server's.
+      const list = clone(state.requests || []);
+      await held('requests');
+      return list;
+    },
     Request: async (t, name) => {
       await ready;
       const r = (state.requests || []).find((x) => x.Name === name);

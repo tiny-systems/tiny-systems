@@ -1,7 +1,12 @@
 package main
 
 import (
+	"errors"
+	"fmt"
 	"testing"
+
+	"k8s.io/apimachinery/pkg/api/meta"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	agentsv1 "github.com/tiny-systems/tiny/api/v1alpha1"
 	"github.com/tiny-systems/tiny/pkg/fleet"
@@ -109,5 +114,25 @@ func TestDemoConversationCarriesDraft(t *testing.T) {
 	}
 	if got := len(draft.Request.Drafts); got != 2 || draft.Request.Drafts[0].Label != draft.Request.Suggested {
 		t.Fatalf("drafts = %+v, suggested %q", draft.Request.Drafts, draft.Request.Suggested)
+	}
+}
+
+// A greenhouse whose runtime predates requests has no Request kind: the
+// window hears what to do, not the API server's words.
+func TestRequestsOnOldRuntimeSayUpdate(t *testing.T) {
+	gk := schema.GroupKind{Group: "agents.tinysystems.io", Kind: "Request"}
+	for _, err := range []error{
+		&meta.NoKindMatchError{GroupKind: gk, SearchedVersions: []string{"v1alpha1"}},
+		fmt.Errorf("list: %w", &meta.NoKindMatchError{GroupKind: gk}),
+		errors.New("the server could not find the requested resource (get requests.agents.tinysystems.io)"),
+	} {
+		got := requestsErr(err)
+		if got == nil || got.Error() != requestsPredate {
+			t.Errorf("%v -> %v", err, got)
+		}
+	}
+	other := errors.New(`requests.agents.tinysystems.io "r-1" not found`)
+	if requestsErr(other) != other || requestsErr(nil) != nil {
+		t.Error("other errors must pass through")
 	}
 }

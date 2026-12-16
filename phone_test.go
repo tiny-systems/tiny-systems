@@ -211,3 +211,29 @@ func TestPhoneLinksByName(t *testing.T) {
 		t.Errorf("with a certificate the phone should get the https name only, got %+v", links)
 	}
 }
+
+// The phone draws a request draft from the card's request data, not its
+// action params: the fleet read carries every draft, and a draft's label
+// or "Don't send" answers it.
+func TestPhoneFleetCarriesRequestDrafts(t *testing.T) {
+	_, h := phoneApp(t)
+	code, body := do(t, h, "GET", "/api/fleet", "")
+	var gardens []phoneGarden
+	if err := json.Unmarshal([]byte(body), &gardens); code != 200 || err != nil || len(gardens) == 0 {
+		t.Fatalf("fleet: %d %s", code, body)
+	}
+	var q *Asking
+	for _, r := range gardens[0].Rows {
+		if r.Question != nil && r.Question.Name == "q-basil-draft" {
+			q = r.Question
+		}
+	}
+	if q == nil || q.Request == nil || q.Request.Suggested != "Accept" || len(q.Request.Drafts) != 2 ||
+		q.Request.Drafts[1].Text != "When exactly does it ship?" {
+		t.Fatalf("draft card on the phone = %+v", q)
+	}
+	b, _ := json.Marshal(map[string]string{"context": demoContext, "namespace": "demo", "question": "q-basil-draft", "answer": "Don't send"})
+	if code, body := do(t, h, "POST", "/api/answer", string(b)); code != 200 {
+		t.Fatalf("Don't send from the phone: %d %s", code, body)
+	}
+}

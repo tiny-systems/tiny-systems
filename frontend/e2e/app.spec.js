@@ -1940,6 +1940,7 @@ test('opening a helper for collaboration asks what it can help with', async ({ p
   await page.locator('#menu').getByRole('button', { name: 'Open for collaboration…' }).click();
   const about = page.locator('#wizard textarea[name=about]');
   await expect(about).toHaveValue('Fixing the checkout test that fails on Mondays');
+  await expect(about).toHaveAttribute('maxlength', '200'); // tiny's limit
   await expect(page.locator('#wizard')).toContainText('everyone with access to this greenhouse');
   await about.fill('The checkout tests and the CI setup.');
   await page.locator('#wizard').getByRole('button', { name: 'Open' }).click();
@@ -1977,4 +1978,29 @@ test('a draft link that isn’t a web address shows as text, not a link', async 
   await expect(card.getByRole('button', { name: 'file:///etc/passwd' })).toHaveCount(0);
   await page.goto('/?select=s-basil&draftlink=' + encodeURIComponent('https://example.com/pr/1'));
   await expect(page.locator('#pane-body .ask-card.draft').getByRole('button', { name: 'https://example.com/pr/1' })).toBeVisible();
+});
+
+test('a greenhouse whose runtime has no requests says to update it, not the raw error', async ({ page }) => {
+  await page.goto('/?requests=old');
+  await openRequests(page);
+  const note = page.locator('#rq .rq-note', { hasText: 'predates requests' });
+  await expect(note).toContainText('This greenhouse’s runtime predates requests — update its runtime');
+  await expect(page.locator('#rq')).not.toContainText('no matches for kind');
+  await expect(page.locator('#rq')).not.toContainText('couldn’t read its requests');
+});
+
+test('an answered draft leaves the thread at once, even with a read already under way', async ({ page }) => {
+  await page.goto('/');
+  await openPricingRequest(page);
+  const thread = page.locator('.rq-thread');
+  await expect(thread.locator('.ask-card.draft')).toHaveCount(1);
+  // A requests read starts before the answer and ends after it; nothing
+  // else reads meanwhile (the fleet read is held too).
+  await page.evaluate(() => { window.__hold.fleet = true; window.__hold.requests = true; });
+  await page.locator('.rail-btn[data-view=requests]').click();
+  await thread.locator('.ask-card.draft').getByRole('button', { name: 'Don’t send' }).click();
+  await expect(page.locator('.toast').last()).toContainText('Not sent');
+  await page.evaluate(() => window.__release('requests'));
+  await expect(thread.locator('.ask-card.draft')).toHaveCount(0, { timeout: 1500 });
+  await page.evaluate(() => window.__release('fleet'));
 });

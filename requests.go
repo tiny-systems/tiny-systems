@@ -3,7 +3,10 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
+
+	"k8s.io/apimachinery/pkg/api/meta"
 
 	agentsv1 "github.com/tiny-systems/tiny/api/v1alpha1"
 	"github.com/tiny-systems/tiny/pkg/fleet"
@@ -49,6 +52,23 @@ func requestCardOf(q *agentsv1.Question) *RequestCard {
 	return c
 }
 
+// requestsPredate is what a greenhouse whose runtime has no Request kind
+// says in the window.
+const requestsPredate = "This greenhouse's runtime predates requests — update its runtime"
+
+// requestsErr turns "this cluster has no Request kind" into words saying
+// what to do; any other error passes through.
+func requestsErr(err error) error {
+	if err == nil {
+		return nil
+	}
+	if meta.IsNoMatchError(err) || strings.Contains(err.Error(), "no matches for kind") ||
+		strings.Contains(err.Error(), "the server could not find the requested resource") {
+		return errors.New(requestsPredate)
+	}
+	return err
+}
+
 // Requests lists the requests either side of which you own, newest first.
 func (a *App) Requests(t Target) ([]fleet.RequestView, error) {
 	if isDemo(t) {
@@ -59,7 +79,7 @@ func (a *App) Requests(t Target) ([]fleet.RequestView, error) {
 		out, err = s.Requests(ctx)
 		return err
 	})
-	return out, err
+	return out, requestsErr(err)
 }
 
 // Request reads one request with its thread and the drafts waiting on you.
@@ -77,7 +97,7 @@ func (a *App) Request(t Target, name string) (fleet.RequestView, error) {
 		out, err = s.Request(ctx, name)
 		return err
 	})
-	return out, err
+	return out, requestsErr(err)
 }
 
 // SetCollaboration opens or closes a helper to requests from other
