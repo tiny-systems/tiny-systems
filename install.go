@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -307,8 +310,13 @@ func dialRemote(req InstallRequest, log func(string)) (*remote, error) {
 	if err != nil {
 		return nil, err
 	}
-	c, err := ssh.Dial("tcp", net.JoinHostPort(req.Host, strconv.Itoa(req.Port)), &ssh.ClientConfig{
-		User: req.User, Auth: auths, HostKeyCallback: hostKeys, Timeout: 15 * time.Second,
+	addr := net.JoinHostPort(req.Host, strconv.Itoa(req.Port))
+	var algos []string
+	if home, herr := os.UserHomeDir(); herr == nil {
+		algos = knownHostAlgorithms(filepath.Join(home, ".ssh", "known_hosts"), addr)
+	}
+	c, err := ssh.Dial("tcp", addr, &ssh.ClientConfig{
+		User: req.User, Auth: auths, HostKeyCallback: hostKeys, HostKeyAlgorithms: algos, Timeout: 15 * time.Second,
 	})
 	if err != nil {
 		var uh UnknownHostError
@@ -716,4 +724,44 @@ func lastLines(s string, n int) string {
 		lines = lines[len(lines)-n:]
 	}
 	return strings.Join(lines, " / ")
+}
+
+// knownHostAlgorithms lists the key types known_hosts holds for hostname
+// (host:port), in file order, for ssh.ClientConfig.HostKeyAlgorithms.
+// Without it Go may negotiate a type the file doesn't have (ECDSA for a
+// host OpenSSH saved by its ed25519 key) and report the key as changed.
+// nil when the host isn't listed: the default negotiation stands.
+func knownHostAlgorithms(path, hostname string) []string {
+	check, err := knownhosts.New(path)
+	if err != nil {
+		return nil
+	}
+	pub, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return nil
+	}
+	probe, err := ssh.NewPublicKey(pub)
+	if err != nil {
+		return nil
+	}
+	var ke *knownhosts.KeyError
+	if !errors.As(check(hostname, &net.TCPAddr{IP: net.IPv4zero}, probe), &ke) || len(ke.Want) == 0 {
+		return nil
+	}
+	var out []string
+	add := func(a string) {
+		if !slices.Contains(out, a) {
+			out = append(out, a)
+		}
+	}
+	for _, w := range ke.Want {
+		if t := w.Key.Type(); t == ssh.KeyAlgoRSA {
+			add(ssh.KeyAlgoRSASHA512)
+			add(ssh.KeyAlgoRSASHA256)
+			add(ssh.KeyAlgoRSA)
+		} else {
+			add(t)
+		}
+	}
+	return out
 }
