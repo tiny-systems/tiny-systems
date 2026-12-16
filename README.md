@@ -109,8 +109,9 @@ picked.
   (finished and stopped ones are left out, and the window says so),
   pass a note or a file from one helper to another, start a helper from
   a folder on this Mac (and continue its Claude Code or Codex
-  conversation; **On this Mac**, under the greenhouses, lists the recent ones
-  with **Copy to greenhouse** on hover), copy a helper to another greenhouse or back to
+  conversation; New helper → **Continue from this Mac** lists the recent
+  ones by their last few lines, with the assistant's mark, and opens the
+  one you pick read-only with **Copy to greenhouse** under it), copy a helper to another greenhouse or back to
   this Mac (a card lists what arrived), and
   export a conversation as Markdown. Save New helper choices (project,
   assistant, model, size, sandbox) as a **preset** and pick it next time.
@@ -152,7 +153,7 @@ picked.
   takes it back. In this version everyone with access to a greenhouse is
   trusted: anyone there can see which helpers are open and send them
   requests, and there are no invitations or per-person permissions yet.
-- **Greenhouses** (under Settings). Add a greenhouse on this Mac or on another computer, see how
+- **Greenhouses** (under Settings). A small amber dot on a greenhouse's tile and its Advanced tab means its runtime needs **Update runtime**. Add a greenhouse on this Mac or on another computer, see how
   each one is doing (disk, memory, runtime version, sign-in), with the fix
   beside what's wrong: start a stopped VM, upgrade the runtime, copy the
   sign-in from another greenhouse, turn the sandbox on. Each greenhouse's

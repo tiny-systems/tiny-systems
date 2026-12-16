@@ -95,6 +95,11 @@
   <dialog id="new-dialog" class="dialog">
     <form id="new-form" method="dialog">
       <h2>New helper</h2>
+      <div class="seg new-mode" id="new-mode" role="group" aria-label="Start a new helper or continue a conversation from this Mac" hidden>
+        <button type="button" data-mode="new" aria-pressed="true">Start new</button>
+        <button type="button" data-mode="mac" aria-pressed="false">Continue from this Mac</button>
+      </div>
+      <div id="new-mac" class="mac-pick" hidden></div>
       <div class="row2 tight" id="new-where">
         <label class="field" id="new-garden-row">Greenhouse <select name="garden" id="new-garden"></select></label>
         <label class="field" id="new-channel-row" hidden>Channel <select name="channel" id="new-channel"></select></label>

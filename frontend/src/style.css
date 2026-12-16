@@ -822,20 +822,23 @@ button.gp-hrow:hover { background: var(--hover); }
 #new-agent-note { margin: 6px 0 0; }
 
 /* Claude Code conversations on this Mac, under the gardens */
-.group.mac-group { width: 100%; background: none; border: 0; font: inherit; font-weight: 600; font-size: var(--fs-2); text-align: left; cursor: pointer; margin-top: 10px; }
-.group.mac-group:hover .gn b { color: var(--text); }
-.group.mac-group:focus-visible { outline: 2px solid var(--leaf); outline-offset: -2px; border-radius: 6px; }
-.mac-chev { width: 6px; display: inline-grid; place-items: center; transition: transform .15s; }
-.mac-group[aria-expanded="true"] .mac-chev { transform: rotate(90deg); }
-.mac-row { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; column-gap: 8px; row-gap: 6px; padding: 8px 10px; border-radius: 10px; }
-.mac-row:hover { background: var(--hover); }
-.mac-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.mac-txt b { color: var(--text); font-weight: 600; font-size: var(--fs-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mac-txt span { color: var(--text-3); font-size: var(--fs-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* New helper: start fresh, or pick a conversation on this Mac by its
+   last few lines. In that mode the rest of the form steps aside. */
+.seg.new-mode { align-self: flex-start; margin: -4px 0 12px; }
+#new-form[data-mode="mac"] > :not(h2, #new-mode, #new-mac, .actions),
+#new-form[data-mode="mac"] .actions .primary { display: none; }
+.mac-pick { display: flex; flex-direction: column; gap: 4px; max-height: 52vh; overflow-y: auto; margin-bottom: 12px; }
+.mac-pick-row { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.mac-pick-row:hover { background: var(--hover); }
+.mac-pick-row:focus-visible { outline: 2px solid var(--leaf); outline-offset: -2px; }
+.mac-pick-head { display: flex; align-items: center; gap: 8px; }
+.mac-pick-head b { color: var(--text); font-weight: 600; font-size: var(--fs-2); }
+.mac-pick-head .mac-at { margin-left: auto; }
+.mac-pick-lines { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mac-line { margin: 0; font-size: var(--fs-2); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mac-line.them { color: var(--text-3); }
+.mac-who { color: var(--text-3); font-weight: 600; }
 .mac-at { color: var(--text-3); font-size: var(--fs-2); font-variant-numeric: tabular-nums; }
-.mac-row { grid-template-rows: auto; align-items: center; width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.mac-row[aria-current="true"] { background: var(--active); }
-.mac-row:focus-visible { outline: 2px solid var(--leaf); outline-offset: -2px; }
 /* A conversation on this Mac, open in the pane: where it is, what was
    said, and the one thing to do with it. */
 .mac-bar .who { flex: none; }
@@ -1353,6 +1356,7 @@ h1 .tip-btn { width: 18px; height: 18px; font-size: var(--fs-1); margin-left: 8p
 .rail-tile.asleep { opacity: .55; }
 .rail-tile.add { background: transparent; border: 1px dashed var(--line-2); color: var(--text-3); font-weight: 400; }
 .rail-tile.add:hover { color: var(--text); border-color: var(--text-3); }
+.rail-tile-warn { position: absolute; bottom: -3px; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--amber); border: 2px solid var(--bg); }
 .rail-tile-badge { position: absolute; top: -7px; right: -9px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px; line-height: 14px !important; background: var(--amber); color: #1B1405; font-size: var(--fs-1); font-weight: 700; line-height: 16px; border: 2px solid var(--bg); box-sizing: content-box; }
 
 /* A system notice in the conversation (a restart): one quiet line. */

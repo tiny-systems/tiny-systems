@@ -647,36 +647,43 @@ test('new helper: the assistant is picked up front, remembered per greenhouse, a
   await expect(picker.locator('[aria-checked=true]')).toContainText('Codex');
 });
 
-test('Claude Code and Codex sessions on this Mac are listed, open read-only, and copy into a greenhouse', async ({ page }) => {
+test('conversations on this Mac are picked from New helper by what was said, open read-only, and copy into a greenhouse', async ({ page }) => {
   await page.goto('/');
-  const group = page.locator('.mac-group');
-  await expect(group).toContainText('3 sessions');
-  await group.click();
-  const row = page.locator('.mac-row', { hasText: 'storefront' });
-  await expect(row).toContainText('Add Apple Pay');
-  // Opening one shows what would be copied, with no box to type in.
+  // No "On this Mac" group in the helper list: they live in New helper.
+  await expect(page.locator('.mac-group')).toHaveCount(0);
+  await pickNew(page, page.locator('#new-btn'));
+  const mode = page.locator('#new-mode');
+  await expect(mode).toBeVisible();
+  await mode.getByRole('button', { name: 'Continue from this Mac' }).click();
+  const list = page.locator('#new-mac');
+  await expect(list).toBeVisible();
+  await expect(page.locator('#new-form textarea[name=task]')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Start helper' })).toBeHidden();
+  const row = list.locator('.mac-pick-row', { hasText: 'storefront' });
+  // Each conversation shows its last few lines and its assistant.
+  await expect(row).toContainText('Keep the old card form behind a flag');
+  await expect(row).toContainText('Apple Pay is in, behind APPLE_PAY=1');
+  await expect(row.locator('.agent-claude')).toBeVisible();
+  await expect(list.locator('.mac-pick-row', { hasText: 'api' }).locator('.agent-codex')).toBeVisible();
+  // Picking one opens what would be copied, with no box to type in.
   await row.click();
-  await expect(row).toHaveAttribute('aria-current', 'true');
+  await expect(page.locator('#new-dialog')).toBeHidden();
   const pane = page.locator('#pane-body');
   await expect(pane.locator('.mac-bar')).toContainText('storefront');
   await expect(pane.locator('.mac-bar')).toContainText('This Mac');
-  await expect(pane.locator('.msg-you').first()).toContainText('Add Apple Pay');
-  await expect(pane.locator('.md', { hasText: 'LEGACY=1' })).toBeVisible();
   await expect(pane.locator('.composer')).toHaveCount(0);
   await pane.getByRole('button', { name: 'Copy to greenhouse' }).click();
   await expect(page.locator('#new-dialog')).toBeVisible();
+  await expect(page.locator('#new-form textarea[name=task]')).toBeVisible();
   await expect(page.locator('#new-folder-name')).toContainText('storefront');
   await expect(page.locator('#new-continue')).toBeChecked();
-  await page.locator('#new-agent').getByRole('radio', { name: /Codex/ }).click();
-  await expect(page.locator('#new-continue-row')).toBeHidden();
   await page.locator('#new-cancel').click();
   await page.getByRole('button', { name: 'Discard' }).click();
 
   // A Codex conversation copies with Codex picked and continues.
-  const codex = page.locator('.mac-row', { hasText: 'api' });
-  await expect(codex.locator('.agent-codex')).toBeVisible();
-  await expect(page.locator('.mac-row', { hasText: 'storefront' }).locator('.agent-claude')).toBeVisible();
-  await codex.click();
+  await pickNew(page, page.locator('#new-btn'));
+  await mode.getByRole('button', { name: 'Continue from this Mac' }).click();
+  await list.locator('.mac-pick-row', { hasText: 'api' }).click();
   await expect(pane.locator('.mac-bar')).toContainText('api');
   await pane.getByRole('button', { name: 'Copy to greenhouse' }).click();
   await expect(page.locator('#new-agent').getByRole('radio', { name: /Codex/ })).toHaveAttribute('aria-checked', 'true');
@@ -687,7 +694,6 @@ test('Claude Code and Codex sessions on this Mac are listed, open read-only, and
   // Picking a helper leaves the Mac conversation.
   await page.locator('.row').first().click();
   await expect(pane.locator('.mac-bar')).toHaveCount(0);
-  await expect(page.locator('.mac-row[aria-current=true]')).toHaveCount(0);
 });
 
 test('Gemini is the third assistant: not signed in on the demo greenhouse until a key is added', async ({ page }) => {
@@ -1588,12 +1594,35 @@ test('greenhouses are managed in Settings, not from the rail', async ({ page }) 
   await expect(page.locator('#sv h1')).toHaveText('Settings');
 });
 
-test('an old runtime says channels need an update', async ({ page }) => {
+test('an old runtime is marked on its tile and Advanced tab, not with a button in the helper list', async ({ page }) => {
   await page.goto('/?oldruntime=1');
-  const note = page.locator('#rows .chan-note');
-  await expect(note).toContainText('Update the runtime to use channels');
-  await expect(page.locator('#rows .chan')).toHaveCount(0);
   await expect(page.locator('#rows .row').first()).toBeVisible();
+  // Nothing about runtimes in the helper list.
+  await expect(page.locator('#rows .chan-note')).toHaveCount(0);
+  await expect(page.locator('#rows').getByRole('button', { name: /Update/ })).toHaveCount(0);
+  await expect(page.locator('#rows .chan')).toHaveCount(0);
+  // The greenhouse's tile carries a small mark that says why.
+  const tile = page.locator('.rail-tile:not(.add)').first();
+  await expect(tile.locator('.rail-tile-warn')).toBeVisible();
+  await expect(tile).toHaveAttribute('title', /update/i);
+  // Its page marks the Advanced tab, where Update runtime is.
+  await openGreenhouses(page);
+  await page.locator('#gv-rows .glink').first().click();
+  await expect(page.locator('#gp').getByRole('tab', { name: 'Advanced' }).locator('.gp-dot')).toBeVisible();
+});
+
+test('a click in the helper list lands even when the list redraws between press and release', async ({ page }) => {
+  await page.goto('/');
+  const row = page.locator('#rows .row').nth(1);
+  const name = await row.locator('.rn, b').first().textContent();
+  const box = await row.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  // Longer than the list's refresh: without holding the redraw, the
+  // pressed row is replaced and the click goes nowhere.
+  await page.waitForTimeout(3000);
+  await page.mouse.up();
+  await expect(page.locator('#rows .row[aria-current=true]')).toContainText(name.trim());
 });
 
 test('a channel is created with a topic and helpers start in it', async ({ page }) => {

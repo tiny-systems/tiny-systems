@@ -410,6 +410,16 @@ function workspaceTarget() {
   return state.targets.find((t) => keyOf(t) === state.workspace) || state.targets[0] || null;
 }
 
+// needsRuntimeUpdate says a greenhouse's runtime predates something this
+// app uses (channels, requests) or is behind its release. It shows as a
+// small mark on the greenhouse's tile and its Advanced tab; the update
+// itself is there, under Greenhouse runtime.
+function needsRuntimeUpdate(key) {
+  const h = state.health[key]?.h;
+  return /update the runtime/i.test(state.channels[key]?.reason || '') || !!state.requests[key]?.old ||
+    !!(h && (h.runtimeOutdated || (h.runtimeMissing || []).length));
+}
+
 // renderRail draws a tile per greenhouse in the left rail: its initial,
 // a count of helpers that need you, dimmed while asleep. A tile opens its
 // greenhouse's helpers; + adds one.
@@ -424,11 +434,13 @@ function renderRail() {
     const b = el('button', 'rail-tile' + (f?.error ? ' asleep' : '') + (key === ws && state.view === 'helpers' ? ' on' : ''));
     b.dataset.key = key;
     b.textContent = (gardenName(t).match(/[A-Za-z0-9]/)?.[0] || '?').toUpperCase();
-    const label = gardenName(t) + (f?.error ? ' (asleep)' : '') + (n ? `, ${n} need${n === 1 ? 's' : ''} you` : '');
+    const old = needsRuntimeUpdate(key);
+    const label = gardenName(t) + (f?.error ? ' (asleep)' : '') + (n ? `, ${n} need${n === 1 ? 's' : ''} you` : '') + (old ? '. Its runtime needs an update: Settings → Greenhouses → Advanced' : '');
     b.setAttribute('aria-label', label);
     b.title = label;
     if (key === ws) b.setAttribute('aria-current', 'true');
     if (n) b.append(el('span', 'rail-tile-badge', String(n)));
+    if (old) b.append(el('span', 'rail-tile-warn', ''));
     b.onclick = () => { if (state.view !== 'helpers') { state.garden = null; setView('helpers'); } pickWorkspace(t); };
     return b;
   });
@@ -674,7 +686,6 @@ function renderList() {
   const found = searchEls();
   if (!out.length && !found.length) out.push(el('div', 'list-empty', q ? 'No helpers match.' : 'No helpers yet. Press + to start one.'));
   out.push(...found);
-  out.push(...macGroup(q));
   const first = seen.rows === null;
   const now = new Set();
   for (const b of out) {
@@ -686,8 +697,22 @@ function renderList() {
     seen.kinds.set(id, b.dataset.kind);
   }
   seen.rows = new Set([...(seen.rows || []), ...now]);
+  // A redraw between press and release replaces the pressed button, and
+  // the click goes nowhere: while a press is under way the new list waits
+  // and goes in on release.
+  if (listPressed) { listPending = out; return; }
   box.replaceChildren(...out);
 }
+let listPressed = false, listPending = null;
+$('#rows').addEventListener('pointerdown', () => { listPressed = true; });
+const releaseList = () => {
+  if (!listPressed) return;
+  listPressed = false;
+  // After the click has been dispatched to the button still in place.
+  setTimeout(() => { if (listPending && !listPressed) { const out = listPending; listPending = null; $('#rows').replaceChildren(...out); } }, 0);
+};
+window.addEventListener('pointerup', releaseList, true);
+window.addEventListener('pointercancel', releaseList, true);
 
 // channelSections is a greenhouse's list: its channels, each with its
 // helpers under it, then Direct, the helpers with no channel. A helper
@@ -699,11 +724,10 @@ function channelSections(t, mine, helperRows) {
   const byName = Object.fromEntries(mine.map((r) => [r.name, r]));
   const home = (r, seen = 0) => r.channel || (r.parent && byName[r.parent] && seen < 8 ? home(byName[r.parent], seen + 1) : '');
   const out = [];
+  // A runtime too old for channels is marked on the greenhouse's tile and
+  // Advanced tab (needsRuntimeUpdate), never in the list.
   if (ch?.reason) {
-    const note = el('div', 'chan-note');
-    note.append(el('span', '', cap(ch.reason)));
-    if (/update the runtime/i.test(ch.reason)) note.append(gsBtn('Update…', () => openGarden(t, 'advanced')));
-    out.push(note);
+    // nothing here
   } else if (ch?.channels?.length) {
     const head = el('div', 'chan-head');
     const [q, slot] = listTip('channels');
@@ -1151,38 +1175,9 @@ function markSeen(key, name) {
    into a greenhouse, its folder and conversation sent to a new helper that
    carries on from where it was. */
 let macSessions = [];
-let macOpen = (() => { try { return localStorage.getItem('macOpen') === '1'; } catch { return false; } })();
 async function loadMacSessions() {
   try { macSessions = (await App.MacSessions()) || []; } catch { macSessions = []; }
   renderList();
-}
-function macGroup(q) {
-  const list = macSessions.filter((m) => !q || `${m.name} ${m.first} ${m.dir}`.toLowerCase().includes(q));
-  if (!list.length || !state.targets.some((t) => !state.fleets[keyOf(t)]?.error)) return [];
-  const g = el('button', 'group mac-group');
-  g.type = 'button';
-  g.setAttribute('aria-expanded', String(macOpen || !!q));
-  g.append(el('span', 'mac-chev', '›'), el('span', 'gn', ''));
-  const kinds = new Set(list.map((m) => m.agent || 'claude'));
-  const what = kinds.size > 1 ? '' : kinds.has('codex') ? 'Codex ' : 'Claude Code ';
-  g.lastChild.append(el('b', '', 'On this Mac'), el('span', 'gm', `${list.length} ${what}${list.length === 1 ? 'session' : 'sessions'}`));
-  g.onclick = () => { macOpen = !macOpen; try { localStorage.setItem('macOpen', macOpen ? '1' : '0'); } catch {} renderList(); };
-  const out = [g];
-  if (!macOpen && !q) return out;
-  for (const m of list) {
-    const r = el('button', 'mac-row');
-    r.type = 'button';
-    r.setAttribute('aria-current', String(macKey(state.macSel) === macKey(m)));
-    const txt = el('div', 'mac-txt');
-    const head = el('b', '', m.name);
-    head.append(agentMark(m.agent || 'claude'));
-    txt.append(head, el('span', '', m.first || m.dir));
-    r.title = m.dir;
-    r.append(txt, el('span', 'mac-at', m.recent ? 'open now' : ago(m.at)));
-    r.onclick = () => openMac(m);
-    out.push(r);
-  }
-  return out;
 }
 async function copyToGarden(m) {
   let info;
@@ -5334,6 +5329,7 @@ function gardenTabs(t, gs) {
     const n = id === 'internet' && state.gardenTab !== 'internet' ? unseenRefusals(t, gs).length : 0;
     if (n) b.append(el('span', 'gp-badge', String(n)));
     if (id === 'assistants' && gs?.model?.mode === 'none') b.append(el('span', 'gp-dot', ''));
+    if (id === 'advanced' && needsRuntimeUpdate(keyOf(t))) b.append(el('span', 'gp-dot', ''));
     b.onclick = () => {
       if (state.gardenTab === id) return;
       state.gardenTab = id;
@@ -6674,6 +6670,8 @@ function openNew(target, channel) {
   sizeLimits();
   setSource('git');
   newFolder = null;
+  $('#new-mode').hidden = !macSessions.length;
+  setMode('new');
   showFolder();
   showMCP();
   loadPresets();
@@ -6858,6 +6856,39 @@ $('#new-btn').append(caret());
 
 // Where the project comes from: a git URL, or a folder on this Mac (sent
 // as it stands), optionally with its Claude Code conversation to continue.
+/* New helper starts fresh or carries on a conversation from this Mac.
+   The conversations are told apart by their last few lines, not their
+   folder names, which repeat. Picking one opens it read-only, and Copy
+   to greenhouse brings back this dialog filled in. */
+function setMode(v) {
+  const mac = v === 'mac';
+  $('#new-form').dataset.mode = mac ? 'mac' : 'new';
+  for (const b of document.querySelectorAll('#new-mode button')) b.setAttribute('aria-pressed', String(b.dataset.mode === (mac ? 'mac' : 'new')));
+  $('#new-mac').hidden = !mac;
+  if (mac) renderMacPick();
+}
+for (const b of document.querySelectorAll('#new-mode button')) b.onclick = () => setMode(b.dataset.mode);
+function renderMacPick() {
+  const box = $('#new-mac');
+  if (!macSessions.length) { box.replaceChildren(el('p', 'hint', 'No recent Claude Code or Codex conversations on this Mac.')); return; }
+  box.replaceChildren(...macSessions.map((m) => {
+    const r = el('button', 'mac-pick-row');
+    r.type = 'button';
+    r.title = m.dir;
+    const head = el('div', 'mac-pick-head');
+    head.append(agentMark(m.agent || 'claude', 13), el('b', '', m.name), el('span', 'mac-at', m.recent ? 'open now' : ago(m.at)));
+    const lines = (m.last && m.last.length) ? m.last : (m.first ? [{ who: 'you', text: m.first }] : []);
+    const said = el('div', 'mac-pick-lines');
+    for (const l of lines) {
+      const line = el('p', `mac-line ${l.who === 'you' ? 'you' : 'them'}`);
+      line.append(el('span', 'mac-who', l.who === 'you' ? 'You' : (AGENT_NAME[m.agent] || 'Claude Code')), document.createTextNode(' ' + l.text));
+      said.append(line);
+    }
+    r.append(head, said);
+    r.onclick = () => { $('#new-dialog').close(); openMac(m); };
+    return r;
+  }));
+}
 let newFolder = null;
 function setSource(v) {
   for (const b of document.querySelectorAll('#new-source button')) b.setAttribute('aria-pressed', String(b.dataset.source === v));
