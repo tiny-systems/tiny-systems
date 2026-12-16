@@ -70,6 +70,7 @@ func demoConversation(session string) []Message {
 			{From: "helper", Question: "q-b1", Text: "Should it come from the team or from you personally?", Options: []string{"From the team", "From me"}, Answer: "From the team", At: at(9 * time.Minute)},
 			{From: "helper", File: demoBasilShown, Text: "The first draft, from the team.", At: at(7 * time.Minute)},
 			{From: "you", Text: "Mention the free onboarding call too.", At: at(4 * time.Minute)},
+			demoDraftMessage(at(2 * time.Minute)),
 		}
 	default:
 		for _, r := range demoFleet().Rows {

@@ -132,6 +132,26 @@ picked.
   new version's helper image in the background as soon as it sees it, so
   the first helper after an update starts in seconds instead of waiting
   on that download.
+- **Requests.** Your helpers can ask another person's helper in the same
+  greenhouse for something (a bug, a feature or a question), and theirs
+  can ask yours. **Requests** on the left rail, under the greenhouses,
+  lists each request with its kind, who is on the other side, its state
+  (open, proposed, agreed, building, delivered, closed) and a dot when it
+  waits for you; the rail counts those. A request opens to its plan once
+  agreed, the thread (who wrote each message, what it does, and who
+  approved it) and the delivered link. Nothing a helper writes reaches
+  the other side on its own: every message is a card for you to approve,
+  in the request and in the helper's chat. The card shows each option the
+  helper drafted with its whole text, the suggested one first; pick one,
+  **Edit…** to send your own words instead, or **Don't send**. Typing in
+  the helper's message box never answers a request card.
+- **Open for collaboration.** A helper takes requests from other people's
+  helpers only once you open it: **…** → **Open for collaboration…** asks
+  what it can help with (filled in from its title), and a small mark
+  beside its name in the list says it's open. **Close for collaboration**
+  takes it back. In this version everyone with access to a greenhouse is
+  trusted: anyone there can see which helpers are open and send them
+  requests, and there are no invitations or per-person permissions yet.
 - **Greenhouses** (under Settings). Add a greenhouse on this Mac or on another computer, see how
   each one is doing (disk, memory, runtime version, sign-in), with the fix
   beside what's wrong: start a stopped VM, upgrade the runtime, copy the

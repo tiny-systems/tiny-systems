@@ -1854,3 +1854,99 @@ test('restarts by the greenhouse are one grey line, not your messages', async ({
   await expect(body.locator('.msg-you', { hasText: 'infrastructure restarted' })).toHaveCount(0);
   await expect(body.getByText('The task was already complete, so I’m stopping.')).toHaveCount(1);
 });
+
+/* Requests: threads between two people's helpers. Every message a helper
+   wants to send is a draft card its person approves. */
+
+const PRICING = 'A stable link to the pricing page for the welcome email';
+async function openRequests(page) {
+  await page.locator('.rail-btn[data-view=requests]').click();
+  await expect(page.locator('#requests-view')).toBeVisible();
+}
+async function openPricingRequest(page) {
+  await openRequests(page);
+  await page.locator('.rq-row', { hasText: PRICING }).click();
+  await expect(page.locator('.rq-thread .rq-title')).toHaveText(PRICING);
+}
+
+test('requests list shows what waits for me', async ({ page }) => {
+  await page.goto('/');
+  const rail = page.locator('.rail-btn[data-view=requests]');
+  await expect(rail).toHaveAttribute('aria-label', 'Requests, 1 waits for you');
+  await expect(rail.locator('.rail-badge')).toHaveText('1');
+  await openRequests(page);
+  const row = page.locator('.rq-row', { hasText: PRICING });
+  await expect(row.locator('.rq-kind')).toHaveText('feature');
+  await expect(row.locator('.rq-other')).toHaveText('sam · New pricing page');
+  await expect(row.locator('.rq-state')).toHaveText('proposed');
+  await expect(row.locator('.rq-dot')).toHaveAttribute('title', 'Waits for you');
+});
+
+test('answering a draft with its suggestion sends it and the state moves', async ({ page }) => {
+  await page.goto('/');
+  await openPricingRequest(page);
+  const thread = page.locator('.rq-thread');
+  await expect(thread.locator('.rq-msg')).toHaveCount(2);
+  const card = thread.locator('.ask-card.draft');
+  // Options come from the draft's structure: the suggested one first, marked.
+  const first = card.locator('.draft-opt').first();
+  await expect(first.locator('.draft-sug')).toHaveText('suggested');
+  await expect(first).toContainText('That works: /pricing is what the email will link to.');
+  await expect(card.locator('.draft-opt').nth(1)).toContainText('When exactly does it ship?');
+  await expect(card.getByRole('button', { name: 'Don’t send' })).toBeVisible();
+  await first.getByRole('button', { name: 'Accept' }).click();
+  await expect(thread.locator('.rq-head .rq-state')).toHaveText('agreed', { timeout: 5000 });
+  await expect(thread.locator('.rq-msg')).toHaveCount(3);
+  await expect(thread.locator('.rq-msg').last()).toContainText('That works: /pricing is what the email will link to.');
+  await expect(thread.locator('.rq-msg').last()).toContainText('approved by alex');
+  await expect(thread.locator('.rq-plan')).toContainText('/pricing for good');
+  await expect(thread.locator('.ask-card.draft')).toHaveCount(0);
+  await expect(page.locator('.rail-btn[data-view=requests] .rail-badge')).toBeHidden();
+});
+
+test('edit sends my own text', async ({ page }) => {
+  await page.goto('/?select=s-basil');
+  // The same card shows in the helper's chat.
+  const card = page.locator('#pane-body .ask-card.draft');
+  await expect(card.locator('.draft-opt').first().locator('.draft-sug')).toHaveText('suggested');
+  await card.getByRole('button', { name: 'Edit…' }).click();
+  const box = page.locator('#wizard textarea[name=text]');
+  await expect(box).toHaveValue('That works: /pricing is what the email will link to.');
+  await box.fill('Works for me. I’ll switch the email to /pricing tomorrow.');
+  await page.locator('#wizard').getByRole('button', { name: 'Send' }).click();
+  await expect(page.locator('#wizard')).toBeHidden();
+  await expect(page.locator('#pane-body .ask-card.draft.answered')).toContainText('You sent your own words', { timeout: 5000 });
+  await openPricingRequest(page);
+  const last = page.locator('.rq-thread .rq-msg').last();
+  await expect(last).toContainText('Works for me. I’ll switch the email to /pricing tomorrow.');
+});
+
+test('don’t send leaves the thread unchanged', async ({ page }) => {
+  await page.goto('/');
+  await openPricingRequest(page);
+  const thread = page.locator('.rq-thread');
+  await thread.locator('.ask-card.draft').getByRole('button', { name: 'Don’t send' }).click();
+  await expect(thread.locator('.ask-card.draft')).toHaveCount(0, { timeout: 5000 });
+  await expect(thread.locator('.rq-msg')).toHaveCount(2);
+  await expect(thread.locator('.rq-head .rq-state')).toHaveText('proposed');
+  await expect(page.locator('.rail-btn[data-view=requests] .rail-badge')).toBeHidden();
+});
+
+test('opening a helper for collaboration asks what it can help with', async ({ page }) => {
+  await page.goto('/?select=s-fern');
+  await expect(page.locator('#rows .row[data-id$="/s-fern"] .collab-mark')).toHaveCount(0);
+  await page.locator('.tabbar .icon-btn[aria-label=More]').click();
+  await page.locator('#menu').getByRole('button', { name: 'Open for collaboration…' }).click();
+  const about = page.locator('#wizard textarea[name=about]');
+  await expect(about).toHaveValue('Fixing the checkout test that fails on Mondays');
+  await expect(page.locator('#wizard')).toContainText('everyone with access to this greenhouse');
+  await about.fill('The checkout tests and the CI setup.');
+  await page.locator('#wizard').getByRole('button', { name: 'Open' }).click();
+  await expect(page.locator('#wizard')).toBeHidden();
+  const mark = page.locator('#rows .row[data-id$="/s-fern"] .collab-mark');
+  await expect(mark).toHaveAttribute('title', 'Open for collaboration: The checkout tests and the CI setup.', { timeout: 5000 });
+  await page.locator('.tabbar .icon-btn[aria-label=More]').click();
+  await expect(page.locator('#menu').getByRole('button', { name: 'Close for collaboration' })).toBeVisible();
+  await page.locator('#menu').getByRole('button', { name: 'Close for collaboration' }).click();
+  await expect(mark).toHaveCount(0, { timeout: 5000 });
+});

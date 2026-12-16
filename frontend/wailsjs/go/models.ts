@@ -1415,6 +1415,7 @@ export namespace main {
 	    permission?: boolean;
 	    file?: string;
 	    action?: Action;
+	    request?: RequestCard;
 	    id?: string;
 	
 	    static createFrom(source: any = {}) {
@@ -1434,6 +1435,7 @@ export namespace main {
 	        this.permission = source["permission"];
 	        this.file = source["file"];
 	        this.action = this.convertValues(source["action"], Action);
+	        this.request = this.convertValues(source["request"], RequestCard);
 	        this.id = source["id"];
 	    }
 	

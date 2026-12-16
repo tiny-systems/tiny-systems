@@ -94,3 +94,20 @@ func TestDemoRequests(t *testing.T) {
 		t.Errorf("SetCollaboration in the demo: %v", err)
 	}
 }
+
+// The draft shows in its helper's conversation too, with its drafts as
+// structure: the chat card never reads them out of the flat text.
+func TestDemoConversationCarriesDraft(t *testing.T) {
+	var draft *Message
+	for _, m := range demoConversation("s-basil") {
+		if m.Question == "q-basil-draft" {
+			draft = &m
+		}
+	}
+	if draft == nil || !draft.Open || draft.Request == nil {
+		t.Fatalf("s-basil's conversation has no open draft card: %+v", draft)
+	}
+	if got := len(draft.Request.Drafts); got != 2 || draft.Request.Drafts[0].Label != draft.Request.Suggested {
+		t.Fatalf("drafts = %+v, suggested %q", draft.Request.Drafts, draft.Request.Suggested)
+	}
+}

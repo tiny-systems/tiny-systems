@@ -13,7 +13,7 @@ const SLOW = 3200; // longer than a list redraw (2.5 s), so busy must survive on
 // Reads the window repeats on its own clock; a click can't own them.
 const POLL = new Set(['Fleet', 'Health', 'Monitor', 'Plans', 'Channels', 'Targets', 'Gardens', 'SetBadge', 'Local',
   'PhoneStatus', 'CheckUpdate', 'Updater', 'Runs', 'KeepGoing', 'Queue', 'Schedules', 'Suggestion', 'Version', 'GetSettings',
-  'Startup', 'DemoSelect', 'MacSessions', 'Presets', 'Seen', 'ReadShown', 'Notify', 'TailnetStatus']);
+  'Startup', 'DemoSelect', 'MacSessions', 'Presets', 'Seen', 'ReadShown', 'Notify', 'TailnetStatus', 'Requests']);
 // What counts as saying so: anything marked busy, a spinner, a skeleton.
 // Toggles whose button shows its new state at once (the microphone is on
 // the moment you press it); the native call behind them isn't waited on.
@@ -49,12 +49,16 @@ const SCREENS = [
   { name: 'greenhouse advanced', url: '/', open: (p) => openGarden(p, 'Advanced'), scope: '#gp' },
   { name: 'greenhouse runs', url: '/', open: (p) => openGarden(p, 'Runs'), scope: '#gp' },
   { name: 'map', url: '/', open: (p) => p.locator('.rail-btn[data-view=map]').click(), scope: '#map-view' },
+  { name: 'requests', url: '/', open: (p) => p.locator('.rail-btn[data-view=requests]').click(), scope: '#requests-view' },
+  { name: 'request', url: '/', open: async (p) => { await p.locator('.rail-btn[data-view=requests]').click(); await p.locator('.rq-row').first().click(); await p.locator('.rq-thread .ask-card.draft').waitFor(); }, scope: '#requests-view' },
+  { name: 'helper with a draft', url: '/?select=s-basil', open: (p) => p.locator('#pane-body .ask-card.draft').waitFor(), scope: '#pane' },
+  { name: 'draft edit', url: '/?select=s-basil', open: async (p) => { await p.locator('#pane-body .ask-card.draft').getByRole('button', { name: 'Edit…' }).click(); }, scope: 'dialog[open]' },
   { name: 'channel', url: '/', open: (p) => p.locator('#rows .chan').first().click(), scope: '#pane' },
   { name: 'notifications', url: '/', open: async (p) => { await openSettings(p, 'Greenhouses'); await p.locator('.notif-btn').first().click(); }, scope: '#notif-pop' },
   { name: 'help menu', url: '/', open: (p) => p.locator('#help').click(), scope: '#menu' },
   { name: 'add greenhouse', url: '/', open: async (p) => { await openSettings(p, 'Greenhouses'); await p.locator('#add-garden').click(); }, scope: 'dialog[open]' },
   // Each dialog the helper's … menu opens.
-  ...['Rename…', 'Move to channel…', 'Restart…', 'Change size…', 'Schedule a message…', 'MCP servers…', 'Send to another helper…', 'Copy to another greenhouse…'].map((item) => ({
+  ...['Rename…', 'Open for collaboration…', 'Move to channel…', 'Restart…', 'Change size…', 'Schedule a message…', 'MCP servers…', 'Send to another helper…', 'Copy to another greenhouse…'].map((item) => ({
     name: `dialog ${item}`, url: '/?select=s-sorrel&second=1',
     open: async (p) => { await p.locator('.tabbar .icon-btn[aria-label=More]').click(); await p.locator('#menu').getByRole('button', { name: item }).click(); },
     scope: 'dialog[open]',

@@ -64,3 +64,9 @@ func demoDraftQuestion() *Asking {
 				{Label: "Ask for a date", Intent: "comment", Text: "When exactly does it ship?"}}},
 	}
 }
+
+// demoDraftMessage is that card in s-basil's conversation.
+func demoDraftMessage(at string) Message {
+	q := demoDraftQuestion()
+	return Message{From: "helper", Question: q.Name, Text: q.Text, Options: q.Options, Open: true, At: at, Action: q.Action, Request: q.Request}
+}

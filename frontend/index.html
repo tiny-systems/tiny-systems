@@ -14,6 +14,10 @@
         <span class="rail-badge" id="rail-badge" hidden></span>
       </button>
       <div class="rail-gardens" id="rail-gardens" role="group" aria-label="Greenhouses"></div>
+      <button class="rail-btn" data-view="requests" aria-label="Requests" title="Requests">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h7A2.5 2.5 0 0 1 16 6.5v4a2.5 2.5 0 0 1-2.5 2.5H9l-3.2 2.6V13H6.5A2.5 2.5 0 0 1 4 10.5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M18.5 9.5a2 2 0 0 1 1.5 1.9v3.8a2 2 0 0 1-2 2h-.6V20l-3-2.8H12a2 2 0 0 1-1.6-.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg>
+        <span class="rail-badge" id="rq-badge" hidden></span>
+      </button>
       <button class="rail-btn" data-view="map" aria-label="Map" title="Map">
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="5.5" cy="6.5" r="1.8" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="18.5" cy="6.5" r="1.8" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="19.5" r="1.8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M7 7.8l3 2.6M17 7.8l-3 2.6M12 14.6v3.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
       </button>
@@ -73,6 +77,12 @@
     <section class="gardens-view map-view" id="map-view" hidden>
       <div class="pane-drag"></div>
       <div class="mv" id="mv"></div>
+    </section>
+
+    <!-- Requests: threads between your helpers and other people's -->
+    <section class="gardens-view requests-view" id="requests-view" hidden>
+      <div class="pane-drag"></div>
+      <div class="rq" id="rq"></div>
     </section>
 
     <!-- Settings: the app's own, on this Mac -->

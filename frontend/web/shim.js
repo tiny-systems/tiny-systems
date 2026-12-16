@@ -131,6 +131,29 @@
     });
   }
 
+  // approveDraft plays Store.Answer on a sendRequest card: a label sends
+  // that draft, other words go with the suggested draft's intent, and
+  // "Don't send" leaves the thread as it was. Either way the card is done.
+  function approveDraft(qname, card, answer) {
+    const rq = (state.requests || []).find((x) => (x.Drafts || []).some((d) => d.Question === qname));
+    if (!rq) return;
+    rq.Drafts = (rq.Drafts || []).filter((d) => d.Question !== qname);
+    rq.WaitsForMe = rq.Drafts.length > 0;
+    if (answer === "Don't send") return;
+    const drafts = card.drafts || [];
+    let d = drafts.find((x) => x.label === answer), chosen = answer;
+    if (!d) { d = { ...(drafts.find((x) => x.label === card.suggested) || { intent: 'comment' }), text: answer }; chosen = 'edited'; }
+    const me = rq.MySide === 'to' ? rq.To : rq.From;
+    const m = { id: `m${(rq.Messages || []).length + 1}`, side: rq.MySide, intent: d.intent, text: d.text, chosen, approvedBy: me.owner, at: now() };
+    if (d.link) m.link = d.link;
+    (rq.Messages ||= []).push(m);
+    if (d.intent === 'accept' && rq.State === 'proposed') {
+      rq.State = 'agreed';
+      rq.Plan = [...rq.Messages].reverse().find((x) => x.intent === 'propose')?.text || '';
+    }
+    rq.Updated = now();
+  }
+
   const names = ['s-thyme', 's-yarrow', 's-juniper', 's-willow', 's-hazel', 's-olive', 's-poppy', 's-rowan', 's-aster'];
 
   // Terminals: a pretend session that answers in Claude Code's voice.
@@ -385,7 +408,10 @@
     Answer: async (t, q, answer) => {
       await ready;
       const r = row(q.session);
-      if (r) { r.question = null; r.activity = `Going with: ${answer}`; }
+      // A request draft: the approved message joins the request's thread.
+      const draft = r?.question?.name === q.name ? r.question.request : convo(q.session).find((m) => m.question === q.name)?.request;
+      if (draft) approveDraft(q.name, draft, answer);
+      if (r) { r.question = null; if (!draft) r.activity = `Going with: ${answer}`; }
       let acted = false;
       for (const m of convo(q.session)) {
         if (m.question !== q.name) continue;
