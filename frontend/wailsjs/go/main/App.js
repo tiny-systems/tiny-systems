@@ -10,6 +10,10 @@ export function AddFound(arg1) {
   return window['go']['main']['App']['AddFound'](arg1);
 }
 
+export function AddKubeconfig(arg1, arg2) {
+  return window['go']['main']['App']['AddKubeconfig'](arg1, arg2);
+}
+
 export function AddSchedule(arg1, arg2, arg3) {
   return window['go']['main']['App']['AddSchedule'](arg1, arg2, arg3);
 }
@@ -310,6 +314,10 @@ export function PickFolder(arg1) {
   return window['go']['main']['App']['PickFolder'](arg1);
 }
 
+export function PickKubeconfig() {
+  return window['go']['main']['App']['PickKubeconfig']();
+}
+
 export function PickUpload(arg1, arg2) {
   return window['go']['main']['App']['PickUpload'](arg1, arg2);
 }
@@ -336,6 +344,10 @@ export function Queue(arg1, arg2) {
 
 export function QueueMessage(arg1, arg2, arg3) {
   return window['go']['main']['App']['QueueMessage'](arg1, arg2, arg3);
+}
+
+export function ReadKubeconfig(arg1) {
+  return window['go']['main']['App']['ReadKubeconfig'](arg1);
 }
 
 export function ReadShown(arg1, arg2, arg3) {
@@ -488,6 +500,10 @@ export function SignIn(arg1, arg2) {
 
 export function SignInMCP(arg1, arg2, arg3) {
   return window['go']['main']['App']['SignInMCP'](arg1, arg2, arg3);
+}
+
+export function SignedInAs(arg1) {
+  return window['go']['main']['App']['SignedInAs'](arg1);
 }
 
 export function StartDictation() {

@@ -34,6 +34,22 @@ func (a *App) DeleteGarden(t Target, withVM bool) error {
 	if err := removeProfile(t); err != nil {
 		return err
 	}
+	// A greenhouse added from a file someone sent: its copy goes once no
+	// other greenhouse uses it.
+	inUse := func(ctx string) bool {
+		for _, o := range a.Targets() {
+			if o.Context == ctx {
+				return true
+			}
+		}
+		return false
+	}
+	if !inUse(t.Context) {
+		if err := forgetStoredContext(kubeStoreDir(), t.Context, inUse); err != nil {
+			return fmt.Errorf("removed, but its copy of the file stays: %w", err)
+		}
+		useStoredKubeconfigs()
+	}
 	a.mu.Lock()
 	delete(a.stores, t.Context+"/"+t.Namespace)
 	a.mu.Unlock()

@@ -7213,8 +7213,62 @@ function stepWhere() {
   other.type = 'button';
   other.append(glyph('done', 22, { tile: true }), el('b', '', 'Another computer'), el('span', '', 'A computer at home or in the office that stays on. Helpers keep working while you’re away.'));
   other.onclick = () => stepDetails('remote');
-  places.append(mac, other);
+  const file = el('button', 'place');
+  file.type = 'button';
+  file.append(glyph('ask', 22, { tile: true }), el('b', '', 'A file someone sent you'), el('span', '', 'Join a greenhouse someone else runs, with the file they sent. No Terminal needed.'));
+  file.onclick = () => stepFile();
+  places.append(mac, other, file);
   wizard(el('h2', '', 'Add a greenhouse'), el('p', 'lead', 'Where should your helpers live?'), places, actionsRow(wbtn('Cancel', 'ghost', () => dismiss($('#wizard')))));
+}
+
+/* A greenhouse from a file someone sent you (a kubeconfig): picked in
+   Finder, its greenhouses listed to choose and name, then added and
+   checked: who the file logs in as. The app keeps its own copy. */
+async function stepFile() {
+  let path;
+  try { path = await App.PickKubeconfig(); } catch (e) { toast(friendly(e), true); return; }
+  if (!path) return;
+  let f;
+  try { f = await App.ReadKubeconfig(path); } catch (e) { wizard(el('h2', '', 'Add from a file'), el('p', 'hint warn', friendly(e)), actionsRow(wbtn('Back', 'ghost', stepWhere), wbtn('Choose another file', 'primary', stepFile))); return; }
+  const list = el('div', 'kf-list');
+  for (const c of f.contexts || []) {
+    const row = el('div', 'kf-row');
+    const pick = el('input');
+    pick.type = 'checkbox';
+    pick.checked = true;
+    pick.value = c.context;
+    pick.setAttribute('aria-label', `Add ${c.context}`);
+    const name = el('input');
+    name.type = 'text';
+    name.value = c.context;
+    name.setAttribute('aria-label', `Name for ${c.context}`);
+    name.spellcheck = false;
+    const info = el('div', 'kf-info');
+    info.append(el('span', '', (c.server || '').replace(/^https?:\/\//, '')), el('span', '', `as ${c.user || 'unknown'} · ${c.namespace}`));
+    if (c.known) info.append(el('span', 'warn', 'This Mac already has one by this name; the copy gets its own.'));
+    row.append(pick, name, info);
+    list.append(row);
+  }
+  const add = wbtn('Add greenhouse', 'primary', async () => {
+    const picks = [...list.querySelectorAll('.kf-row')].filter((r) => r.querySelector('input[type=checkbox]').checked)
+      .map((r) => ({ context: r.querySelector('input[type=checkbox]').value, name: r.querySelector('input[type=text]').value.trim() }));
+    if (!picks.length) { toast('Pick at least one greenhouse', true); return; }
+    let added;
+    try { added = await App.AddKubeconfig(f.path, picks); } catch (e) { toast(friendly(e), true); return; }
+    const done = el('div', 'kf-done');
+    wizard(el('h2', '', 'Add from a file'), done, actionsRow(wbtn('Done', 'primary', async () => { dismiss($('#wizard')); await reloadTargets(); if (state.view === 'gardens') renderGardens(); })));
+    for (const t of added) {
+      const line = el('p', '', `Checking ${t.name}…`);
+      line.setAttribute('aria-busy', 'true');
+      done.append(line);
+      App.SignedInAs(t).then((who) => { line.textContent = `Connected as ${who} to ${t.name}.`; line.className = 'ok'; },
+        (e) => { line.textContent = `${t.name} was added, but doesn’t answer yet: ${friendly(e)}`; line.className = 'warn'; })
+        .finally(() => line.removeAttribute('aria-busy'));
+    }
+  });
+  wizard(el('h2', '', 'Add from a file'), el('p', 'lead', `From ${path.split('/').pop()}. The app keeps its own copy of this file; you can delete the one you were sent.`), list,
+    el('p', 'hint', 'If the greenhouse is on someone’s Tailscale network, sign in under Settings → General → Tailscale first.'),
+    actionsRow(wbtn('Back', 'ghost', stepWhere), add));
 }
 
 function stepDetails(where) {

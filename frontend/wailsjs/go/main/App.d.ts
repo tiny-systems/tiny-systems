@@ -9,6 +9,8 @@ export function AddClaudeAccount(arg1:main.Target,arg2:string,arg3:string):Promi
 
 export function AddFound(arg1:main.FoundGreenhouse):Promise<main.Target>;
 
+export function AddKubeconfig(arg1:string,arg2:Array<main.KubePick>):Promise<Array<main.Target>>;
+
 export function AddSchedule(arg1:main.Target,arg2:string,arg3:v1alpha1.Schedule):Promise<void>;
 
 export function AgentSignIn(arg1:main.Target,arg2:string):Promise<void>;
@@ -159,6 +161,8 @@ export function PhoneStatus():Promise<main.PhoneStatus>;
 
 export function PickFolder(arg1:string):Promise<string>;
 
+export function PickKubeconfig():Promise<string>;
+
 export function PickUpload(arg1:main.Target,arg2:string):Promise<Array<string>>;
 
 export function Plans(arg1:main.Target):Promise<Array<main.PlanReading>>;
@@ -172,6 +176,8 @@ export function Pull(arg1:main.Target,arg2:string):Promise<main.Pulled>;
 export function Queue(arg1:main.Target,arg2:string):Promise<Array<main.Queued>>;
 
 export function QueueMessage(arg1:main.Target,arg2:string,arg3:string):Promise<boolean>;
+
+export function ReadKubeconfig(arg1:string):Promise<main.KubeFile>;
 
 export function ReadShown(arg1:main.Target,arg2:string,arg3:string):Promise<main.ShownFile>;
 
@@ -248,6 +254,8 @@ export function SetSandbox(arg1:main.Target,arg2:boolean):Promise<void>;
 export function SignIn(arg1:main.Target,arg2:string):Promise<void>;
 
 export function SignInMCP(arg1:main.Target,arg2:string,arg3:string):Promise<void>;
+
+export function SignedInAs(arg1:main.Target):Promise<string>;
 
 export function StartDictation():Promise<void>;
 

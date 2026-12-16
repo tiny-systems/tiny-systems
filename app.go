@@ -192,6 +192,7 @@ func (a *App) startup(ctx context.Context) {
 	openLog()
 	fleet.SetVersion(engineVersion()) // helper images are tagged with tiny's version, not the app's
 	includeDefaultKubeconfig()
+	useStoredKubeconfigs()
 	installReopen()
 	startUpdater(loadSettings())
 	if !demoOn() {

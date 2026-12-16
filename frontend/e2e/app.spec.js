@@ -2058,3 +2058,22 @@ test('page tabs clear the window buttons', async ({ page }) => {
   expect(box.x).toBeGreaterThanOrEqual(84);
 });
 
+test('a greenhouse is added from a file someone sent, with no Terminal', async ({ page }) => {
+  await page.goto('/');
+  await openGreenhouses(page);
+  await page.locator('#add-garden').click();
+  const wz = page.locator('#wizard');
+  await wz.getByRole('button', { name: /A file someone sent you/ }).click();
+  // The file is picked in Finder; what it holds is listed to choose from.
+  await expect(wz.getByRole('heading', { name: 'Add from a file' })).toBeVisible();
+  const row = wz.locator('.kf-row', { hasText: 'oci' });
+  await expect(row).toContainText('100.111.238.30');
+  await expect(row.locator('input[type=checkbox]')).toBeChecked();
+  await row.locator('input[type=text]').fill('Oracle');
+  await wz.getByRole('button', { name: 'Add greenhouse' }).click();
+  // It says who the file logs in as, then the greenhouse is in the app.
+  await expect(wz.locator('.kf-done')).toContainText('Connected as yuliya to Oracle');
+  await wz.getByRole('button', { name: 'Done' }).click();
+  await expect(page.locator('#gv-rows')).toContainText('Oracle');
+});
+
