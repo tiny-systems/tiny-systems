@@ -281,3 +281,32 @@ with the phase that should close it:
   page locks its fields and can be left instead.
 - Overview drops the helpers table but keeps the per-helper processor,
   memory and workspace numbers in a folded block; they exist nowhere else.
+
+## Carried forward from phase 2 (found in review, not fixed)
+
+Phase 2 (greenhouse page, Add greenhouse page, plain words) is on main as of
+2026-12-17.
+
+- No greenhouse Rename: nothing in the app renames a greenhouse (the
+  existing rename is for helpers). Needs a Go binding or an app-only
+  display name. (Owner's call)
+- No "Stop setup": setup cannot be cancelled once started. Needs Go.
+- A reload or restart forgets a setup that may still be running. Needs Go.
+- A failed or trust-waiting setup that is left and never returned to keeps
+  the typed passwords in the hidden page until the app closes. Add a time
+  limit or clear on leave. (Phase 4)
+- Read again on a greenhouse page says "Read just now" even when the read
+  failed and facts show "—". (Phase 4)
+- The reason on a failed setup step comes from the backend and can use
+  technical words; the Map's rows for greenhouses not yet added show a raw
+  technical name as their heading. (Phase 4)
+- The plain-words test reads visible text only: not tooltips, toasts or
+  closed dialogs. (Phase 4)
+- No test clicks the moved controls: banner Wake / Delete greenhouse… /
+  Remove…, Put to sleep and its confirmation. (Phase 4)
+- A press on a greenhouse page with no pointerup can hold its redraw
+  (`gpPressed`, like `listPressed`/`panePressed`). (Phase 4)
+- Clicking a tab while a greenhouse page first loads can leave Overview
+  content under another tab. (Phase 4)
+- With the Claude-account option, closing the sign-in dialog outright
+  leaves only Later / Add another on the finished page. (Phase 5)
