@@ -2156,7 +2156,11 @@ test.describe('top bar', () => {
 
   test('the switcher offers Add greenhouse and All greenhouses', async ({ page }) => {
     await page.goto('/');
+    // An open Help menu goes away when the switcher opens.
+    await page.locator('#help').click();
+    await expect(page.locator('#menu')).toBeVisible();
     await page.click('#gh-switch');
+    await expect(page.locator('#menu')).toBeHidden();
     const menu = page.locator('#gh-menu');
     await expect(menu).toHaveAttribute('role', 'menu');
     await expect(menu).toContainText('Add greenhouse');
@@ -2174,6 +2178,10 @@ test.describe('top bar', () => {
     const box = await page.locator('#top').boundingBox();
     expect(box.height).toBe(44);
     await expect(page.locator('#settings-btn')).toBeInViewport();
+    // The name is cut short with …, and the whole of it is on hover.
+    await expect(page.locator('#gh-switch')).toHaveAttribute('aria-label', /My very long greenhouse name for the office build machine/);
+    const name = page.locator('#gh-switch .gh-sw-name');
+    expect(await name.evaluate((n) => n.scrollWidth > n.clientWidth)).toBe(true);
   });
 
   test('an asleep greenhouse wakes from the switcher, which stays open until it is awake', async ({ page }) => {
@@ -2190,6 +2198,7 @@ test.describe('top bar', () => {
     await expect(page.locator('#gh-menu')).toBeVisible();
     await expect(page.locator('#gh-menu [data-key] .gh-sub')).toContainText('awake');
     await expect(page.locator('#gh-menu [data-key]').getByRole('button', { name: 'Wake' })).toHaveCount(0);
+    await expect(page.locator('#gh-menu [data-key]').first()).toBeFocused();
   });
 
   test('a greenhouse that answers is awake, whatever an older look at its computer said', async ({ page }) => {
@@ -2257,6 +2266,27 @@ test.describe('top bar', () => {
   test('with no greenhouse the switcher starts adding one', async ({ page }) => {
     await page.goto('/?empty=1');
     await expect(page.locator('#gh-switch')).toHaveText(/Add greenhouse/);
+    // Add greenhouse opens on its own the first time; put away, the
+    // switcher opens it again.
+    const wz = page.locator('#wizard');
+    await expect(wz).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(wz).toBeHidden();
+    await page.locator('#gh-switch').click();
+    await expect(wz).toBeVisible();
+  });
+
+  test('the switcher falls back to another greenhouse when the one on show is removed', async ({ page }) => {
+    await page.goto('/?second=1');
+    await switchTo(page, 'Office');
+    await expect(page.locator('#gh-switch .gh-sw-name')).toHaveText('Office');
+    await page.locator('#gh-page').click();
+    await page.locator('#gp').getByRole('tab', { name: 'Advanced' }).click();
+    await page.locator('#gp').getByRole('button', { name: 'Remove…' }).click();
+    await page.locator('#confirm-dialog').getByRole('button', { name: 'Remove' }).click();
+    await expect(page.locator('#gh-switch .gh-sw-name')).toHaveText('Greenhouse', { timeout: 8000 });
+    await page.locator('#gh-switch').click();
+    await expect(page.locator('#gh-menu [role=menuitem][data-key]')).toHaveCount(1);
   });
 });
 
@@ -2384,6 +2414,82 @@ test.describe('one thing at a time', () => {
     await expect(note).toHaveCount(0, { timeout: 8000 });
     await expect(page.locator('#pane')).toBeVisible();
     await expect(box).toHaveValue('still typing');
+  });
+
+  test('back from the assistant’s screen does not open it again out of sight', async ({ page }) => {
+    await page.goto('/?select=s-basil');
+    await expect(page.locator('#pane-body .tabbar')).toBeVisible();
+    await openView(page, 'Shell');
+    await expect(page.locator('#pane-body .term')).toHaveCount(1, { timeout: 8000 });
+    await back(page);
+    const opened = () => page.evaluate(() => window.__calls.filter((c) => c.name === 'OpenTerminal' || c.name === 'OpenShell').length);
+    const before = await opened();
+    await page.waitForTimeout(3500); // past a refresh
+    expect(await opened()).toBe(before);
+    await expect(page.locator('#pane-body .term')).toHaveCount(0);
+    await expect(page.locator('#list')).toBeVisible();
+  });
+
+  test('a shortcut for the open helper brings it back from the list', async ({ page }) => {
+    await page.goto('/?select=s-basil');
+    await expect(page.locator('#pane-body .tabbar')).toBeVisible();
+    await back(page);
+    // ⌘5 opens the shell where it can be seen, not behind the list.
+    await page.keyboard.press('Meta+5');
+    await expect(page.locator('#pane')).toBeVisible();
+    await expect(page.locator('#list')).toBeHidden();
+    await expect(page.locator('#pane-body .term')).toHaveCount(1, { timeout: 8000 });
+    await back(page);
+    // ⌘F brings the helper back with its find bar.
+    await page.keyboard.press('Meta+f');
+    await expect(page.locator('#pane')).toBeVisible();
+    await expect(page.locator('#pane-body .findbar')).toBeVisible();
+    await page.locator('#back').click();
+    await expect(page.locator('#list')).toBeVisible();
+    // ⌘L brings it back with the message box focused.
+    await page.keyboard.press('Meta+l');
+    await expect(page.locator('#pane')).toBeVisible();
+    await expect(page.locator('#pane-body .composer textarea')).toBeFocused();
+  });
+
+  test('a press on Back held across a refresh still goes back', async ({ page }) => {
+    await page.goto('/?select=s-basil');
+    await expect(page.locator('#pane-body .tabbar')).toBeVisible();
+    const box = await page.locator('#back').boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(3000); // a refresh comes and goes
+    await page.mouse.up();
+    await expect(page.locator('#list')).toBeVisible();
+    await expect(page.locator('#pane')).toBeHidden();
+  });
+
+  test('while its greenhouse is not answering, a tab click keeps the helper open', async ({ page }) => {
+    await page.goto('/');
+    await openHelper(page, 'Spanish help pages');
+    await page.evaluate(() => window.__unreachable());
+    const note = page.locator('#pane-body .quiet-note');
+    await expect(note).toContainText('Greenhouse is not answering.', { timeout: 8000 });
+    await page.locator('.tabbar .seg button', { hasText: 'Changes' }).click();
+    await expect(page.locator('#pane')).toBeVisible();
+    await expect(page.locator('#list')).toBeHidden();
+    await page.waitForTimeout(3000); // past a refresh
+    await expect(page.locator('#pane')).toBeVisible();
+    await expect(note).toBeVisible();
+    // The footer line says so, not "0 here".
+    await expect(page.locator('#foot-counts')).toHaveText('Greenhouse can’t be reached');
+  });
+
+  test('search typed on another page shows the list with what it finds', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('#rows .row').first()).toBeVisible();
+    await page.locator('.top-btn[data-view=map]').click();
+    await expect(page.locator('#map-view')).toBeVisible();
+    await page.locator('#search').fill('spanish');
+    await expect(page.locator('#map-view')).toBeHidden();
+    await expect(page.locator('#list')).toBeVisible();
+    await expect(page.locator('#rows .row', { has: page.locator('.rn', { hasText: 'Spanish help pages' }) })).toBeVisible();
+    await expect(page.locator('.top-btn[data-view=helpers]')).toHaveAttribute('aria-current', 'true');
   });
 
   test('a helper removed while open goes back to the list', async ({ page }) => {
@@ -2527,7 +2633,8 @@ test.describe('footer line and pages', () => {
     await expect(page.locator('#gp')).toBeVisible();
     // Removed from elsewhere while the page is open.
     await page.evaluate(() => window.go.main.App.Delete(window.__targets()[0], 's-sorrel'));
-    await page.waitForTimeout(3500); // past a refresh
+    // Once a refresh has read it gone (the list is drawn out of sight).
+    await expect(page.locator('#rows .row[data-id$="/s-sorrel"]')).toHaveCount(0, { timeout: 8000 });
     await page.click('#gp .back');
     await expect(page.locator('#list')).toBeVisible();
     await expect(page.locator('#pane')).toBeHidden();

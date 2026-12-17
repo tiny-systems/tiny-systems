@@ -114,6 +114,9 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
   padding: 0 8px 0 10px; border: 0; border-radius: 8px; background: var(--raised); color: var(--text); cursor: pointer; text-align: left;
 }
 .gh-switch:hover, .gh-switch[aria-expanded="true"] { background: var(--hover); }
+/* Its insides are redrawn on every refresh; a press always lands on the
+   button itself, which stays put. */
+.gh-switch > * { pointer-events: none; }
 .gh-sw-name { min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gh-sw-where { flex: 0 1000 auto; min-width: 0; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gh-switch .gh-chev { flex: none; color: var(--text-3); margin-left: auto; }
@@ -588,11 +591,8 @@ select { -webkit-appearance: none; appearance: none; cursor: pointer; padding-ri
 .toast { position: fixed; bottom: 46px; left: 50%; transform: translateX(-50%); z-index: 30; background: var(--text); color: var(--bg); padding: 8px 14px; border-radius: 9px; font-weight: 600; max-width: 70vw; box-shadow: 0 12px 30px -10px #000C; }
 .toast.bad { background: var(--red); color: #2A0A05; }
 
-/* Activity tray: work whose button has gone (a menu item, a dialog that
-   closed) runs here, bottom right, until it ends. */
-
 /* Update note: bottom left, over the list, until dismissed. */
-.update { position: fixed; left: 72px; bottom: 42px; z-index: 30; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line-2); box-shadow: 0 12px 32px -12px #000; color: var(--text); }
+.update { position: fixed; left: 12px; bottom: 42px; z-index: 30; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line-2); box-shadow: 0 12px 32px -12px #000; color: var(--text); }
 .update[hidden] { display: none; }
 .update-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--leaf); box-shadow: 0 0 0 4px var(--leaf-bg); }
 

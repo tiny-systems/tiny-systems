@@ -435,9 +435,17 @@ function refresh() {
   return Promise.all(state.targets.map((t) => askFleet(t)));
 }
 
-async function askFleet(t) {
+// askFleet reads greenhouse t; asked again while a read is under way, it
+// answers with that read (so a caller can wait for what it brings).
+const asking = new Map();
+function askFleet(t) {
   const key = keyOf(t);
-  if (inflight.has(key)) return;
+  if (inflight.has(key)) return asking.get(key);
+  const p = readFleet(t, key);
+  asking.set(key, p);
+  return p;
+}
+async function readFleet(t, key) {
   inflight.add(key);
   if (!state.fleets[key] || state.fleets[key].error) renderList(); // show it's being asked
   let f;
@@ -486,7 +494,7 @@ function workspaceTarget() {
 
 // needsRuntimeUpdate says a greenhouse's runtime predates something this
 // app uses (channels, requests) or is behind its release. It shows as a
-// small mark on the greenhouse's tile and its Advanced tab; the update
+// small mark on the greenhouse page button and its Advanced tab; the update
 // itself is there, under Greenhouse runtime.
 function needsRuntimeUpdate(key) {
   const h = state.health[key]?.h;
@@ -578,7 +586,8 @@ function renderFoot() {
   const f = t && state.fleets[keyOf(t)];
   const rows = (f?.rows || []).map((r) => ({ ...r, kind: plantKind(r) }));
   const need = rows.filter(needsYou).length;
-  const counts = f ? `${rows.length} here · ${need} need${need === 1 ? 's' : ''} you · ${rows.filter((r) => r.kind === 'grow').length} working` : '';
+  const counts = !f ? '' : f.error ? `${gardenName(t)} can’t be reached`
+    : `${rows.length} here · ${need} need${need === 1 ? 's' : ''} you · ${rows.filter((r) => r.kind === 'grow').length} working`;
   const others = state.targets.filter((x) => keyOf(x) !== keyOf(t || {}) && needCount(keyOf(x)) > 0)
     .map((x) => { const n = needCount(keyOf(x)); return [x, `${gardenName(x)}: ${n} need${n === 1 ? 's' : ''} you`]; });
   const sig = counts + '|' + others.map(([x, label]) => `${keyOf(x)}=${label}`).join('|');
@@ -605,7 +614,10 @@ function goToList(t) {
 }
 
 $('#gh-switch').onclick = (e) => {
+  // It keeps its click to itself, so a Help or New menu open beside it
+  // is closed here.
   e.stopPropagation();
+  $('#menu').hidden = true;
   if (!state.targets.length) { if (targetsKnown) return addGreenhouse(); return; }
   if (!$('#gh-menu').hidden) { closeSwitcher(); return; }
   switcherMenu(e.currentTarget);
@@ -613,7 +625,7 @@ $('#gh-switch').onclick = (e) => {
 $('#gh-page').onclick = () => { const t = workspaceTarget(); if (t) openGarden(t); };
 $('#gv-back').onclick = () => goBack();
 
-// addGreenhouse is the old + tile: Add greenhouse on All greenhouses.
+// addGreenhouse opens Add greenhouse over All greenhouses.
 function addGreenhouse() {
   allGreenhouses();
   return stepWhere();
@@ -727,12 +739,19 @@ function switcherMenu(anchor) {
       if (st.wake) {
         const b = el('button', 'btn small green', 'Wake');
         b.type = 'button';
-        b.onclick = (e) => { e.stopPropagation(); return run(`${gardenName(t)} is awake`, () => App.StartVM(t.context)).then(readGardens).then(redraw); };
+        // The row says how it stands once the greenhouse has been read
+        // again (not "can't be reached" from the read before it woke),
+        // and focus goes back to it.
+        b.onclick = (e) => {
+          e.stopPropagation();
+          return run(`${gardenName(t)} is awake`, () => App.StartVM(t.context))
+            .then(() => askFleet(t)).then(readGardens).then(() => { redraw(); refocus(key); });
+        };
         row.append(b);
       } else if (st.retry) {
         const b = el('button', 'btn small', 'Try again');
         b.type = 'button';
-        b.onclick = (e) => { e.stopPropagation(); return tryAgain(t).then(redraw); };
+        b.onclick = (e) => { e.stopPropagation(); return tryAgain(t).then(() => { redraw(); refocus(key); }); };
         row.append(b);
       }
       row.onclick = (e) => { if (!e.target.closest('button')) choose(t); };
@@ -751,6 +770,7 @@ function switcherMenu(anchor) {
       foot('All greenhouses', allGreenhouses));
   };
   const redraw = () => { if (!m.hidden) draw(); };
+  const refocus = (key) => { if (!m.hidden) [...m.querySelectorAll('[role=menuitem][data-key]')].find((x) => x.dataset.key === key)?.focus(); };
   const choose = (t) => {
     closeSwitcher();
     const onPage = state.view === 'gardens' && state.garden;
@@ -776,7 +796,8 @@ $('#gh-menu').addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeSwitcher(true); }
   else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault();
-    const next = e.key === 'ArrowDown' ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
+    // Nothing focused yet: down goes to the first, up to the last.
+    const next = e.key === 'ArrowDown' ? (i + 1) % items.length : i < 0 ? items.length - 1 : (i - 1 + items.length) % items.length;
     items[next]?.focus();
   } else if ((e.key === 'Enter' || e.key === ' ') && document.activeElement?.matches('div[role=menuitem]')) {
     e.preventDefault();
@@ -1049,6 +1070,10 @@ function renderList() {
   box.replaceChildren(...out);
 }
 let listPressed = false, listPending = null;
+// The pane holds the same way (renderPane): its bar carries Back, the tabs
+// and the stepper.
+let paneDrawn = ''; // `${key}/${name}` of the helper the pane last drew
+let panePressed = false, panePending = false;
 
 function firstRunEl() {
   const e = el('div', 'list-first');
@@ -1134,6 +1159,9 @@ function canGoBack() {
 const SVG_BACK = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="m14.5 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const SVG_UP = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="m6 14.5 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const SVG_DOWN = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="m6 9.5 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+// All greenhouses' Back wears the same arrow as every other Back.
+$('#gv-back').innerHTML = SVG_BACK;
+$('#gv-back').append('Back');
 
 // backBtn is "‹ Helpers": back to the list, at the same scroll.
 function backBtn() {
@@ -1186,6 +1214,15 @@ const releaseList = () => {
 };
 window.addEventListener('pointerup', releaseList, true);
 window.addEventListener('pointercancel', releaseList, true);
+$('#pane-body').addEventListener('pointerdown', () => { panePressed = true; });
+const releasePane = () => {
+  if (!panePressed) return;
+  panePressed = false;
+  setTimeout(() => { if (panePending && !panePressed) { panePending = false; renderPane(); } }, 0);
+};
+window.addEventListener('pointerup', releasePane, true);
+window.addEventListener('pointercancel', releasePane, true);
+window.addEventListener('blur', releasePane);
 
 // channelSections is a greenhouse's list: its channels, each with its
 // helpers under it, then Direct, the helpers with no channel. A helper
@@ -1197,8 +1234,8 @@ function channelSections(t, mine, helperRows) {
   const byName = Object.fromEntries(mine.map((r) => [r.name, r]));
   const home = (r, seen = 0) => r.channel || (r.parent && byName[r.parent] && seen < 8 ? home(byName[r.parent], seen + 1) : '');
   const out = [];
-  // A runtime too old for channels is marked on the greenhouse's tile and
-  // Advanced tab (needsRuntimeUpdate), never in the list.
+  // A runtime too old for channels is marked on the greenhouse page button
+  // and Advanced tab (needsRuntimeUpdate), never in the list.
   if (ch?.reason) {
     // nothing here
   } else if (ch?.channels?.length) {
@@ -2268,26 +2305,37 @@ async function loadTranscript(r) {
 
 function renderPane() {
   syncPhase();
+  // The list is showing: the pane is out of sight and stays as it is (a
+  // terminal closed by Back is not opened again behind the list). Every
+  // way of opening an item calls showItem first.
+  if (state.view === 'helpers' && state.focus !== 'item') return;
+  // A press under way in the pane (on Back, a tab, the stepper) would land
+  // on a button a redraw has replaced: the redraw waits for the release.
+  if (panePressed) { panePending = true; return; }
   const body = $('#pane-body');
-  if (state.macSel) { renderMacPane(body); return; }
-  if (state.chanSel) { renderChannelPane(body); return; }
+  if (state.macSel) { paneDrawn = ''; renderMacPane(body); return; }
+  if (state.chanSel) { paneDrawn = ''; renderChannelPane(body); return; }
   const r = selectedRow();
   // The open helper's greenhouse isn't answering (or is still connecting):
   // the helper stays as it is, chat, typing and terminal untouched, with
-  // a note to try again. Only a read that answered can say it's gone.
+  // a note to try again. Only a read that answered can say it's gone. What
+  // was last drawn decides, not dataset.for: a tab click or a redraw asked
+  // for clears that, and must not drop you on the list.
   const f = state.sel && state.fleets[state.sel.key];
-  if (!r && state.sel && state.focus === 'item' && (!f || f.error) && body.dataset.for === `${state.sel.key}/${state.sel.name}`) {
+  if (!r && state.sel && state.focus === 'item' && (!f || f.error) && paneDrawn === `${state.sel.key}/${state.sel.name}`) {
     quietNote(body, targetOf(state.sel.key));
     return;
   }
   body.querySelector('.quiet-note')?.remove();
   if (!r) {
     // Nothing open (or it has gone): the list is the page.
+    paneDrawn = '';
     body.dataset.for = '';
     body.replaceChildren();
     if (state.focus === 'item') showList();
     return;
   }
+  paneDrawn = `${r.key}/${r.name}`;
   // Opened from a search while already open: rebuild, so the find bar comes up.
   const switched = body.dataset.for !== `${r.key}/${r.name}` || state.findNext?.for === `${r.key}/${r.name}`;
   // While you type, the composer stays as it is (only the conversation is
@@ -3538,18 +3586,29 @@ function runShortcut(id, arg, from) {
   lastShortcut = { id: key, from, at: now };
   if (modals.some((d) => d.open) && id !== 'keys') return;
   const helpersView = () => { if (state.view !== 'helpers') { state.garden = null; setView('helpers'); } };
+  // A key for the open helper (find, a tab, the message box) acts where it
+  // can be seen: from the list it brings the helper back first, and with
+  // no helper to bring back it does nothing.
+  const onHelper = () => {
+    if (state.view !== 'helpers' || !selectedRow()) return false;
+    if (state.focus === 'item') return true;
+    if (state.chanSel || state.macSel) return false;
+    showItem();
+    renderPane();
+    return true;
+  };
   switch (id) {
     case 'new': openNew(); break;
     case 'settings': state.garden = null; setView('settings'); break;
     case 'search': helpersView(); $('#search').focus(); $('#search').select(); break;
-    case 'find': if (state.view === 'helpers' && selectedRow()) { if (state.mode !== 'chat') tabTo(0); openFind(); } break;
+    case 'find': if (onHelper()) { if (state.mode !== 'chat') tabTo(0); openFind(); } break;
     case 'prev': helpersView(); stepHelper(-1); break;
     case 'next': helpersView(); stepHelper(1); break;
     case 'needs': helpersView(); nextNeedsYou(); break;
     case 'back': if (canGoBack()) showList(); break;
-    case 'tab': if (state.view === 'helpers') tabTo(Number(arg) - 1); break;
+    case 'tab': if (onHelper()) tabTo(Number(arg) - 1); break;
     case 'message': {
-      if (state.view !== 'helpers' || !selectedRow()) break;
+      if (!onHelper()) break;
       if (state.mode !== 'chat') tabTo(0);
       $('#pane-body .composer textarea')?.focus();
       break;
@@ -6609,7 +6668,8 @@ let searchTimer = 0;
 $('#search').oninput = (e) => {
   state.query = e.target.value;
   $('#search-clear').hidden = !state.query;
-  // What a search finds is in the list.
+  // What a search finds is in the list, whatever page it was typed on.
+  if (state.view !== 'helpers' && state.query) { state.from = null; state.garden = null; setView('helpers'); }
   if (state.view === 'helpers') showList();
   renderList();
   clearTimeout(searchTimer);
