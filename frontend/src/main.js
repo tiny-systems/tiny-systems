@@ -193,6 +193,7 @@ new MutationObserver((muts) => {
 
 const state = {
   view: 'helpers',
+  focus: 'list',       // helpers view: the list fills the window, or one item (helper, channel, conversation on this Mac) does
   macSel: null,        // a conversation on this Mac open in the pane: { dir, agent, name, recent }
   garden: null,        // key of the garden whose page is open, on the Gardens view
   gardenTab: 'overview', // that page's tab: overview | assistants | internet | advanced
@@ -626,6 +627,7 @@ function switcherMenu(anchor) {
     const onPage = state.view === 'gardens' && state.garden;
     pickWorkspace(t);
     if (onPage) openGarden(t, state.gardenTab);
+    else if (state.view === 'helpers') showList();
     renderTop();
   };
   draw();
@@ -779,7 +781,7 @@ function planRing(p) {
 }
 
 async function shown(key) {
-  const looking = state.view === 'helpers' && state.sel?.key === key && document.hasFocus();
+  const looking = state.view === 'helpers' && state.focus === 'item' && state.sel?.key === key && document.hasFocus();
   if (looking) markSeen(key, state.sel.name);
   nameHelpers(allRows().map((r) => r.name));
   labelHelpers(allRows());
@@ -899,8 +901,13 @@ function renderList() {
     out.push(...channelSections(t, mine, helperRows));
   }
   const found = searchEls();
-  if (!out.length && !found.length) out.push(el('div', 'list-empty', q ? 'No helpers match.' : 'No helpers yet. Press + to start one.'));
+  // The first helper starts here, on the list's own page.
+  const wsf = ws && state.fleets[keyOf(ws)];
+  if (!q && !rows.length && (!ws || (wsf && !wsf.error))) out.push(firstRunEl());
+  else if (!out.length && !found.length) out.push(el('div', 'list-empty', q ? 'No helpers match.' : 'No helpers yet. Press + to start one.'));
   out.push(...found);
+  // Previous, next and Next that needs you walk the helpers as listed here.
+  listOrder = out.filter((b) => b.classList?.contains('row') && b.dataset.id).map((b) => b.dataset.id);
   const first = seen.rows === null;
   const now = new Set();
   for (const b of out) {
@@ -919,6 +926,134 @@ function renderList() {
   box.replaceChildren(...out);
 }
 let listPressed = false, listPending = null;
+
+function firstRunEl() {
+  const e = el('div', 'list-first');
+  e.append(mark(34), el('h2', '', 'Start your first helper'), el('p', '', 'A helper is an AI that works on one task until it’s done.'), newButton('btn primary', null));
+  return e;
+}
+
+/* One thing at a time: the list fills the window, or one item does (a
+   helper, a channel, a conversation on this Mac). Back returns to the list
+   where it was scrolled to. */
+let listOrder = []; // `${key}/${name}` of each helper row the list shows, in order
+let listScroll = 0;
+let paneScroll = null; // { for, top, end }: where the open item was scrolled to
+const idParts = (id) => { const i = id.lastIndexOf('/'); return [id.slice(0, i), id.slice(i + 1)]; };
+
+function showItem() {
+  if (state.focus === 'item') return;
+  listScroll = $('#rows').scrollTop;
+  state.focus = 'item';
+  $('#app').classList.add('focus-item');
+  const body = $('#pane-body');
+  const chat = body.querySelector('.chat');
+  if (chat && paneScroll && paneScroll.for === body.dataset.for) chat.scrollTop = paneScroll.end ? chat.scrollHeight : paneScroll.top;
+}
+
+function showList() {
+  closeTerminal();
+  if (state.focus === 'list') return;
+  const body = $('#pane-body');
+  const chat = body.querySelector('.chat');
+  paneScroll = chat ? { for: body.dataset.for, top: chat.scrollTop, end: chat.scrollHeight - chat.scrollTop - chat.clientHeight < 60 } : null;
+  state.focus = 'list';
+  $('#app').classList.remove('focus-item');
+  const rows = $('#rows');
+  rows.scrollTop = listScroll;
+  // The helper you were on stays in sight, after stepping far from it.
+  const cur = rows.querySelector('.row[aria-current="true"]');
+  if (cur) {
+    const a = cur.getBoundingClientRect(), b = rows.getBoundingClientRect();
+    if (a.bottom <= b.top || a.top >= b.bottom) cur.scrollIntoView({ block: 'nearest' });
+  }
+}
+
+// listPlace is where the open helper is in the list, or -1.
+function listPlace() {
+  return state.sel ? listOrder.indexOf(`${state.sel.key}/${state.sel.name}`) : -1;
+}
+
+// stepHelper opens the previous (-1) or next (1) helper in the list.
+function stepHelper(dir) {
+  if (!listOrder.length) return;
+  const at = listPlace();
+  const i = at < 0 ? (dir > 0 ? 0 : listOrder.length - 1) : at + dir;
+  if (i < 0 || i >= listOrder.length) return;
+  select(...idParts(listOrder[i]));
+}
+
+// othersNeedingYou are the helpers in the list, other than the open one,
+// waiting on you.
+function othersNeedingYou() {
+  const byId = new Map(allRows().map((r) => [`${r.key}/${r.name}`, r]));
+  const cur = state.sel ? `${state.sel.key}/${state.sel.name}` : '';
+  return listOrder.filter((id) => id !== cur && byId.has(id) && needsYou(byId.get(id)));
+}
+
+// nextNeedsYou opens the next helper in the list that needs you.
+function nextNeedsYou() {
+  const asks = othersNeedingYou();
+  if (!asks.length) { toast('No helper needs you right now'); return; }
+  const at = listPlace();
+  select(...idParts(asks.find((id) => listOrder.indexOf(id) > at) || asks[0]));
+}
+
+// Esc and ⌘[ go back to the list, unless something else has them: a
+// dialog, a menu, or a field or terminal you're typing in.
+function canGoBack() {
+  if (state.view !== 'helpers' || state.focus !== 'item') return false;
+  if (modals.some((d) => d.open) || !$('#menu').hidden || !$('#gh-menu').hidden) return false;
+  if ($('#notif-pop') && !$('#notif-pop').hidden) return false;
+  return !document.activeElement?.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], .term-wrap');
+}
+
+const SVG_BACK = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="m14.5 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const SVG_UP = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="m6 14.5 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const SVG_DOWN = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="m6 9.5 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+// backBtn is "‹ Helpers": back to the list, at the same scroll.
+function backBtn() {
+  const b = el('button', 'back-btn');
+  b.id = 'back';
+  b.type = 'button';
+  b.innerHTML = SVG_BACK;
+  b.append('Helpers');
+  b.title = 'Back to the list (Esc)';
+  b.onclick = showList;
+  return b;
+}
+
+// stepper is the open helper's place in the list, previous and next, and
+// Next that needs you.
+function stepper() {
+  const n = listOrder.length;
+  const at = listPlace();
+  const pos = el('span', 'pos', at >= 0 ? `${at + 1} of ${n}` : '');
+  pos.id = 'pos';
+  pos.hidden = at < 0;
+  const arrow = (id, svg, label, dir, off) => {
+    const b = el('button', 'icon-btn');
+    b.id = id;
+    b.type = 'button';
+    b.innerHTML = svg;
+    b.setAttribute('aria-label', label);
+    b.title = label;
+    b.disabled = off;
+    b.onclick = () => stepHelper(dir);
+    return b;
+  };
+  const prev = arrow('prev', SVG_UP, 'Previous helper (⌥⌘↑)', -1, !n || at === 0);
+  const next = arrow('next', SVG_DOWN, 'Next helper (⌥⌘↓)', 1, !n || at === n - 1);
+  const asks = othersNeedingYou().length;
+  const needs = el('button', 'btn small next-needs', `Next that needs you · ${asks}`);
+  needs.id = 'next-needs';
+  needs.type = 'button';
+  needs.title = 'Open the next helper waiting on you (⌘J)';
+  needs.hidden = !asks;
+  needs.onclick = nextNeedsYou;
+  return [pos, prev, next, needs];
+}
 $('#rows').addEventListener('pointerdown', () => { listPressed = true; });
 const releaseList = () => {
   if (!listPressed) return;
@@ -1012,6 +1147,7 @@ function openChannel(t, name) {
   state.chanSel = `${keyOf(t)}#${name}`;
   state.macSel = null;
   setView('helpers');
+  showItem();
   renderList();
   renderPane();
 }
@@ -1024,7 +1160,7 @@ function renderChannelPane(body) {
   body.dataset.kind = 'chan';
   if (!t || !c) {
     const e = el('div', 'pane-empty');
-    e.append(el('p', '', 'This channel is gone.'));
+    e.append(el('p', '', 'This channel is gone.'), backBtn());
     body.replaceChildren(e);
     return;
   }
@@ -1033,7 +1169,7 @@ function renderChannelPane(body) {
   const pane = el('div', 'chan-pane');
   const head = el('header', 'chan-top');
   const [q, slot] = tip('channel');
-  head.append(el('h2', '', '#' + c.name), el('span', 'hint', c.title || ''));
+  head.append(backBtn(), el('h2', '', '#' + c.name), el('span', 'hint', c.title || ''));
   if (c.archived) head.append(el('span', 'chan-tag', 'archived'));
   head.append(el('span', 'chan-fill'));
   pane.append(head, slot);
@@ -1349,14 +1485,19 @@ function select(key, name, mode = 'chat') {
   // The helper already open, in the same tab: nothing to load again (the
   // refresh keeps it current), and a second click mustn't start a second
   // read on top of the first.
-  if (state.sel?.key === key && state.sel?.name === name && state.mode === mode && !state.macSel && !state.chanSel && state.view === 'helpers') return;
+  if (state.sel?.key === key && state.sel?.name === name && state.mode === mode && !state.macSel && !state.chanSel && state.view === 'helpers') {
+    if (state.focus !== 'item') { showItem(); renderPane(); }
+    return;
+  }
+  showItem();
   if (state.term && (state.term.key !== key || state.term.name !== name || state.term.kind !== mode)) closeTerminal();
   state.sel = { key, name };
   state.macSel = null;
   state.chanSel = null;
   // The list shows one greenhouse: opening a helper elsewhere (a question,
-  // the map, a new helper) switches to its greenhouse so its row is there.
-  if (!state.query && key !== keyOf(workspaceTarget() || {})) pickWorkspace(targetOf(key) || workspaceTarget());
+  // the map, a new helper, a search) switches to its greenhouse so its row
+  // is there when you go back.
+  if (key !== keyOf(workspaceTarget() || {})) pickWorkspace(targetOf(key) || workspaceTarget());
   state.mode = mode;
   // Switch at once: the new helper's pane shows straight away, loading,
   // never the previous helper's conversation while this one's arrives.
@@ -1415,6 +1556,7 @@ function openMac(m) {
   state.chanSel = null;
   state.macSel = { dir: m.dir, agent: m.agent || 'claude', name: m.name || m.dir.split('/').pop(), recent: !!m.recent };
   if (macView.for !== macKey(state.macSel)) macView = { for: '', v: null, err: '' };
+  showItem();
   renderList();
   renderPane();
   loadMac();
@@ -1451,7 +1593,7 @@ function renderMacPane(body) {
   who.append(el('span', 'who-name', m.name), agentMark(m.agent, 13));
   const path = el('span', 'mac-path', `This Mac · ${m.dir}`);
   path.title = m.dir;
-  bar.append(who, path, el('div', 'fill'));
+  bar.append(backBtn(), who, path, el('div', 'fill'));
   const chat = el('div', 'chat mac-chat enter');
   const inner = el('div', 'chat-inner');
   chat.append(inner, toEndEl(chat));
@@ -2008,13 +2150,10 @@ function renderPane() {
   if (state.chanSel) { renderChannelPane(body); return; }
   const r = selectedRow();
   if (!r) {
-    const e = el('div', 'pane-empty');
-    const inner = el('div');
-    inner.append(mark(34), el('h2', '', allRows().length ? 'Pick a helper' : 'Start your first helper'),
-      el('p', '', allRows().length ? 'Its conversation and work show here.' : 'A helper is an AI that works on one task until it’s done.'));
-    if (!allRows().length) inner.append(newButton('btn primary', null));
-    e.append(inner);
-    body.replaceChildren(e);
+    // Nothing open (or it has gone): the list is the page.
+    body.dataset.for = '';
+    body.replaceChildren();
+    if (state.focus === 'item') showList();
     return;
   }
   // Opened from a search while already open: rebuild, so the find bar comes up.
@@ -2260,7 +2399,7 @@ function tabbar(r) {
   q.classList.add('in-bar');
   // Resources live in Monitoring; the bar keeps only a warning when its
   // model's memory is nearly full, since that needs acting on.
-  bar.append(who, st, el('div', 'fill'), ...(use?.classList.contains('full') ? [use] : []), find, q, seg, more);
+  bar.append(backBtn(), who, st, el('div', 'fill'), ...(use?.classList.contains('full') ? [use] : []), find, q, seg, more, ...stepper());
   return bar;
 }
 
@@ -3233,6 +3372,7 @@ const SHORTCUTS = [
   { id: 'prev', keys: '⌥⌘↑', what: 'Previous helper', match: (e) => e.altKey && e.key === 'ArrowUp' },
   { id: 'next', keys: '⌥⌘↓', what: 'Next helper', match: (e) => e.altKey && e.key === 'ArrowDown' },
   { id: 'needs', keys: '⌘J', what: 'Next helper that needs you', match: (e) => e.key.toLowerCase() === 'j' },
+  { id: 'back', keys: '⌘[ or Esc', what: 'Back to the list', match: (e) => e.key === '[' && !e.shiftKey && !e.altKey },
   { id: 'tab', keys: '⌘1–⌘6', what: 'Chat, Changes, Files, Assistant, Shell, Monitoring', match: (e) => /^Digit[1-6]$/.test(e.code) && !e.altKey && !e.shiftKey },
   { id: 'message', keys: '⌘L', what: 'Go to the message box', match: (e) => e.key.toLowerCase() === 'l' },
   { id: 'stop', keys: '⌘.', what: 'Stop what the helper is doing', match: (e) => e.key === '.' },
@@ -3252,27 +3392,15 @@ function runShortcut(id, arg, from) {
   lastShortcut = { id: key, from, at: now };
   if (modals.some((d) => d.open) && id !== 'keys') return;
   const helpersView = () => { if (state.view !== 'helpers') { state.garden = null; setView('helpers'); } };
-  const rows = () => [...document.querySelectorAll('#rows .row')];
-  const step = (list, dir) => {
-    if (!list.length) return;
-    const at = list.findIndex((b) => b.getAttribute('aria-current') === 'true');
-    const i = at < 0 ? (dir > 0 ? 0 : list.length - 1) : (at + dir + list.length) % list.length;
-    list[i].click();
-    list[i].scrollIntoView({ block: 'nearest' });
-  };
   switch (id) {
     case 'new': openNew(); break;
     case 'settings': state.garden = null; setView('settings'); break;
     case 'search': helpersView(); $('#search').focus(); $('#search').select(); break;
     case 'find': if (state.view === 'helpers' && selectedRow()) { if (state.mode !== 'chat') tabTo(0); openFind(); } break;
-    case 'prev': helpersView(); step(rows(), -1); break;
-    case 'next': helpersView(); step(rows(), 1); break;
-    case 'needs': {
-      helpersView();
-      const asks = rows().filter((b) => b.querySelector('.badge'));
-      if (asks.length) step(asks, 1); else toast('No helper needs you right now');
-      break;
-    }
+    case 'prev': helpersView(); stepHelper(-1); break;
+    case 'next': helpersView(); stepHelper(1); break;
+    case 'needs': helpersView(); nextNeedsYou(); break;
+    case 'back': if (canGoBack()) showList(); break;
     case 'tab': if (state.view === 'helpers') tabTo(Number(arg) - 1); break;
     case 'message': {
       if (state.view !== 'helpers' || !selectedRow()) break;
@@ -3307,6 +3435,13 @@ document.addEventListener('keydown', (e) => {
   runShortcut(s.id, s.id === 'tab' ? e.code.slice(5) : undefined, 'key');
 });
 EventsOn('shortcut', (id, arg) => runShortcut(id, arg, 'menu'));
+// Esc on an open item goes back to the list. Dialogs, menus, the find
+// bar and the composer take their Esc first.
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || !canGoBack()) return;
+  e.preventDefault();
+  showList();
+});
 
 /* Files a helper showed you (show_user). They stay in the helper's pod;
    each is read once per session of the app and kept as a data URL, so the
@@ -6091,49 +6226,6 @@ async function fedSteps(t, box) {
   ].filter(Boolean));
 }
 
-/* The list's width: drag its right edge, or use the arrow keys on it.
-   Kept on this Mac; double-click puts it back. */
-
-const LIST_W = { min: 260, max: 560, usual: 300 };
-function setListWidth(w, keep = true) {
-  const v = Math.round(Math.min(LIST_W.max, Math.max(LIST_W.min, w)));
-  document.documentElement.style.setProperty('--list-w', `${v}px`);
-  const edge = $('.list-resize');
-  edge.setAttribute('aria-valuenow', String(v));
-  edge.setAttribute('aria-valuemin', String(LIST_W.min));
-  edge.setAttribute('aria-valuemax', String(LIST_W.max));
-  if (keep) { try { localStorage.setItem('listWidth', String(v)); } catch { /* private window */ } }
-  return v;
-}
-(() => {
-  let w = LIST_W.usual;
-  try { w = Number(localStorage.getItem('listWidth')) || LIST_W.usual; } catch { /* none */ }
-  setListWidth(w, false);
-  const edge = $('.list-resize');
-  const list = $('#list');
-  edge.onpointerdown = (e) => {
-    e.preventDefault();
-    const x0 = e.clientX;
-    const w0 = list.getBoundingClientRect().width;
-    edge.setPointerCapture(e.pointerId);
-    edge.classList.add('drag');
-    document.body.classList.add('resizing');
-    edge.onpointermove = (m) => setListWidth(w0 + m.clientX - x0);
-    edge.onpointerup = edge.onpointercancel = () => {
-      edge.onpointermove = edge.onpointerup = edge.onpointercancel = null;
-      edge.classList.remove('drag');
-      document.body.classList.remove('resizing');
-    };
-  };
-  edge.ondblclick = () => setListWidth(LIST_W.usual);
-  edge.onkeydown = (e) => {
-    const step = e.key === 'ArrowRight' ? 16 : e.key === 'ArrowLeft' ? -16 : 0;
-    if (!step) return;
-    e.preventDefault();
-    setListWidth(list.getBoundingClientRect().width + step);
-  };
-})();
-
 /* Views */
 
 function setView(v) {
@@ -6151,7 +6243,9 @@ function setView(v) {
   if (v === 'gardens') $('#gv-tabs').replaceChildren(settingsTabs('gardens'));
   if (v === 'gardens') { closeTerminal(); renderGardens(); } else if (v === 'map') { closeTerminal(); renderMap(); } else if (v === 'requests') { closeTerminal(); renderRequests(); for (const t of state.targets) loadRequests(t, true); } else if (v === 'settings') { closeTerminal(); renderSettings(); } else { renderPane(); }
 }
-for (const b of document.querySelectorAll('.top-btn[data-view]')) b.onclick = () => { state.garden = null; setView(b.dataset.view); };
+for (const b of document.querySelectorAll('.top-btn[data-view]')) {
+  b.onclick = () => { state.garden = null; setView(b.dataset.view); if (b.dataset.view === 'helpers') showList(); };
+}
 $('#help').onclick = (e) => {
   e.stopPropagation();
   openMenu($('#help'), [
@@ -6362,6 +6456,8 @@ let searchTimer = 0;
 $('#search').oninput = (e) => {
   state.query = e.target.value;
   $('#search-clear').hidden = !state.query;
+  // What a search finds is in the list.
+  if (state.view === 'helpers') showList();
   renderList();
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => searchConversations(state.query.trim()), 400);
@@ -7711,8 +7807,8 @@ async function start() {
   await refresh();
   const pick = await App.DemoSelect();
   if (pick === 'gardens') { setView('gardens'); setInterval(refresh, REFRESH_MS); return; }
-  // A question that holds its helper up opens first, then a parked draft.
-  const first = (pick ? allRows().find((r) => r.name === pick) : allRows().find((r) => r.kind === 'ask') || allRows().find(needsYou)) || allRows()[0];
+  // The list fills the window; a helper opens first only when asked for.
+  const first = pick && allRows().find((r) => r.name === pick);
   if (first) select(first.key, first.name);
   setInterval(refresh, REFRESH_MS);
   loadMacSessions();

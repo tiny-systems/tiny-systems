@@ -102,6 +102,9 @@
   // window.__stopVM() (tests): the VM on this Mac stops, as from outside
   // the app: the greenhouse stops answering and Gardens says Stopped.
   window.__stopVM = () => { state.asleep = true; for (const g of state.gardens || []) g.vmStatus = 'Stopped'; };
+  // window.__unreachable() (tests): the greenhouse stops answering though
+  // its computer is on, as one on a network that dropped: Try again.
+  window.__unreachable = () => { state.asleep = true; };
   const office = { rows: [] };
   const handlers = new Map(); // event name -> [{cb, left}]
   const clone = (v) => JSON.parse(JSON.stringify(v));

@@ -36,6 +36,12 @@ const SCREENS = [
   { name: 'top bar', url: '/', scope: '#top' },
   { name: 'switcher', url: '/?second=1', open: (p) => p.locator('#gh-switch').click(), scope: '#gh-menu' },
   { name: 'switcher asleep', url: '/?asleep=1', open: async (p) => { await p.locator('#gh-switch .gh-dot.asleep').waitFor(); await p.locator('#gh-switch').click(); }, scope: '#gh-menu' },
+  // The open helper's sub-bar: back to the list, its place, Next that needs you.
+  { name: 'helper sub-bar', url: '/?select=s-sorrel', scope: '.tabbar', pick: '#back:visible, #prev:visible:enabled, #next:visible:enabled, #next-needs:visible' },
+  // Each greenhouse row of the switcher, and its inline Try again.
+  // (fresh: a row picks its greenhouse, kept across reloads; each click starts from the first again)
+  { name: 'switcher rows', url: '/?second=1', fresh: true, open: (p) => p.locator('#gh-switch').click(), scope: '#gh-menu', pick: '[role=menuitem]:visible' },
+  { name: 'switcher unreachable', url: '/', open: async (p) => { await p.evaluate(() => window.__unreachable()); await p.locator('#gh-switch .gh-dot.bad').waitFor(); await p.locator('#gh-switch').click(); }, scope: '#gh-menu' },
   { name: 'helper asking', url: '/?select=s-fern', scope: '#pane' },
   { name: 'helper waiting', url: '/?select=s-sorrel', scope: '#pane' },
   { name: 'helper changes', url: '/?select=s-sorrel', open: (p) => p.locator('.tabbar').getByText('Changes', { exact: true }).click(), scope: '#pane' },
@@ -73,16 +79,17 @@ const SKIP = /^(Read more|Got it|Close|Cancel)$/;
 
 async function buttons(page, s) {
   await page.goto(s.url);
-  if (!s.url.includes('asleep')) await page.locator('#rows .row:not(.skel)').first().waitFor();
+  if (!s.url.includes('asleep')) await page.locator('#rows .row:not(.skel)').first().waitFor({ state: 'attached' });
   if (s.open) await s.open(page);
   const scope = page.locator(s.scope).first();
   await scope.waitFor({ timeout: 10000 });
-  return scope.locator('button:visible:enabled');
+  return scope.locator(s.pick || 'button:visible:enabled');
 }
 
 for (const s of SCREENS) {
   test(`feedback: ${s.name}`, async ({ page }) => {
     test.setTimeout(6 * 60e3);
+    if (s.fresh) await page.addInitScript(() => localStorage.removeItem('workspace'));
     const all = await buttons(page, s);
     const n = await all.count();
     const labels = [];

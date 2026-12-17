@@ -50,11 +50,12 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 ::-webkit-scrollbar-thumb { background: #FFFFFF1A; border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
 
 .app { display: grid; grid-template-rows: 44px 1fr; grid-template-columns: 1fr; height: 100vh; }
-/* Under the top bar, one thing at a time: the helpers (list and pane
-   side by side) or one of the pages. */
+/* Under the top bar, one thing at a time: the helper list, one helper
+   (or channel, or conversation on this Mac), or one of the pages. */
 .app > :not(.top) { grid-row: 2; grid-column: 1; min-height: 0; min-width: 0; }
-.body { display: grid; grid-template-columns: var(--list-w, 300px) 1fr; min-height: 0; }
+.body { display: grid; grid-template-columns: 1fr; min-height: 0; }
 .app.gardens .body { display: none; }
+.app:not(.focus-item) #pane, .app.focus-item #list { display: none; }
 
 /* Top bar: the window's title bar too. It drags the window; its
    controls don't. 84 px on the left clears the traffic lights. */
@@ -121,12 +122,11 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 .gh-row.foot:hover { color: var(--text); }
 .gh-sep { height: 1px; background: var(--line); margin: 4px 6px; }
 
-/* List */
-.list { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; min-width: 0; position: relative; }
-/* The list's right edge: drag it to resize the list. */
-.list-resize { position: absolute; top: 0; bottom: 0; right: -4px; width: 8px; cursor: col-resize; z-index: 5; }
-.list-resize:hover, .list-resize:focus-visible, .list-resize.drag { background: linear-gradient(90deg, transparent 3px, var(--leaf-2) 3px, var(--leaf-2) 5px, transparent 5px); outline: none; }
-body.resizing { cursor: col-resize; user-select: none; }
+/* List: the whole window, rows stretched across it. */
+.list { background: var(--panel); display: flex; flex-direction: column; min-height: 0; min-width: 0; position: relative; }
+.list-first { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 64px 24px; color: var(--text-3); }
+.list-first h2 { color: var(--text); font-size: var(--fs-4); margin: 12px 0 0; }
+.list-first p { margin: 0 0 12px; }
 .search {
   flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; background: var(--raised); border-radius: 8px;
   padding: 0 10px; color: var(--text-3); height: 32px;
@@ -298,7 +298,17 @@ body.resizing { cursor: col-resize; user-select: none; }
 .tabbar .parent-link { border: 0; background: none; color: var(--text-3); font: inherit; font-weight: 500; padding: 0 0 0 4px; cursor: pointer; }
 .tabbar .parent-link:hover { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
 .tabbar .who .where { color: var(--text-3); font-weight: 500; }
-.tabbar .fill { flex: 1; height: 100%; --wails-draggable: drag; }
+.tabbar .fill { flex: 1; height: 100%; }
+/* An open item's way back to the list, and its place in it. */
+.back-btn {
+  display: inline-flex; align-items: center; gap: 2px; height: 30px; padding: 0 10px 0 4px; flex: none;
+  border: 0; border-radius: 8px; background: none; color: var(--text-2); font-weight: 500; cursor: pointer; white-space: nowrap;
+}
+.back-btn:hover { background: var(--hover); color: var(--text); }
+.tabbar .pos { color: var(--text-3); font-size: var(--fs-2); font-variant-numeric: tabular-nums; white-space: nowrap; padding: 0 2px 0 6px; }
+.tabbar #prev, .tabbar #next { width: 28px; height: 28px; }
+.tabbar #prev:disabled, .tabbar #next:disabled { opacity: .35; cursor: default; background: none; }
+.tabbar .next-needs { color: var(--amber); white-space: nowrap; }
 .chipbtn { display: flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--text-2); border-radius: 7px; padding: 5px 8px; cursor: default; }
 .seg { display: flex; background: var(--raised); border-radius: 8px; padding: 2px; }
 .seg button { border: 0; background: none; color: var(--text-3); padding: 4px 10px; border-radius: 6px; cursor: pointer; font-weight: 500; }
@@ -312,7 +322,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .status.done .sd { background: var(--petal); }
 
 .chat { flex: 1; overflow-y: auto; padding: 22px 0 10px; }
-.chat-inner { max-width: 980px; margin: 0 auto; padding: 0 20px; display: flex; flex-direction: column; gap: 14px; }
+.chat-inner { max-width: 860px; margin: 0 auto; padding: 0 20px; display: flex; flex-direction: column; gap: 14px; }
 .day { align-self: center; color: var(--text-3); font-size: var(--fs-2); }
 .msg-you { align-self: flex-end; max-width: 85%; background: var(--you); color: var(--text); border-radius: 16px; padding: 8px 13px; white-space: pre-wrap; user-select: text; }
 .msg-helper { display: grid; grid-template-columns: 28px 1fr; gap: 0 10px; max-width: 100%; }
@@ -411,7 +421,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .problem { background: var(--red-bg); color: #F6B3A8; border-radius: 12px; padding: 9px 12px; user-select: text; }
 
 .composer { padding: 10px 28px 18px; flex: none; }
-.composer-inner { max-width: 940px; margin: 0 auto; display: flex; align-items: flex-end; gap: 8px; background: var(--raised); border-radius: 14px; padding: 6px 6px 6px 14px; border: 1px solid var(--line); }
+.composer-inner { max-width: 820px; margin: 0 auto; display: flex; align-items: flex-end; gap: 8px; background: var(--raised); border-radius: 14px; padding: 6px 6px 6px 14px; border: 1px solid var(--line); }
 .attach { width: 30px; height: 30px; margin-left: -8px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-3); display: grid; place-items: center; cursor: pointer; flex: none; }
 .attach:hover { background: var(--hover); color: var(--text); }
 .pane-body { --wails-drop-target: drop; }
@@ -1070,7 +1080,7 @@ button .caret { margin-left: 5px; vertical-align: -1px; opacity: .7; }
 .tabbar .icon-btn:hover { background: var(--hover); }
 
 /* What a waiting helper suggests saying next, above the message box */
-.suggest { display: flex; align-items: center; gap: 8px; max-width: 940px; width: calc(100% - 0px); margin: 0 auto 8px; padding: 6px 10px; border: 1px dashed var(--line-2); border-radius: 10px; background: none; color: var(--text-2); font: inherit; font-size: var(--fs-2); text-align: left; cursor: pointer; }
+.suggest { display: flex; align-items: center; gap: 8px; max-width: 820px; width: calc(100% - 0px); margin: 0 auto 8px; padding: 6px 10px; border: 1px dashed var(--line-2); border-radius: 10px; background: none; color: var(--text-2); font: inherit; font-size: var(--fs-2); text-align: left; cursor: pointer; }
 .suggest:hover { background: var(--hover); color: var(--text); border-style: solid; }
 .suggest-k { flex: none; font-size: var(--fs-1); font-weight: 600; color: var(--leaf); }
 .suggest-t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -40,9 +40,11 @@ picked.
   greenhouse on an older runtime says to update it. See
   [channels](https://tinysystems.dev/docs/channels/).
 
-- **Resizable list.** Drag the helper list's right edge (or focus it and
-  use the arrow keys) to make it wider or narrower, between 260 and 560
-  pixels; the app keeps the width, and a double-click puts it back.
+- **One thing at a time.** The helper list fills the window. Opening a
+  helper (or a channel, or a conversation on this Mac) fills the window
+  with it; **‹ Helpers**, Esc or ⌘[ goes back to the list where you were.
+  Beside its tabs, an open helper shows its place in the list ("3 of 8"),
+  previous and next, and **Next that needs you** with how many wait.
 
 - **Help cards.** Each part of the app (Channels, Direct, a channel, a
   helper's chat, Runs, Map, Greenhouses) has a **?** beside its name that
@@ -69,7 +71,8 @@ picked.
   empty box brings back what you sent before.
   Keyboard shortcuts (also in the File, View and Go menus): ⌘N new
   helper, ⌘K search, ⌥⌘↑/↓ previous and next helper, ⌘J the next one that
-  needs you, ⌘1–⌘6 tabs, ⌘L message box, ⌘. stop; ⌘/ lists them all.
+  needs you, Esc or ⌘[ back to the list, ⌘1–⌘6 tabs, ⌘L message box, ⌘.
+  stop; ⌘/ lists them all.
   The header shows how full its memory is (click to compact or switch
   model) and how much processor and memory it uses of the size it was
   given; click that, or **… → Change size…**, to give it more (its pod

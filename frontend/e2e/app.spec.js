@@ -19,6 +19,17 @@ async function switchTo(page, name) {
   await expect(page.locator('#gh-menu')).toBeHidden();
 }
 
+// The list and one helper are separate full-window views: open a helper
+// by its name in the list, and go back to the list.
+async function openHelper(page, name) {
+  await page.locator('#rows .row', { has: page.locator('.rn', { hasText: name }) }).first().click();
+  await expect(page.locator('#pane')).toBeVisible();
+}
+async function back(page) {
+  await page.locator('#back').click();
+  await expect(page.locator('#list')).toBeVisible();
+}
+
 // Greenhouses are managed under Settings.
 async function openGreenhouses(page) {
   await page.locator('.top-btn[data-view=settings]').click();
@@ -296,8 +307,9 @@ test('new helper options are under Advanced', async ({ page }) => {
 
 test('a helper started by another sits under it and folds away', async ({ page }) => {
   await page.goto('/?select=s-sorrel');
-  await expect(page.locator('#rows .row.child')).toHaveCount(1);
   await expect(page.locator('.tabbar .parent-link')).toContainText('started by Welcome email draft');
+  await back(page);
+  await expect(page.locator('#rows .row.child')).toHaveCount(1);
   await page.locator('#rows .row .kids').click();
   await expect(page.locator('#rows .row.child')).toHaveCount(0);
   await page.locator('#rows .row .kids').click();
@@ -324,6 +336,7 @@ test('a note passes from one helper to another', async ({ page }) => {
   await page.locator('#wizard textarea').fill('the fix is in clock.go');
   await page.locator('#wizard button[type=submit]').click();
   await expect(page.locator('#toast')).toContainText('Sent to Welcome email draft');
+  await back(page);
   await page.locator('#rows .row').filter({ hasText: 'Welcome email draft' }).click();
   await expect(page.locator('#pane-body')).toContainText('From s-fern: the fix is in clock.go');
 });
@@ -519,8 +532,10 @@ test('opening a helper that finished its turn clears its badge; a real question 
   // first, and the badge goes the moment it's open.
   await page.goto('/?idle=s-basil&select=s-sorrel');
   await expect(page.locator('#helpers-badge')).toHaveText('3');
+  await back(page);
   await page.locator('#rows .row').filter({ hasText: 'Welcome email draft' }).click();
   await expect(page.locator('#helpers-badge')).toHaveText('2');
+  await back(page);
   await page.locator('#rows .row').filter({ hasText: 'time zone' }).click();
   await expect(page.locator('#helpers-badge')).toHaveText('2');
   await page.waitForTimeout(3000); // a refresh must not bring it back
@@ -701,6 +716,7 @@ test('conversations on this Mac are picked from New helper by what was said, ope
   await page.locator('#new-cancel').click();
   await page.getByRole('button', { name: 'Discard' }).click();
   // Picking a helper leaves the Mac conversation.
+  await back(page);
   await page.locator('.row').first().click();
   await expect(pane.locator('.mac-bar')).toHaveCount(0);
 });
@@ -783,11 +799,12 @@ test('a helper can be copied to this Mac from its menu; another greenhouse only 
 
 test('each helper wears its assistant\'s mark, in the list and the header', async ({ page }) => {
   await page.goto('/?select=s-sorrel');
+  await expect(page.locator('.tabbar .who .agent-codex')).toBeVisible();
+  await back(page);
   await expect(page.locator('.row[data-id$="/s-basil"] .agent-claude')).toBeVisible();
   await expect(page.locator('.row[data-id$="/s-sorrel"] .agent-codex')).toBeVisible();
   await expect(page.locator('.row[data-id$="/s-rue"] .agent-gemini')).toBeVisible();
   await expect(page.locator('.row[data-id$="/s-rue"] .agent-gemini')).toHaveAttribute('aria-label', 'Gemini CLI');
-  await expect(page.locator('.tabbar .who .agent-codex')).toBeVisible();
 });
 
 test('after a copy, the new helper shows what arrived until dismissed', async ({ page }) => {
@@ -1297,8 +1314,10 @@ test('the message box sends once, keeps drafts and brings back what was sent', a
   await expect(box).toHaveValue('');
   // A draft waits through switching helpers and a restart.
   await box.fill('Half a thought');
+  await back(page);
   await page.locator('#rows .row', { hasText: 'time zone' }).first().click();
   await expect(page.getByPlaceholder(/Message Welcome email draft/)).toHaveCount(0);
+  await back(page);
   await page.locator('#rows .row', { hasText: 'Welcome email draft' }).first().click();
   await expect(box).toHaveValue('Half a thought');
   await page.reload();
@@ -1377,6 +1396,7 @@ test('switching helpers shows the new one at once, loading, never the old one’
   await page.goto('/?select=s-fern&slow=1');
   const body = page.locator('#pane-body');
   await expect(body).toContainText('local time zone', { timeout: 5000 });
+  await back(page);
   await page.locator('.row[data-id$="/s-basil"]').click();
   await expect(body).not.toContainText('local time zone');
   await expect(body.locator('.chat-skel')).toBeVisible();
@@ -1387,6 +1407,7 @@ test('a helper whose log comes later stays loading, never a bare chat first', as
   await page.goto('/?select=s-fern&slow=1&slowtx=1');
   const body = page.locator('#pane-body');
   await expect(body).toContainText('local time zone', { timeout: 8000 });
+  await back(page);
   await page.locator('.row[data-id$="/s-basil"]').click();
   // Its record is back after 1.5 s, its log after 3 s: still loading between.
   await page.waitForTimeout(2200);
@@ -1473,12 +1494,15 @@ test('going back to a helper shows its conversation at once', async ({ page }) =
   await page.goto('/?select=s-fern');
   const body = page.locator('#pane-body');
   await expect(body).toContainText('local time zone');
+  await back(page);
   await page.locator('.row[data-id$="/s-basil"]').click();
   await expect(body.locator('.chat-skel')).toHaveCount(0);
   await page.goto('/?select=s-basil&slow=1');
   await expect(body.locator('.chat-skel')).toHaveCount(0, { timeout: 8000 });
+  await back(page);
   await page.locator('.row[data-id$="/s-fern"]').click();
   await expect(body).toContainText('local time zone', { timeout: 8000 });
+  await back(page);
   await page.locator('.row[data-id$="/s-basil"]').click();
   // Seen a moment ago: no loading, though the greenhouse answers slowly.
   await expect(body.locator('.chat-skel')).toHaveCount(0, { timeout: 300 });
@@ -1682,10 +1706,12 @@ test('archiving hides a channel until unarchived', async ({ page }) => {
   await page.goto('/');
   await page.locator('#rows .chan', { hasText: 'emails' }).click();
   await page.locator('.chan-pane').getByRole('button', { name: 'Archive' }).click();
+  await back(page);
   await expect(page.locator('#rows .chan', { hasText: 'emails' })).toHaveCount(0);
   await page.locator('#rows .chan-archived').click();
   await page.locator('#rows .chan', { hasText: 'emails' }).click();
   await page.locator('.chan-pane').getByRole('button', { name: 'Unarchive' }).click();
+  await back(page);
   await expect(page.locator('#rows .chan-archived')).toHaveCount(0);
   await expect(page.locator('#rows .chan', { hasText: 'emails' })).toHaveCount(1);
 });
@@ -1705,6 +1731,7 @@ test('moving a helper whose channel is archived keeps it there unless you pick a
   await page.goto('/');
   await page.locator('#rows .chan', { hasText: 'website' }).click();
   await page.locator('.chan-pane').getByRole('button', { name: 'Archive' }).click();
+  await back(page);
   await page.locator('#rows .chan-archived').click();
   await page.locator('#rows .chan', { hasText: 'website' }).click();
   await page.locator('.chan-helper', { hasText: 'New pricing page' }).click();
@@ -1768,6 +1795,7 @@ test.describe('help cards', () => {
     await page.locator('#pane-body .tabbar .tip-btn[data-tip=helper]').click();
     await expect(page.locator('#pane-body .tip[data-tip=helper]')).toBeVisible();
 
+    await back(page);
     await page.locator('#rows .chan', { hasText: 'website' }).locator('.chan-name').click();
     await expect(page.locator('#pane-body .tip[data-tip=channel]')).toContainText('keep the old one');
 
@@ -1791,37 +1819,6 @@ test('greenhouses show at once and say they are checking while a slow one answer
   await expect(row.locator('.spin')).toHaveCount(1);
   await expect(row).toContainText('Sandboxed', { timeout: 5000 });
   await expect(row).not.toContainText('Checking');
-});
-
-test('the helper list is resized by dragging its edge, within limits, and keeps its width', async ({ page }) => {
-  await page.goto('/');
-  const list = page.locator('.list');
-  const edge = page.locator('.list-resize');
-  const width = async () => (await list.boundingBox()).width;
-  expect(Math.round(await width())).toBe(300);
-  const drag = async (dx) => {
-    const b = await edge.boundingBox();
-    await page.mouse.move(b.x + b.width / 2, b.y + 200);
-    await page.mouse.down();
-    await page.mouse.move(b.x + b.width / 2 + dx, b.y + 200, { steps: 5 });
-    await page.mouse.up();
-  };
-  await drag(100);
-  expect(Math.round(await width())).toBe(400);
-  await page.reload();
-  await expect(page.locator('#rows .row').first()).toBeVisible();
-  expect(Math.round(await width())).toBe(400);
-  await drag(-400);
-  expect(Math.round(await width())).toBe(260);
-  await drag(1000);
-  expect(Math.round(await width())).toBe(560);
-  // Double-click puts it back.
-  await edge.dblclick();
-  expect(Math.round(await width())).toBe(300);
-  // The keyboard moves it too.
-  await edge.focus();
-  await page.keyboard.press('ArrowRight');
-  expect(Math.round(await width())).toBe(316);
 });
 
 test('the greenhouse header names it, without a plan ring that knows nothing', async ({ page }) => {
@@ -2257,5 +2254,130 @@ test.describe('top bar', () => {
   test('with no greenhouse the switcher starts adding one', async ({ page }) => {
     await page.goto('/?empty=1');
     await expect(page.locator('#gh-switch')).toHaveText(/Add greenhouse/);
+  });
+});
+
+test.describe('one thing at a time', () => {
+  test('the list fills the window until a helper is opened', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('#list')).toBeVisible();
+    await expect(page.locator('#rows .row').first()).toBeVisible();
+    await expect(page.locator('#pane')).toBeHidden();
+    const w = await page.locator('#list').evaluate((n) => n.getBoundingClientRect().width);
+    expect(w).toBeGreaterThan(await page.evaluate(() => innerWidth) - 2);
+  });
+
+  test('opening a helper fills the window and Back returns to the same scroll', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 420 });
+    await page.goto('/');
+    await expect(page.locator('#rows .row').nth(2)).toBeVisible();
+    await page.locator('#rows').evaluate((n) => { n.scrollTop = 40; });
+    expect(await page.locator('#rows').evaluate((n) => n.scrollTop)).toBe(40);
+    await page.locator('#rows .row').nth(2).click();
+    await expect(page.locator('#pane')).toBeVisible();
+    await expect(page.locator('#list')).toBeHidden();
+    await expect(page.locator('#back')).toHaveText(/Helpers/);
+    await page.click('#back');
+    await expect(page.locator('#list')).toBeVisible();
+    await expect(page.locator('#pane')).toBeHidden();
+    expect(await page.locator('#rows').evaluate((n) => n.scrollTop)).toBe(40);
+  });
+
+  test('previous and next walk the list order; position is shown', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('#rows .row').first()).toBeVisible();
+    const names = await page.locator('#rows .row .rn').allTextContents();
+    await page.locator('#rows .row').first().click();
+    await expect(page.locator('#pos')).toHaveText(`1 of ${names.length}`);
+    await expect(page.locator('#prev')).toBeDisabled();
+    await page.click('#next');
+    await expect(page.locator('.tabbar .who-name')).toHaveText(names[1].trim());
+    await expect(page.locator('#pos')).toHaveText(`2 of ${names.length}`);
+    await expect(page.locator('#prev')).toBeEnabled();
+    await page.click('#prev');
+    await expect(page.locator('.tabbar .who-name')).toHaveText(names[0].trim());
+    // The keys walk the same order, and the last one has no next.
+    await page.keyboard.press('Alt+Meta+ArrowDown');
+    await expect(page.locator('.tabbar .who-name')).toHaveText(names[1].trim());
+    await page.locator('#rows .row').last().evaluate((b) => b.click());
+    await expect(page.locator('#pos')).toHaveText(`${names.length} of ${names.length}`);
+    await expect(page.locator('#next')).toBeDisabled();
+  });
+
+  test('Next that needs you jumps to a waiting helper and hides at zero', async ({ page }) => {
+    await page.goto('/?select=s-sage'); // a helper that does not need you
+    await expect(page.locator('#pane')).toBeVisible();
+    await expect(page.locator('#next-needs')).toHaveText('Next that needs you · 3');
+    await page.click('#next-needs');
+    await expect(page.locator('.tabbar .who-name')).not.toHaveText('Spanish help pages');
+    await expect(page.locator('#pane')).toContainText(/needs|asks|Allow|Continue|approve/i);
+    // A search narrows the list to helpers that don't need you: none to jump to.
+    await back(page);
+    await page.locator('#search').fill('spanish');
+    await openHelper(page, 'Spanish help pages');
+    await expect(page.locator('#pos')).toHaveText('1 of 1');
+    await expect(page.locator('#next-needs')).toBeHidden();
+  });
+
+  test('Esc goes back to the list, but not while a dialog or the composer has it', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('#rows .row').first().click();
+    await expect(page.locator('#pane')).toBeVisible();
+    // The composer keeps Esc for itself.
+    await page.locator('#pane-body .composer textarea').focus();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#pane')).toBeVisible();
+    await expect(page.locator('#list')).toBeHidden();
+    // A dialog takes Esc first.
+    await page.keyboard.press('Meta+/');
+    await expect(page.locator('#keys-dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#keys-dialog')).toBeHidden();
+    await expect(page.locator('#pane')).toBeVisible();
+    await page.locator('#pane-body .chat').click();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#list')).toBeVisible();
+    // ⌘[ goes back too, and the Helpers button.
+    await page.locator('#rows .row').first().click();
+    await page.locator('#pane-body .chat').click();
+    await page.keyboard.press('Meta+BracketLeft');
+    await expect(page.locator('#list')).toBeVisible();
+    await page.locator('#rows .row').first().click();
+    await page.locator('.top-btn[data-view=helpers]').click();
+    await expect(page.locator('#list')).toBeVisible();
+  });
+
+  test('a helper found by search in another greenhouse moves the switcher', async ({ page }) => {
+    await page.goto('/?second=1');
+    await switchTo(page, 'Office');
+    await expect(page.locator('#gh-switch .gh-sw-name')).toHaveText('Office');
+    await page.locator('#search').fill('spanish');
+    await openHelper(page, 'Spanish help pages');
+    await expect(page.locator('#gh-switch .gh-sw-name')).toHaveText('Greenhouse');
+    await back(page);
+    const row = page.locator('#rows .row', { has: page.locator('.rn', { hasText: 'Spanish help pages' }) });
+    await expect(row).toBeVisible();
+    await page.locator('#search-clear').click();
+    await expect(page.locator('#rows .group:not(.mac-group) .gn b')).toHaveText('Greenhouse');
+    await expect(row).toBeVisible();
+  });
+
+  test('a draft typed in the composer survives Back and reopening', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('#rows .row').nth(1)).toBeVisible();
+    const [first, second] = await page.locator('#rows .row .rn').allTextContents();
+    await openHelper(page, first);
+    const box = page.locator('#pane-body .composer textarea');
+    await box.fill('half a thought');
+    await back(page);
+    await openHelper(page, first);
+    await expect(box).toHaveValue('half a thought');
+    // Through another helper and back again.
+    await back(page);
+    await openHelper(page, second);
+    await expect(box).toHaveValue('');
+    await back(page);
+    await openHelper(page, first);
+    await expect(box).toHaveValue('half a thought');
   });
 });
