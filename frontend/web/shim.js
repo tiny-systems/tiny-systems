@@ -686,9 +686,10 @@
       if (req.channel && !ch) throw new Error(`there's no channel #${req.channel} in this greenhouse`);
       if (ch?.archived) throw new Error(`channel #${ch.name} is archived; unarchive it first`);
       const brief = ch && (req.task || '').trim() ? `You are a helper in channel #${ch.name}${ch.title ? ` (${ch.title})` : ''}.${ch.topic ? ` What this channel is for:\n${ch.topic}` : ''}\n\nYour task:\n` : '';
-      state.fleet.rows.unshift({ name, channel: ch?.name, depth: 0, phase: 'starting', glyph: '◌', title, activity: '', message: '', task: brief + (req.task || ''), cpu: '', mem: '', age: 'now', paused: false, command: false, agent: req.agent || 'claude', attachable: false, stage: 'waiting for a machine' });
+      state.fleet.rows.unshift({ name, channel: ch?.name, depth: 0, phase: 'starting', glyph: '◌', title, activity: '', message: '', task: brief + (req.task || ''), cpu: '', mem: '', age: 'now', paused: false, command: false, headless: !!req.headless, agent: req.agent || 'claude', attachable: false, stage: 'waiting for a machine' });
       if (req.task || brief) convo(name).push({ from: 'you', text: brief + (req.task || ''), at: now() });
-      later(2500, () => { const r = row(name); if (r) { r.phase = 'Running'; r.attachable = true; r.activity = req.task ? 'Reading the code' : ''; } });
+      if (req.headless) later(6000, () => { const r = row(name); if (r) { r.phase = 'Done'; r.activity = ''; } });
+      later(2500, () => { const r = row(name); if (r) { r.phase = 'Running'; r.attachable = !req.headless; r.activity = req.task ? 'Reading the code' : ''; } });
       if (req.task) reply(name, 'Starting now. I’ll ask if anything needs your call.', 4000);
       return name;
     },

@@ -1896,6 +1896,7 @@ function rowEl(r, { kids = 0, project = '', gh = false } = {}) {
   const rn = el('span', 'rn', helperName(r.name));
   rn.title = helperName(r.name);
   name.append(rn);
+  if (r.headless) { const m = el('span', 'once-mark', 'once'); m.title = 'Runs once: one turn of claude -p, then it finishes'; name.append(m); }
   const chipText = repoLabel(r.task) || (r.command ? 'command' : '');
   if (chipText) name.append(el('span', 'chip', chipText));
   if (r.collabOpen) name.append(collabMark(r));
@@ -2864,6 +2865,8 @@ function redrawHelper() {
 // modeOff says a helper can't show that tab now.
 const MODE_ORDER = ['chat', 'changes', 'files', 'terminal', 'shell', 'monitor'];
 function modeOff(r, m) {
+  // A run-once helper (claude -p) has no screen to watch and no shell.
+  if (r.headless && (m === 'terminal' || m === 'shell')) return true;
   return (m === 'terminal' && !r.attachable) || (m !== 'chat' && r.kind === 'seed') || (m === 'files' && (r.paused || r.asleep || r.phase !== 'Running'));
 }
 
@@ -2874,7 +2877,9 @@ function tabbar(r) {
   const nm = el('span', 'who-name', helperName(r.name));
   nm.title = 'Double-click to rename';
   nm.ondblclick = () => renameDialog(r);
-  who.append(glyph(r.kind, 16), nm, agentMark(r.agent, 13), el('span', 'where', `· ${gardenName(t)}`));
+  who.append(glyph(r.kind, 16), nm, agentMark(r.agent, 13));
+  if (r.headless) { const m = el('span', 'once-mark', 'once'); m.title = 'Runs once: one turn of claude -p, then it finishes'; who.append(m); }
+  who.append(el('span', 'where', `· ${gardenName(t)}`));
   if (r.parent) {
     const p = el('button', 'parent-link', `started by ${helperName(r.parent)}`);
     p.onclick = () => select(r.key, r.parent);
@@ -3240,15 +3245,15 @@ function helperMenu(r) {
   }
   if (!r.command) items.push([r.kind === 'fail' ? 'Start again' : 'Restart…', '', () => (r.kind === 'fail' ? restart(r) : confirmRestart(r))]);
   if (!r.command) items.push(['Change size…', '', () => sizeDialog(r)]);
-  if (!r.command && r.phase !== 'Done') items.push(['Schedule a message…', '', () => scheduleDialog(r)]);
+  if (!r.command && !r.headless && r.phase !== 'Done') items.push(['Schedule a message…', '', () => scheduleDialog(r)]);
   if (!r.command && r.phase !== 'Done') items.push(['MCP servers…', '', () => mcpDialog(r)]);
-  if (keepable(r)) items.push([keepingOn(r) ? 'Stop keeping going' : 'Don’t stop until done', '', () => setKeep(r, !keepingOn(r))]);
-  if (!r.command) {
+  if (keepable(r) && !r.headless) items.push([keepingOn(r) ? 'Stop keeping going' : 'Don’t stop until done', '', () => setKeep(r, !keepingOn(r))]);
+  if (!r.command && !r.headless) {
     items.push(r.collabOpen
       ? ['Close for collaboration', '', () => run(`${helperName(r.name)} is closed for collaboration`, () => App.SetCollaboration(t, r.name, false, r.about || ''))]
       : ['Open for collaboration…', '', () => collabDialog(r)]);
   }
-  items.push(['Send to another helper…', '', () => deliverDialog(r)]);
+  if (!r.headless) items.push(['Send to another helper…', '', () => deliverDialog(r)]);
   if (!r.command && otherGardens(r.key).length) items.push(['Copy to another greenhouse…', '', () => copyDialog(r)]);
   if (!r.command) items.push(['Copy to this Mac…', '', () => copyHome(r)]);
   items.push(['Export conversation…', '', () => App.ExportConversation(t, r.name).then((p) => { if (p) toast(`Saved to ${p.replace(/^\/Users\/[^/]+/, '~')}`); }, (e) => toast(friendly(e), true))]);
@@ -4237,6 +4242,12 @@ function logSent(key, text) {
 }
 
 function composer(r) {
+  if (r.headless) {
+    const note = el('div', 'composer run-once-note');
+    const done = r.kind === 'done' || r.kind === 'fail';
+    note.append(el('span', '', done ? 'Ran once (claude -p): this is what it did. It takes no messages.' : 'Runs once (claude -p): it finishes on its own and takes no messages.'));
+    return note;
+  }
   const c = el('div', 'composer');
   const key = `${r.key}/${r.name}`;
   c.dataset.for = key;
@@ -8012,6 +8023,8 @@ function setAgent(agent) {
   $('#new-agent-value').value = agent;
   for (const b of $('#new-agent').querySelectorAll('button')) b.setAttribute('aria-checked', String(b.dataset.agent === agent));
   modelOptions(agent);
+  $('#new-once-row').hidden = agent !== '';
+  if (agent !== '') $('#new-once').checked = false;
   showFolder();
   agentNote();
 }
@@ -8364,6 +8377,8 @@ $('#new-form').onsubmit = async (e) => {
   const d = Object.fromEntries(new FormData(e.target));
   const fromMac = e.target.dataset.source === 'folder';
   if (fromMac && !newFolder) { toast('Choose a folder first', true); return; }
+  const headless = $('#new-once').checked && !d.agent;
+  if (headless && !(d.task || '').trim()) { toast('A run-once helper needs a task: it can’t be messaged afterwards', true); return; }
   $('#new-dialog').close();
   const t = targetOf(d.garden);
   rememberAgent(d.garden, d.agent || '');
@@ -8373,7 +8388,7 @@ $('#new-form').onsubmit = async (e) => {
   activity(`Starting a helper in ${gardenName(t)}`, new Promise((ok) => { ended = ok; }));
   try {
     const task = (d.task || '').trim();
-    const req = { task, repo: fromMac ? '' : d.repo, dir: fromMac ? newFolder.path : '', continue: fromMac && $('#new-continue').checked, mcp: pickedMCP($('#new-mcp')), agent: d.agent, model: d.model, image: d.image, cpu: d.cpu || '', memory: d.memory || '', sandbox: d.sandbox || '', channel: d.channel || '' };
+    const req = { task, repo: fromMac ? '' : d.repo, dir: fromMac ? newFolder.path : '', continue: fromMac && $('#new-continue').checked, mcp: pickedMCP($('#new-mcp')), agent: d.agent, model: d.model, image: d.image, cpu: d.cpu || '', memory: d.memory || '', sandbox: d.sandbox || '', channel: d.channel || '', headless };
     let name;
     try {
       name = await App.NewSession(t, req);

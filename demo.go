@@ -29,7 +29,7 @@ func demoFleet() Fleet {
 			Owner: demoSam, CollabOpen: true, About: demoRueAbout,
 			Question: &Asking{Name: "q-rue", Session: "s-rue", Text: demoRueAsk, Options: []string{"allow", "deny"},
 				Action: &Action{Type: "exposePort", Params: map[string]string{"port": "5173", "name": "pricing-preview"}}}},
-		{Name: "s-mint", Channel: "website", DisplayName: "Settings dark mode", Agent: "claude", Phase: "Done", Glyph: "✓", Title: "Added a dark mode to the settings page", Age: "2h", Exit: &exit0},
+		{Name: "s-mint", Channel: "website", DisplayName: "Settings dark mode", Agent: "claude", Headless: true, Phase: "Done", Glyph: "✓", Title: "Added a dark mode to the settings page", Age: "2h", Exit: &exit0},
 		{Name: "s-sage", DisplayName: "Spanish help pages", Agent: "codex", Phase: "Running", Glyph: "⏸", Title: "Translating the help pages into Spanish", Age: "1d", Paused: true},
 		{Name: "s-thyme", DisplayName: "Release notes for 2.4", Agent: "claude", Phase: "Running", Glyph: "☾", Title: "Wrote the release notes for 2.4", Activity: "The notes are in docs/releases/2.4.md. Tell me if you want a shorter version for the email.", Age: "5h", Turn: "idle", Asleep: true},
 		{Name: "s-ivy", DisplayName: "Payment library update", Agent: "claude", Phase: "Failed", Glyph: "✗", Title: "Updating the payment library", Message: "It couldn't download the new version: the website it needs isn't on this greenhouse's list of allowed sites.", Age: "3h"},

@@ -134,6 +134,7 @@
       <label class="field">What should it do? <span class="opt">optional</span>
         <textarea name="task" rows="4" placeholder="Fix the flaky checkout test and open a pull request. Leave empty to start a blank session and talk to it in the terminal."></textarea>
       </label>
+      <label class="check" id="new-once-row"><input type="checkbox" id="new-once"> <span>Run once, then finish<br><span class="hint">Runs the task as one <code>claude -p</code> turn and finishes on its own. You can’t message it while it runs; your Claude plan’s API credit pays for it.</span></span></label>
       <div class="field">Code <span class="opt">optional</span>
         <div class="seg source" id="new-source" role="group" aria-label="Where the code comes from">
           <button type="button" data-source="git" aria-pressed="true">From git</button>

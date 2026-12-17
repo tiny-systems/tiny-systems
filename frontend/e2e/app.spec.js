@@ -4101,3 +4101,31 @@ test.describe('runs', () => {
     await expect(rp.getByRole('button', { name: /^Clean up/ })).toHaveCount(0);
   });
 });
+test('a run-once helper runs its task as one turn of claude -p and can\'t be messaged', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#rows .row').first()).toBeVisible();
+  await pickNew(page, page.locator('#new-btn'));
+  const once = page.locator('#new-once');
+  await expect(page.locator('#new-once-row')).toBeVisible();
+  // Only Claude Code runs once.
+  await page.locator('#new-agent').getByRole('radio', { name: /Codex/ }).click();
+  await expect(page.locator('#new-once-row')).toBeHidden();
+  await page.locator('#new-agent').getByRole('radio', { name: /Claude Code/ }).click();
+  await page.locator('#new-once-row').click();
+  await expect(once).toBeChecked();
+  // It needs a task: there is nothing to talk to afterwards.
+  await page.getByRole('button', { name: 'Start helper' }).click();
+  await expect(page.locator('.toast').last()).toContainText('needs a task');
+  await page.locator('#new-form textarea[name=task]').fill('Summarise yesterday’s errors');
+  await page.getByRole('button', { name: 'Start helper' }).click();
+  // The new helper opens; its header and its list row are marked.
+  await expect(page.locator('#pane-body .tabbar .once-mark')).toBeVisible();
+  await expect(page.locator('#rows .row', { hasText: 'Summarise yesterday' }).locator('.once-mark')).toHaveCount(1);
+  // Read-only: no message box, no assistant screen or shell.
+  await expect(page.locator('#pane-body .composer textarea')).toHaveCount(0);
+  await expect(page.locator('#pane-body .run-once-note')).toContainText('Runs once');
+  await page.locator('.tabbar .icon-btn[aria-label=More]').click();
+  await expect(page.locator('#menu').getByRole('button', { name: /screen$/ })).toHaveCount(0);
+  await expect(page.locator('#menu').getByRole('button', { name: 'Schedule a message…' })).toHaveCount(0);
+});
+

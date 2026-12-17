@@ -56,8 +56,10 @@ type Row struct {
 	// Asleep: it put itself to sleep after waiting; a message wakes it.
 	Asleep bool `json:"asleep,omitempty"`
 	// Waking: woken, its agent not ready for input yet.
-	Waking   bool     `json:"waking,omitempty"`
-	Command  bool     `json:"command"`
+	Waking  bool `json:"waking,omitempty"`
+	Command bool `json:"command"`
+	// Headless is a run-once helper (one turn of claude -p): no messages.
+	Headless bool     `json:"headless,omitempty"`
 	Question *Asking  `json:"question,omitempty"`
 	Exit     *int     `json:"exit,omitempty"`
 	Attach   bool     `json:"attachable"`
@@ -415,7 +417,7 @@ func fleetFrom(f Fleet, snap fleet.Snapshot) Fleet {
 		row := Row{
 			Name: r.Name, Parent: r.Parent, Channel: r.Channel, Depth: r.Depth, Phase: r.Phase, Glyph: r.Glyph(),
 			Title: r.Title, DisplayName: r.DisplayName, Activity: r.Activity, Turn: r.Turn, Message: r.Message, Task: r.Task, Agent: agentOr(r.Agent),
-			CPU: r.CPU, Mem: r.Mem, Age: shortAge(r.Age), Paused: r.Paused, Asleep: r.Asleep, Waking: r.Waking, Command: r.Command, Exit: r.Exit,
+			CPU: r.CPU, Mem: r.Mem, Age: shortAge(r.Age), Paused: r.Paused, Asleep: r.Asleep, Waking: r.Waking, Command: r.Command, Headless: r.Headless, Exit: r.Exit,
 			Attach: r.Pod != "" && r.Phase == "Running" && !r.Command,
 			Owner:  r.Owner, CollabOpen: r.CollabOpen, About: r.About,
 		}
@@ -533,6 +535,9 @@ type NewSessionRequest struct {
 	// allow-list first; without it a list lacking them refuses with
 	// errAllowList and the hosts, and the app asks.
 	AllowHosts bool `json:"allowHosts"`
+	// Headless makes a run-once helper: the task runs as one turn of
+	// claude -p and the helper finishes by itself; it can't be messaged.
+	Headless bool `json:"headless"`
 }
 
 // NewSession starts a session and returns its name. With a Dir, the
@@ -569,7 +574,7 @@ func (a *App) NewSession(t Target, req NewSessionRequest) (string, error) {
 			Task: req.Task, Repo: req.Repo, Agent: req.Agent, Model: req.Model, Image: req.Image,
 			CPU: strings.TrimSpace(req.CPU), Memory: memoryQuantity(req.Memory), RuntimeClass: req.Sandbox,
 			Handoff: req.Dir != "", MCPServers: webMCP(a.MacMCPServers(req.Dir), req.MCP),
-			AllowHosts: req.AllowHosts, Channel: req.Channel,
+			AllowHosts: req.AllowHosts, Channel: req.Channel, Headless: req.Headless,
 		})
 		var missing *fleet.MissingHostsError
 		if errors.As(err, &missing) {

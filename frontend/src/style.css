@@ -1583,3 +1583,8 @@ h1 .tip-btn { width: 18px; height: 18px; font-size: var(--fs-1); margin-left: 8p
 /* An MCP server typed in by address: name, then its https address. */
 .mcp-typed { display: grid; grid-template-columns: 140px 1fr; gap: 8px; }
 .mcp-typed .hint { grid-column: 1 / -1; margin: 0; }
+
+/* Run-once helpers (one turn of claude -p): a quiet mark on the row, and
+   a note where the message box would be. */
+.once-mark { font-size: var(--fs-1); color: var(--text-3); border: 1px solid var(--line-2); border-radius: 4px; padding: 0 4px; line-height: 14px; }
+.run-once-note { color: var(--text-3); font-size: var(--fs-2); padding: 12px 16px; border-top: 1px solid var(--line); }
