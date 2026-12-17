@@ -2362,6 +2362,47 @@ test.describe('one thing at a time', () => {
     await expect(row).toBeVisible();
   });
 
+  test('a greenhouse that stops answering leaves the open helper as it is, with Try again', async ({ page }) => {
+    await page.goto('/');
+    await openHelper(page, 'Spanish help pages');
+    const box = page.locator('#pane-body .composer textarea');
+    await box.fill('still typing');
+    await expect(box).toBeFocused();
+    await page.evaluate(() => window.__unreachable());
+    const note = page.locator('#pane-body .quiet-note');
+    await expect(note).toContainText('Greenhouse is not answering.', { timeout: 8000 });
+    await expect(page.locator('#pane')).toBeVisible();
+    await expect(page.locator('#list')).toBeHidden();
+    await expect(box).toHaveValue('still typing');
+    await expect(box).toBeFocused();
+    // It answers again: Try again reads it at once, and the note goes.
+    await page.evaluate(() => window.__reachable());
+    await note.getByRole('button', { name: 'Try again' }).click();
+    await expect(note).toHaveCount(0, { timeout: 8000 });
+    await expect(page.locator('#pane')).toBeVisible();
+    await expect(box).toHaveValue('still typing');
+  });
+
+  test('a helper removed while open goes back to the list', async ({ page }) => {
+    await page.goto('/');
+    await openHelper(page, 'Spanish help pages');
+    await page.evaluate(() => window.go.main.App.Delete(null, 's-sage'));
+    await expect(page.locator('#list')).toBeVisible({ timeout: 8000 });
+    await expect(page.locator('#pane')).toBeHidden();
+    await expect(page.locator('#rows .row', { has: page.locator('.rn', { hasText: 'Spanish help pages' }) })).toHaveCount(0);
+  });
+
+  test('with no greenhouse, the list says how to start once Add greenhouse is put away', async ({ page }) => {
+    await page.goto('/?empty=1');
+    const wz = page.locator('#wizard');
+    await expect(wz).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(wz).toBeHidden();
+    await expect(page.locator('#list')).toBeVisible();
+    await expect(page.locator('#rows .list-first')).toBeVisible();
+    await expect(page.locator('#rows .list-first')).toContainText('Start your first helper');
+  });
+
   test('a draft typed in the composer survives Back and reopening', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('#rows .row').nth(1)).toBeVisible();

@@ -105,6 +105,7 @@
   // window.__unreachable() (tests): the greenhouse stops answering though
   // its computer is on, as one on a network that dropped: Try again.
   window.__unreachable = () => { state.asleep = true; };
+  window.__reachable = () => { state.asleep = false; };
   const office = { rows: [] };
   const handlers = new Map(); // event name -> [{cb, left}]
   const clone = (v) => JSON.parse(JSON.stringify(v));

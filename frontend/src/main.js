@@ -597,13 +597,7 @@ function switcherMenu(anchor) {
       } else if (st.retry) {
         const b = el('button', 'btn small', 'Try again');
         b.type = 'button';
-        b.onclick = (e) => {
-          e.stopPropagation();
-          return run(null, async () => {
-            try { await App.Retry(t); toast(`${gardenName(t)} answers`); } catch (err) { toast(`Still can’t reach ${gardenName(t)}: ${friendly(err)}`, true); }
-            await askFleet(t);
-          }).then(redraw);
-        };
+        b.onclick = (e) => { e.stopPropagation(); return tryAgain(t).then(redraw); };
         row.append(b);
       }
       row.onclick = (e) => { if (!e.target.closest('button')) choose(t); };
@@ -660,6 +654,15 @@ document.addEventListener('pointerdown', (e) => {
   if ($('#gh-menu').hidden || e.target.closest?.('#gh-menu, #gh-switch')) return;
   closeSwitcher();
 }, true);
+
+// tryAgain asks a greenhouse that isn't answering again, at once, and
+// says how it went.
+function tryAgain(t) {
+  return run(null, async () => {
+    try { await App.Retry(t); toast(`${gardenName(t)} answers`); } catch (err) { toast(`Still can’t reach ${gardenName(t)}: ${friendly(err)}`, true); }
+    await askFleet(t);
+  });
+}
 
 // readGardens reads where each greenhouse lives and whether its computer
 // is on, for the switcher; the greenhouses page reads it too.
@@ -2149,6 +2152,15 @@ function renderPane() {
   if (state.macSel) { renderMacPane(body); return; }
   if (state.chanSel) { renderChannelPane(body); return; }
   const r = selectedRow();
+  // The open helper's greenhouse isn't answering (or is still connecting):
+  // the helper stays as it is, chat, typing and terminal untouched, with
+  // a note to try again. Only a read that answered can say it's gone.
+  const f = state.sel && state.fleets[state.sel.key];
+  if (!r && state.sel && state.focus === 'item' && (!f || f.error) && body.dataset.for === `${state.sel.key}/${state.sel.name}`) {
+    quietNote(body, targetOf(state.sel.key));
+    return;
+  }
+  body.querySelector('.quiet-note')?.remove();
   if (!r) {
     // Nothing open (or it has gone): the list is the page.
     body.dataset.for = '';
@@ -2329,6 +2341,20 @@ function youEl(raw) {
     return wrap;
   }
   return b;
+}
+
+// quietNote says at the top of an open helper that its greenhouse isn't
+// answering, with Try again. Drawn once; the next answer takes it away.
+function quietNote(body, t) {
+  if (!t || body.querySelector('.quiet-note')) return;
+  const n = el('div', 'quiet-note');
+  n.setAttribute('role', 'status');
+  const again = el('button', 'btn small', 'Try again');
+  again.type = 'button';
+  again.onclick = () => tryAgain(t);
+  n.append(el('span', '', `${gardenName(t)} is not answering.`), again);
+  const bar = body.querySelector('.tabbar');
+  if (bar) bar.after(n); else body.prepend(n);
 }
 
 // redrawHelper rebuilds the open helper's pane, after its help card
@@ -7803,7 +7829,7 @@ async function start() {
   targetsKnown = true;
   renderTop();
   readGardens();
-  if (!state.targets.length) { renderPane(); stepWhere(); return; }
+  if (!state.targets.length) { renderList(); renderPane(); stepWhere(); return; }
   await refresh();
   const pick = await App.DemoSelect();
   if (pick === 'gardens') { setView('gardens'); setInterval(refresh, REFRESH_MS); return; }
