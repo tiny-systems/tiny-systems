@@ -46,7 +46,7 @@ it, and a thin line at the bottom.
   first, and **Direct** lists helpers with no channel. A channel with a
   helper that needs you is marked. Open a channel to edit its topic,
   start a helper there (**New helper here**) or archive it; a helper's
-  **More** menu has **Move to channel…** (its pod keeps running). A
+  **More** menu has **Move to channel…** (its work keeps running). A
   greenhouse on an older runtime says to update it. See
   [channels](https://tinysystems.dev/docs/channels/).
 
@@ -89,7 +89,7 @@ it, and a thin line at the bottom.
   stop; ⌘/ lists them all.
   The header shows how full its memory is (click to compact or switch
   model) and how much processor and memory it uses of the size it was
-  given; click that, or **… → Change size…**, to give it more (its pod
+  given; click that, or **… → Change size…**, to give it more (it
   restarts in about half a minute, files and conversation kept).
   ⌘F searches the conversation; the search box above the list searches
   every running helper's conversations, and this Mac's Claude Code and Codex
@@ -122,7 +122,7 @@ it, and a thin line at the bottom.
   opens or saves any file; **Shell** opens a plain command line on its
   files. A helper that stopped on an error says what to do in its chat:
   **Allow** the sites its greenhouse turned away around then, and **Start
-  again** on a fresh pod with the same files and conversation. Drop files on the conversation (or press the
+  again** from scratch with the same files and conversation. Drop files on the conversation (or press the
   paper clip) to send them. When a helper asks permission to open a port
   or start another helper, the card says exactly what Allow does.
   Helpers a helper started sit under it. Message several helpers at once
@@ -145,8 +145,8 @@ it, and a thin line at the bottom.
   greenhouse, and says when that greenhouse can't sign it in yet. A helper
   that's starting shows each stage (finding a machine, downloading its
   software, preparing the workspace, starting the agent) with the one
-  it's on, and under **Details** what Kubernetes recorded about it and
-  the first lines it printed. A download says how big it is and how long
+  it's on, and under **Details** what the greenhouse recorded about it,
+  the first lines it printed and where it runs. A download says how big it is and how long
   it has taken ("downloading the assistant (968 MB) · 1m 20s"; on a
   greenhouse on this Mac, how much has arrived), on one line that keeps
   updating on the assistant's screen too. The app has each greenhouse fetch a
@@ -175,28 +175,14 @@ it, and a thin line at the bottom.
   requests, and there are no invitations or per-person permissions yet.
 - **Tooltips** show at once on hover, in the app's own style.
 - **Try again** on a greenhouse that can't be reached forgets the failed connection and asks at once (after accepting a Tailscale share, joining a VPN); no restart needed.
-- **A greenhouse from a file someone sent you**: Add greenhouse → **A file someone sent you**, pick the kubeconfig in Finder, choose and name the greenhouses it holds. The app keeps its own copy (0600, in its folder under Application Support), so nothing goes in `~/.kube` and no Terminal is needed; it says who the file logs in as. A name this Mac already uses gets its own in the copy. A sent file is treated as untrusted: it must carry its certificates or token inside; one that would run a program to sign in, read other files on this Mac, use a proxy or skip the certificate check is refused. Removing the last greenhouse from a file deletes the copy.
-- **All greenhouses** (at the bottom of the greenhouse menu in the top bar; **Back** returns to where you were). A small amber dot on the greenhouse page button and its Advanced tab means its runtime needs **Update runtime**. Add a greenhouse on this Mac or on another computer, see how
-  each one is doing (disk, memory, runtime version, sign-in), with the fix
-  beside what's wrong: start a stopped VM, upgrade the runtime, copy the
-  sign-in from another greenhouse, turn the sandbox on. Each greenhouse's
-  **settings** (the sliders button) choose what its helpers may reach on
-  the internet (anywhere, web only, or only the sites you allow), edit
-  that list, and show the sites helpers were turned away from, each with
-  **Allow** and **Dismiss**; All greenhouses says when there are new
-  ones. **Advanced** has the sandbox switch. The
-  same sheet shows where the Claude key is kept and can replace or
-  remove it, hold more Claude accounts that take over when one reaches
-  its usage limit (with the key out of helpers), move it out of every helper (into the site filter) or
-  switch to Claude Console federation, where no key is stored at all.
-  Codex signs in there too: with this Mac's ChatGPT login (or a fresh
-  `codex login` it opens in Terminal), or with an OpenAI API key. So does
-  Gemini: with a Gemini API key from Google AI Studio, which the
-  greenhouse's proxy keeps out of helpers when "Sites you allow" is on.
-  (Google ended free Google-account sign-in for Gemini CLI in June 2026;
-  only Code Assist Standard and Enterprise accounts can still sign in that
-  way.) When Gemini asks before running a command, the helper's chat shows
-  the command with **Allow once** and **Decline**.
+- **A greenhouse from a file someone sent you**: Add greenhouse → **A file someone sent you**, pick the file in Finder, choose and name the greenhouses it holds. The app keeps its own copy (0600, in its folder under Application Support), so none of your own settings files change and no Terminal is needed; it says who the file logs in as. A name this Mac already uses gets its own in the copy. A sent file is treated as untrusted: it must carry its certificates or token inside; one that would run a program to sign in, read other files on this Mac, use a proxy or skip the certificate check is refused. Removing the last greenhouse from a file deletes the copy.
+- **All greenhouses** (at the bottom of the greenhouse menu in the top
+  bar; **Back** returns to where you were) lists every greenhouse with
+  where it runs, how it stands, its helpers and its disk, with
+  **Add greenhouse** at the top. What needs a look in one (an update,
+  refused sites, a sign-in missing, a full disk, a helper that can't
+  start, old containers left over from restarts with a **Clean up**
+  button) is behind the bell on its row. Click a row for its page.
 - **The look.** Quiet graphite: neutral surfaces, with green only for
   working, amber only for needs you and red only for trouble; one type
   scale. A helper has three tabs, **Chat**, **Changes** and **Files**; its
@@ -214,18 +200,60 @@ it, and a thin line at the bottom.
   clicks every button on every screen with a slow backend and fails if
   any work runs without saying so.
 - **A greenhouse's page.** The button beside the greenhouse menu, or a
-  greenhouse's name on All greenhouses or the Map, opens its own page
-  (**Back** returns to where you came from): how busy its computer is (processor, memory,
-  disk) and its helpers with what each uses. What needs a look (an
-  update, refused sites, a helper whose software won't download or keeps
-  crashing, old containers left over from restarts with a **Clean up**
-  button) is behind the greenhouse's **bell**, on its page and its row on
-  All greenhouses: a count of the unread ones, and a list that drops down
-  when clicked. **New** there starts a helper or a run in this greenhouse. **Delete greenhouse**
-  (last on the Advanced tab, for a greenhouse on this Mac) deletes its virtual machine with every helper
-  in it, after you type the greenhouse's name; **Remove** (for a greenhouse on
-  another computer) only takes it out of the app, and its helpers keep
-  running there.
+  greenhouse's name on All greenhouses or the Map, opens its own page.
+  One bar runs across its top: **Back** (to where you came from), the
+  greenhouse's name and how it stands, its tabs, and how long ago the page
+  was read ("Read 12 s ago") with **Read again**. The tabs:
+  - **Overview**, in two columns. On the left: **Needs a look** (each
+    note with its button); **Its computer**, how busy it is (processor,
+    memory, disk), with **What each helper uses** folded under it; and
+    **What is in it**, how many helpers in each state, **Show them** (the
+    helper list for this greenhouse) and **New** (a helper or a run). On
+    the right, **About it**: where it runs, whether helpers are
+    sandboxed, what they may reach on the internet, whether its runtime is
+    up to date, who uses it, and **Put to sleep** for a greenhouse on this
+    Mac (it asks first while helpers are working).
+  - **Runs**: start and follow runs of several helpers.
+  - **People**: for now, only you. Inviting a person comes later.
+  - **Sign-ins**: how each assistant signs in. Claude: where the key is
+    kept, replace or remove it, more Claude accounts that take over when
+    one reaches its usage limit. Codex: this Mac's ChatGPT login (or a
+    fresh `codex login` it opens in Terminal), or an OpenAI API key.
+    Gemini: a Gemini API key from Google AI Studio, which the greenhouse's
+    proxy keeps out of helpers when "Sites you allow" is on. (Google ended
+    free Google-account sign-in for Gemini CLI in June 2026; only Code
+    Assist Standard and Enterprise accounts can still sign in that way.)
+    When Gemini asks before running a command, the helper's chat shows the
+    command with **Allow once** and **Decline**.
+  - **Internet**: what helpers may reach (anywhere, web only, or only the
+    sites you allow), that list, and the sites helpers were turned away
+    from, each with **Allow** and **Dismiss**.
+  - **Advanced**: the sandbox switch, keeping the Claude key out of
+    helpers (in the site filter), Claude Console federation (no key
+    stored at all), the greenhouse's runtime with **Update runtime** (a
+    small amber dot on the page button and on this tab means it's due),
+    and last **Delete greenhouse** (for a greenhouse on this Mac: deletes
+    its virtual machine with every helper in it, after you type its name)
+    or **Remove** (for one on another computer: only takes it out of the
+    app; its helpers keep running there).
+
+  A greenhouse that's asleep or doesn't answer shows a banner in place of
+  the tabs, with **Wake** (on this Mac), **Try again**, and **Delete
+  greenhouse…** or **Remove…**.
+- **Add greenhouse** is a page of its own, from the greenhouse menu (the
+  app opens on it when there's no greenhouse yet). On the left, **Where
+  it lives** (this Mac, another computer, or a file someone sent you) and
+  its **Details**, the rarer ones folded under **Advanced**. On the
+  right, the setup: each step with its time, a progress bar, the time so
+  far and the whole log with **Copy**; a first connection to another
+  computer asks here to trust it. You can leave the page while setup
+  runs: the line at the bottom of the window says **Setting up …** and
+  brings the page back when clicked. If setup finishes, stops or needs
+  you while you're away, that line says so until you've looked. When it
+  finishes: **Start a helper**, **Add another** or **Later** (and **Sign
+  in with Claude** if you chose that); when it stops, the step that
+  failed says why and **Try again** runs it again with what the form
+  holds now.
 - **Dialogs** close with a click outside them, Esc or Cancel; if you've
   typed something, the app asks before throwing it away.
 - **Notifications** when a helper starts waiting for you, and the count on
@@ -264,8 +292,8 @@ it, and a thin line at the bottom.
   addresses go through it, and only while it's signed in; everything else,
   including the Tailscale app's own routes, is untouched. Nothing listens
   on the internet. Its state lives in `~/Library/Application
-  Support/Tiny Systems/tailscale`; **Sign out** logs the node out and
-  deletes it. Login links and keys are never written to the log.
+  Support/Tiny Systems/tailscale`; **Sign out** takes the app off the
+  tailnet and deletes that state. Login links and keys are never written to the log.
 - **Updates.** The app updates itself with
   [Sparkle](https://sparkle-project.org): it checks once a day, shows
   what's new, and installs when you say so, or by itself the next time
@@ -280,12 +308,12 @@ it, and a thin line at the bottom.
 **On this Mac:** the app creates an Ubuntu VM with [Lima](https://lima-vm.io),
 which comes inside the app, and sets everything up in it. No folders from
 your Mac are shared into the VM. Several can run side by side. VMs don't
-start with the Mac, so a stopped one shows **Start VM**.
+start with the Mac, so a stopped one shows **Wake**.
 
 **On another computer:** give it a Linux computer's address and SSH access.
 The app checks the machine (warning when the disk is small), installs k3s
-and the gVisor sandbox, adds the cluster to `~/.kube/config` (keeping a
-backup), installs tiny's runtime with the egress allow-list on, and signs
+and the gVisor sandbox, saves the connection to it in this Mac's
+`~/.kube/config` (keeping a backup), installs tiny's runtime with the egress allow-list on, and signs
 helpers in: with a Claude key you paste (a `claude setup-token` from a
 Claude subscription, or a Console API key), or the sign-in of another
 greenhouse. The key goes straight into the greenhouse, into the model gateway when
@@ -296,9 +324,9 @@ What it's careful about:
 - Your SSH agent and `~/.ssh` keys are used. An unknown host key is shown
   for you to confirm before anything runs; a changed one is refused.
 - A sudo password, when one is needed, is used once and never stored.
-- The machine's kubeconfig is rebuilt from only the CA and client
-  certificate. A kubeconfig that asks to run a program, skips TLS checks
-  or names a proxy is never copied to this Mac.
+- The connection saved on this Mac is rebuilt from only the machine's CA
+  and client certificate. One that asks to run a program, skips TLS
+  checks or names a proxy is never copied to this Mac.
 - Running it again on the same machine keeps what's there.
 
 **Over your tailnet, with no public ports.** Under **Advanced**, a
@@ -306,7 +334,7 @@ What it's careful about:
 one-off is best) joins the computer to your tailnet during setup:
 Tailscale is installed with its official script, brought up with the
 key, and the greenhouse is set up at the computer's tailnet address (k3s's
-certificate names it; the kubeconfig points at it). The key reaches the
+certificate names it, and this Mac connects there). The key reaches the
 computer on stdin into a private temporary file that `tailscale up
 --auth-key=file:` reads and that is deleted right after; it is never in a
 command line, the log or an event, and never stored. Setup checks this

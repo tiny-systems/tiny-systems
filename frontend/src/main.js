@@ -196,7 +196,7 @@ const state = {
   focus: 'list',       // helpers view: the list fills the window, or one item (helper, channel, conversation on this Mac) does
   macSel: null,        // a conversation on this Mac open in the pane: { dir, agent, name, recent }
   garden: null,        // key of the garden whose page is open, on the Gardens view
-  gardenTab: 'overview', // that page's tab: overview | assistants | internet | advanced
+  gardenTab: 'overview', // that page's tab: overview | runs | people | assistants (Sign-ins) | internet | advanced
   monitor: {},         // garden key -> { m: fleet.Monitor, at } or { err, at }
   targets: [],
   fleets: {},          // garden key -> Fleet
@@ -237,7 +237,8 @@ const gardenName = (t) => (t ? title(t.name) : '');
 
 // activity shows work whose button has gone (a menu item, a dialog that
 // closed) in the footer line until promise r settles, with how long it has
-// run. Quick work never shows. It returns r.
+// run. Quick work never shows. It returns r. (Setup's own item, which
+// opens its page and outlives the work, is setupFoot's.)
 const work = []; // what the footer line shows under way, oldest first
 let workTick = 0;
 function activity(label, r) {
@@ -271,12 +272,12 @@ function renderWork() {
     more.type = 'button';
     more.onclick = (e) => {
       e.stopPropagation();
-      openMenu(more, work.slice(1).map((w) => [[w.label, elapsedOf(w)].filter(Boolean).join(' · '), 'foot-menu-item']));
+      openMenu(more, work.slice(1).map((w) => [[w.label, w.busy === false ? '' : elapsedOf(w)].filter(Boolean).join(' · '), 'foot-menu-item', w.open]));
     };
     parts.push(more);
   }
   box.replaceChildren(...parts);
-  if (!workTick) workTick = setInterval(() => { for (const w of work) w.secs.textContent = elapsedOf(w); }, 1000);
+  if (!workTick) workTick = setInterval(() => { for (const w of work) w.secs.textContent = w.busy === false ? '' : elapsedOf(w); }, 1000);
 }
 
 function toast(text, bad = false) {
@@ -625,10 +626,14 @@ $('#gh-switch').onclick = (e) => {
 $('#gh-page').onclick = () => { const t = workspaceTarget(); if (t) openGarden(t); };
 $('#gv-back').onclick = () => goBack();
 
-// addGreenhouse opens Add greenhouse over All greenhouses.
+// addGreenhouse opens the Add greenhouse page; its Back returns to where
+// it was opened from. A setup under way shows there, not an empty form.
 function addGreenhouse() {
-  allGreenhouses();
-  return stepWhere();
+  closeSwitcher();
+  if (state.view === 'add') return;
+  markFrom();
+  state.garden = null;
+  setView('add');
 }
 
 // allGreenhouses opens the page that lists every greenhouse; its Back
@@ -945,6 +950,10 @@ async function shown(key) {
     renderMap();
   } else if (state.view === 'requests') {
     renderRequests();
+  } else if (state.garden === key && !!state.fleets[key]?.error !== ($('#gp').dataset.asleep === '1')) {
+    // The greenhouse on the page stopped or started answering: its page
+    // changes shape (banner, no tabs), whichever tab was open.
+    renderGardens();
   } else if (state.garden && state.gardenTab === 'runs') {
     refreshRuns(state.garden);
   } else if (!state.garden || state.gardenTab === 'overview') {
@@ -2237,8 +2246,9 @@ async function loadStartup(r) {
 }
 
 /* What a starting helper is doing: four stages a person recognizes, then,
-   one click away, what Kubernetes recorded about its pod and the first
-   lines it printed. */
+   one click away, what the greenhouse recorded about it and the first
+   lines it printed. Its internal name (pod and node) stays as .tech, for
+   support. */
 function startupEl(r) {
   const su = state.startup;
   const d = su.for === `${r.key}/${r.name}` ? su.data : null;
@@ -2277,15 +2287,20 @@ function startupEl(r) {
       const ul = el('ul', 'su-events');
       for (const e of events) {
         const li = el('li', e.warning ? 'warn' : '');
-        li.append(el('time', '', new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })), el('span', '', e.text));
+        li.append(el('time', '', new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })), el('span', 'tech', e.text));
         ul.append(li);
       }
-      more.append(el('div', 'su-sub', 'From Kubernetes'), ul);
+      more.append(el('div', 'su-sub', 'From the greenhouse'), ul);
     }
     if (log.length) {
-      more.append(el('div', 'su-sub', `Output of ${d.logFrom || 'the helper'}`), el('pre', 'su-log', log.join('\n')));
+      more.append(el('div', 'su-sub', `Output of ${d.logFrom || 'the helper'}`), el('pre', 'su-log tech', log.join('\n')));
     }
-    if (d.pod) more.append(el('div', 'su-pod', `Pod ${d.pod}${d.node ? ` on ${d.node}` : ''}`));
+    if (d.pod) {
+      const at = el('div', 'su-pod', 'Where it runs: ');
+      at.append(el('span', 'tech', d.pod));
+      if (d.node) at.append(' on ', el('span', 'tech', d.node));
+      more.append(at);
+    }
     box.append(more);
   }
   return box;
@@ -4122,7 +4137,7 @@ async function deleteGarden(g, f, btn) {
 // place you see what you're authorizing. A custom container image or user
 // gets a warning; parameters the app doesn't know are shown as they are.
 const ACTION_LABELS = {
-  exposePort: { title: (p) => `Open port ${p.port || '?'}`, fields: { port: 'Port', name: 'Name', pod: 'Pod', session: 'Helper' } },
+  exposePort: { title: (p) => `Open port ${p.port || '?'}`, fields: { port: 'Port', name: 'Name', pod: 'Where it runs', session: 'Helper' } },
   createSession: { title: () => 'Start another helper', fields: { task: 'Task', repo: 'Project', image: 'Container image', cpu: 'CPUs', memory: 'Memory', user: 'Runs as user', name: 'Name' } },
   enableFeature: { title: (p) => `Turn on ${p.feature || 'a feature'}`, fields: { feature: 'Feature' } },
 };
@@ -5166,7 +5181,7 @@ function ask({ title, body, ok, keep = 'Keep', type = '' }) {
 
 async function dismiss(d) {
   const c = $('#confirm-dialog');
-  if (d.dataset.lock || (d !== c && c.open)) return;
+  if (d !== c && c.open) return;
   if (d._snap != null && fieldsOf(d) !== d._snap) {
     const yes = await ask({ title: 'Discard what you entered?', body: 'Closing this window loses it.', ok: 'Discard', keep: 'Keep editing' });
     if (!yes) return;
@@ -5403,7 +5418,7 @@ function gardenRow(g, f, h, gs, checking = false) {
   const title = el('button', 'glink', gardenName(t));
   title.title = `Open ${gardenName(t)}`;
   title.onclick = () => openGarden(t);
-  name.append(title, el('span', '', g.where || t.context));
+  name.append(title, g.where ? el('span', '', g.where) : el('span', 'tech', t.context));
   const status = el('div', 'cell');
   const waking = [...running.keys()].some((k) => k.startsWith(`${keyOf(t)}|`) && k.endsWith('|Wake'));
   // No answer yet (just launched, still connecting): neither awake nor
@@ -5580,7 +5595,9 @@ function closeNotes() { const p = $('#notif-pop'); if (p) p.hidden = true; }
 document.addEventListener('click', (e) => { const p = $('#notif-pop'); if (p && !p.hidden && !p.contains(e.target)) closeNotes(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeNotes(); });
 
-/* A garden's own page: its machine, what's wrong, and its helpers. */
+/* A garden's own page: one sub-bar (Back, its name and state, its tabs,
+   how fresh it is), then the tab. Overview: what needs a look, its
+   computer, what is in it, and an About column. */
 
 // pageBack is a page's "‹ Back": to where the page was opened from.
 function pageBack() {
@@ -5593,17 +5610,97 @@ function pageBack() {
   return b;
 }
 
+// The page redraws on every refresh while Overview is open. A redraw
+// between press and release would replace the pressed button and lose
+// the click, so while a press is under way the new page waits, as the
+// list and the pane do, and goes in on release if it still fits.
+let gpPressed = false, gpPending = null;
+function drawPage(key, nodes) {
+  if (gpPressed) { gpPending = { key, tab: state.gardenTab, nodes }; return; }
+  gpPending = null;
+  $('#gp').replaceChildren(...nodes);
+}
+$('#gp').addEventListener('pointerdown', () => { gpPressed = true; });
+const releasePage = () => {
+  if (!gpPressed) return;
+  gpPressed = false;
+  setTimeout(() => {
+    const p = gpPending;
+    if (!p || gpPressed) return;
+    gpPending = null;
+    if (state.view === 'gardens' && state.garden === p.key && state.gardenTab === p.tab) $('#gp').replaceChildren(...p.nodes);
+  }, 0);
+};
+window.addEventListener('pointerup', releasePage, true);
+window.addEventListener('pointercancel', releasePage, true);
+window.addEventListener('blur', releasePage);
+
+// readAgo says how long ago the page's facts were read.
+function readAgo(at) {
+  const s = Math.max(0, Math.floor((Date.now() - at) / 1000));
+  return s < 5 ? 'Read just now' : s < 60 ? `Read ${s} s ago` : `Read ${Math.floor(s / 60)} min ago`;
+}
+setInterval(() => {
+  const r = document.getElementById('gp-read');
+  if (r?.dataset.at) r.textContent = readAgo(Number(r.dataset.at));
+}, 1000);
+
+// gpBar is a greenhouse page's one sub-bar. at is when what the page
+// shows was read (none while it's first being read).
+function gpBar(g, asleep, gs, at) {
+  const t = g.target;
+  const key = keyOf(t);
+  const bar = el('header', 'gp-bar');
+  const name = el('h1', 'gp-name', gardenName(t));
+  name.title = gardenName(t);
+  const waking = [...running.keys()].some((k) => k.startsWith(`${key}|`) && k.endsWith('|Wake'));
+  const pill = el('span', 'pill' + (asleep ? ' off' : ''), waking ? 'Waking…' : asleep ? (g.local ? 'Asleep' : 'Unreachable') : 'Awake');
+  if (waking) pill.setAttribute('aria-busy', 'true');
+  bar.append(pageBack(), glyph(asleep ? 'rest' : 'grow', 18), name, pill);
+  if (asleep) return bar;
+  bar.append(gardenTabs(t, gs), el('span', 'gp-bar-fill'));
+  const read = el('span', 'gp-read');
+  read.id = 'gp-read';
+  if (at) { read.dataset.at = String(at); read.textContent = readAgo(at); }
+  const again = el('button', 'btn small', 'Read again');
+  again.id = 'gp-reread';
+  again.type = 'button';
+  again.title = `Read ${gardenName(t)} again`;
+  again.onclick = () => run(null, () => rereadGarden(g));
+  bar.append(read, again);
+  return bar;
+}
+
+// rereadGarden reads a greenhouse's health, settings and computer again
+// now, then redraws its page if it's still open.
+async function rereadGarden(g) {
+  const t = g.target;
+  const key = keyOf(t);
+  let h = null;
+  let gs = null;
+  try { h = await App.Health(t); } catch { /* unreachable: the page says so */ }
+  if (h) { try { gs = await App.GardenSettings(t); } catch { /* its tabs say so */ } }
+  state.health[key] = { h, gs, at: Date.now() };
+  try { state.monitor[key] = { m: await App.Monitor(t), at: Date.now() }; } catch (e) { state.monitor[key] = { err: friendly(e), at: Date.now() }; }
+  if (state.view === 'gardens' && state.garden === key) await renderGardens();
+}
+
 async function renderGardenPage(g) {
   const t = g.target;
   const key = keyOf(t);
   const f = state.fleets[key];
   const asleep = !!f?.error || vmStopped(g);
-  // Nothing read for this greenhouse yet: show its page at once, saying
-  // it's reading, rather than leave the click looking ignored.
+  // A greenhouse that isn't answering shows Overview, and does when it
+  // answers again: the tab it was on may have nothing to show.
+  if (asleep) state.gardenTab = 'overview';
+  // Nothing read for this greenhouse yet: show its page at once, its bar
+  // as it will stay, saying it's reading, rather than leave the click
+  // looking ignored.
   const shownFor = $('#gp').dataset.key;
   if (shownFor !== key && (!state.health[key] || (!asleep && !state.monitor[key]))) {
-    const h1 = el('h1', '', gardenName(t));
-    $('#gp').replaceChildren(pageBack(), h1, pageLoading('Reading this greenhouse…'));
+    const body = el('div', 'gp-body');
+    body.append(pageLoading('Reading this greenhouse…'));
+    drawPage(key, [gpBar(g, asleep, state.health[key]?.gs, 0), body]);
   }
   $('#gp').dataset.key = key;
   const hh = await gardenHealth(g);
@@ -5613,87 +5710,78 @@ async function renderGardenPage(g) {
     state.monitor[key] = mo;
   }
   if (state.view !== 'gardens' || state.garden !== key) return; // left meanwhile
+  $('#gp').dataset.asleep = asleep ? '1' : '';
   const m = asleep ? null : mo?.m;
   const rows = (f?.rows || []).map((r) => ({ ...r, key, kind: plantKind(r) }));
-  const out = [];
+  const tab = state.gardenTab;
+  const body = el('div', 'gp-body');
+  const draw = (gs) => {
+    // Overview shows the computer's numbers too: it is as fresh as the
+    // older of the two reads.
+    const at = tab === 'overview' && !asleep && mo ? Math.min(hh.at, mo.at) : hh.at;
+    const bar = gpBar(g, asleep, gs, at);
+    const unread = tab === 'overview' ? [] : unreadNotes(t, notes);
+    if (unread.length) bar.querySelector('.gp-tab')?.append(el('span', 'gp-badge' + (unread.some((n) => n.classList.contains('bad')) ? ' bad' : ''), String(unread.length)));
+    drawPage(key, [bar, body]);
+  };
 
-  out.push(pageBack());
-
-  // One left edge: the name with its glyph, the facts under it, one
-  // primary action on the right. What needs a look is a list at the top
-  // of Overview, counted on its tab, not a bell beside the button.
-  const head = el('header', 'gp-head');
-  const who = el('div', 'gp-who');
-  const title = el('div', 'gp-title');
-  title.append(glyph(asleep ? 'rest' : 'grow', 20), el('h1', '', gardenName(t)));
-  const facts = el('div', 'gp-facts');
-  facts.append(el('span', 'fact', g.where || t.context));
-  const waking = [...running.keys()].some((k) => k.startsWith(`${key}|`) && k.endsWith('|Wake'));
-  const pill = el('span', 'pill' + (asleep ? ' off' : ''), waking ? 'Waking…' : asleep ? (g.local ? 'Asleep' : 'Unreachable') : 'Awake');
-  if (waking) pill.setAttribute('aria-busy', 'true');
-  facts.append(pill);
-  if (!asleep && hh.h) facts.append(sandboxFact(hh.h.sandbox ? 'fact on' : 'fact', hh.h.sandbox));
-  const mode = hh.gs?.egress?.mode;
-  if (!asleep && EGRESS[mode]) facts.append(el('span', 'fact', `Internet: ${EGRESS[mode][0].toLowerCase()}`));
-  who.append(title, facts);
-  const acts = el('div', 'gp-acts');
-  if (asleep && g.local) {
-    const b = el('button', 'btn primary', 'Wake');
-    b.onclick = () => { pill.textContent = 'Waking…'; pill.setAttribute('aria-busy', 'true'); return run(`${gardenName(t)} is awake`, () => App.StartVM(t.context)); };
-    acts.append(b);
-  }
-  if (!asleep) {
-    const nw = newButton('btn primary', t);
-    acts.append(nw);
-  }
-  if (asleep) {
-    // Advanced isn't reachable while asleep: an unreachable garden can
-    // still be removed from here.
-    const del = el('button', 'btn ghost danger-text', g.local ? 'Delete greenhouse…' : 'Remove…');
-    del.onclick = () => deleteGarden(g, f, del);
-    acts.append(del);
-  }
-  head.append(who, acts);
-  out.push(head);
-
-  const tab = asleep ? 'overview' : state.gardenTab;
   let gs = hh.gs;
+  let notes = [];
   if (tab !== 'overview' && !gs) {
-    try { gs = hh.gs = await App.GardenSettings(t); } catch (e) { out.push(el('div', 'gv-note', `Couldn’t read this greenhouse’s settings: ${friendly(e)}`)); $('#gp').replaceChildren(...out); return; }
+    try { gs = hh.gs = await App.GardenSettings(t); } catch (e) { body.append(el('div', 'gv-note', `Couldn’t read this greenhouse’s settings: ${friendly(e)}`)); draw(gs); return; }
   }
   if (tab === 'internet') markRefusalsSeen(t, gs);
-  const notes = asleep ? [] : gardenNotes(g, f, hh.h, gs, () => renderGardens(), m);
+  if (!asleep) notes = gardenNotes(g, f, hh.h, gs, () => renderGardens(), m);
+
   if (asleep) {
-    const n = el('div', 'gp-notes');
-    n.append(el('div', 'gv-note', g.local ? 'This greenhouse’s computer is asleep. Wake it to see and start helpers.' : `Can’t reach this greenhouse: ${f.error}`));
+    // Not answering: what's wrong, and what can be done from here. Its
+    // tabs can't be read, so Remove is here rather than on Advanced.
+    const n = el('div', 'gp-notes gp-asleep');
+    n.append(el('div', 'gv-note', g.local ? 'This greenhouse’s computer is asleep. Wake it to see and start helpers.' : `Can’t reach this greenhouse: ${f?.error || 'its computer is off'}`));
+    const acts = [];
+    if (g.local) {
+      const b = el('button', 'btn small primary', 'Wake');
+      b.onclick = () => {
+        const pill = $('#gp .gp-bar .pill');
+        if (pill) { pill.textContent = 'Waking…'; pill.setAttribute('aria-busy', 'true'); }
+        return run(`${gardenName(t)} is awake`, () => App.StartVM(t.context));
+      };
+      acts.push(b);
+    }
     // After a network change (a Tailscale share accepted, a VPN joined):
     // ask again now instead of waiting for the next check.
-    n.append(gsRow(gsBtn('Try again', () => run(null, async () => {
+    acts.push(gsBtn('Try again', () => run(null, async () => {
       try { await App.Retry(t); toast(`${gardenName(t)} answers`); } catch (e) { toast(`Still can’t reach ${gardenName(t)}: ${friendly(e)}`, true); }
       await refresh();
       renderGardens();
-    }))));
-    out.push(n);
-  }
-  if (!asleep) {
-    const tabs = gardenTabs(t, gs);
-    const unread = tab === 'overview' ? [] : unreadNotes(t, notes);
-    if (unread.length) tabs.querySelector('.gp-tab')?.append(el('span', 'gp-badge' + (unread.some((n) => n.classList.contains('bad')) ? ' bad' : ''), String(unread.length)));
-    out.push(tabs);
+    })));
+    const del = el('button', 'btn small ghost danger-text', g.local ? 'Delete greenhouse…' : 'Remove…');
+    del.onclick = () => deleteGarden(g, f, del);
+    acts.push(del);
+    n.append(gsRow(...acts));
+    body.append(n);
+    draw(gs);
+    return;
   }
   if (tab === 'runs') {
-    out.push(runsTab(t));
-    $('#gp').replaceChildren(...out);
+    body.append(runsTab(t));
+    draw(gs);
+    return;
+  }
+  if (tab === 'people') {
+    body.append(el('p', 'gp-lead gp-people', 'Only you. Inviting a person comes later.'));
+    draw(gs);
     return;
   }
   if (tab !== 'overview') {
     const mac = tab === 'assistants' ? await readMacLogins() : null;
     if (state.view !== 'gardens' || state.garden !== key || state.gardenTab !== tab) return;
-    out.push(tab === 'assistants' ? assistantsTab(t, gs, mac) : tab === 'internet' ? internetTab(t, gs) : advancedTab(t, gs, hh.h, g, f));
-    $('#gp').replaceChildren(...out);
+    body.append(tab === 'assistants' ? assistantsTab(t, gs, mac) : tab === 'internet' ? internetTab(t, gs) : advancedTab(t, gs, hh.h, g, f));
+    draw(gs);
     return;
   }
 
+  const main = el('div', 'gp-main');
   // What needs a look, read as soon as it's shown.
   if (notes.length) {
     const sec = gpSection('Needs a look');
@@ -5701,14 +5789,14 @@ async function renderGardenPage(g) {
     const list = el('div', 'gp-notes');
     list.append(...notes);
     sec.append(list);
-    out.push(sec);
+    main.append(sec);
     markNotesRead(t, notes);
   }
 
-  // The machine(s).
-  if (m?.nodes?.length) {
-    const sec = gpSection(m.nodes.length === 1 ? 'Its computer' : 'Its computers');
-    for (const n of m.nodes) {
+  // The machine(s), and what each helper takes of it, folded away.
+  if (m?.nodes?.length || (m && rows.length)) {
+    const sec = gpSection((m.nodes || []).length > 1 ? 'Its computers' : 'Its computer');
+    for (const n of m.nodes || []) {
       const card = el('div', 'gp-node gp-strip');
       if (m.nodes.length > 1) card.append(el('div', 'gp-node-name', n.name + (n.ready ? '' : ' (not ready)')));
       const meters = el('div', 'gp-meters');
@@ -5720,52 +5808,111 @@ async function renderGardenPage(g) {
       card.append(meters);
       sec.append(card);
     }
-    out.push(sec);
-  } else if (mo?.err && !asleep) {
-    out.push(el('div', 'gv-note', `Couldn’t read how busy it is: ${mo.err}`));
+    if (rows.length) sec.append(helperUses(key, rows, m));
+    main.append(sec);
+  } else if (mo?.err) {
+    main.append(el('div', 'gv-note', `Couldn’t read how busy it is: ${mo.err}`));
   }
 
-  // Its helpers.
-  if (!asleep) {
-    const sec = gpSection(rows.length ? `Helpers · ${rows.length}` : 'Helpers');
-    const counts = {};
-    for (const r of rows) counts[r.kind] = (counts[r.kind] || 0) + 1;
-    const sum = el('div', 'gp-counts');
-    for (const k of ['grow', 'wait', 'ask', 'seed', 'wake', 'rest', 'sleep', 'fail', 'done']) {
-      if (!counts[k]) continue;
-      const c = el('span', `gp-count k-${k}`);
-      c.append(glyph(k, 14), `${counts[k]} ${STATE[k].toLowerCase()}`);
-      sum.append(c);
-    }
-    if (rows.length) { const h2 = sec.querySelector('h2'); const line = el('div', 'gp-sec-head'); h2.replaceWith(line); line.append(h2, sum); }
-    if (!rows.length) {
-      const e = el('div', 'gp-empty');
-      e.append(el('p', '', 'No helpers here yet.'));
-      e.append(newButton('btn primary', t));
-      sec.append(e);
-    } else {
-      const tbl = el('div', 'gp-helpers');
-      const hd = el('div', 'gp-hrow gp-hhead');
-      hd.append(el('span'), el('span', '', 'Helper'), el('span', '', 'Processor'), el('span', '', 'Memory'), el('span', '', 'Workspace'));
-      tbl.append(hd);
-      for (const r of rows) {
-        const u = m?.helpers?.[r.name];
-        const line = el('button', 'gp-hrow');
-        line.onclick = () => openHelper(key, r.name);
-        const nm = el('span', 'gp-hname');
-        const what = r.kind === 'seed' ? cap(r.stage || u?.stage || 'Starting') : r.kind === 'grow' ? (r.title || STATE.grow) : r.kind === 'wait' ? (r.title || '') : STATE[r.kind] + (r.title ? ` · ${r.title}` : '');
-        nm.append(el('b', '', helperName(r.name)), el('span', '', what));
-        line.append(glyph(r.kind, 18, { tile: true }), nm,
-          el('span', 'gp-num', u ? fmtCores(u.cpu) : '—'),
-          el('span', 'gp-num', u ? fmtGB(u.memGB) : '—'),
-          el('span', 'gp-num', u ? fmtGB(u.diskGB) : '—'));
-        tbl.append(line);
-      }
-      sec.append(tbl);
-    }
-    out.push(sec);
+  // What is in it: counted here, listed on the helpers list.
+  const what = gpSection('What is in it');
+  const counts = {};
+  for (const r of rows) counts[r.kind] = (counts[r.kind] || 0) + 1;
+  const line = el('div', 'gp-counts');
+  line.append(el('b', '', rows.length ? `${rows.length} helper${rows.length === 1 ? '' : 's'}` : 'No helpers here yet'));
+  for (const k of ['grow', 'wait', 'ask', 'seed', 'wake', 'rest', 'sleep', 'fail', 'done']) {
+    if (!counts[k]) continue;
+    const c = el('span', `gp-count k-${k}`);
+    c.append(glyph(k, 14), `${counts[k]} ${STATE[k].toLowerCase()}`);
+    line.append(c);
   }
-  $('#gp').replaceChildren(...out);
+  const acts = [];
+  if (rows.length) {
+    const show = el('button', 'btn small', 'Show them');
+    show.type = 'button';
+    show.title = `${gardenName(t)}’s helpers, on the helpers list`;
+    show.onclick = () => goToList(t);
+    acts.push(show);
+  }
+  acts.push(newButton(rows.length ? 'btn small' : 'btn small primary', t));
+  what.append(line, gsRow(...acts));
+  main.append(what);
+
+  const cols = el('div', 'gp-cols');
+  cols.append(main, gpAbout(g, hh.h, gs, rows));
+  body.append(cols);
+  draw(gs);
+}
+
+// helperUses is what each helper takes of the computer: processor,
+// memory and workspace, folded away under the meters. Each row opens
+// its helper.
+function helperUses(key, rows, m) {
+  const box = el('details', 'gp-uses');
+  box.append(el('summary', '', 'What each helper uses'));
+  const tbl = el('div', 'gp-helpers');
+  const hd = el('div', 'gp-hrow gp-hhead');
+  hd.append(el('span'), el('span', '', 'Helper'), el('span', '', 'Processor'), el('span', '', 'Memory'), el('span', '', 'Workspace'));
+  tbl.append(hd);
+  for (const r of rows) {
+    const u = m?.helpers?.[r.name];
+    const line = el('button', 'gp-hrow');
+    line.type = 'button';
+    line.onclick = () => openHelper(key, r.name);
+    const nm = el('span', 'gp-hname');
+    const what = r.kind === 'seed' ? cap(r.stage || u?.stage || 'Starting') : r.kind === 'grow' ? (r.title || STATE.grow) : r.kind === 'wait' ? (r.title || '') : STATE[r.kind] + (r.title ? ` · ${r.title}` : '');
+    nm.append(el('b', '', helperName(r.name)), el('span', '', what));
+    line.append(glyph(r.kind, 18, { tile: true }), nm,
+      el('span', 'gp-num', u ? fmtCores(u.cpu) : '—'),
+      el('span', 'gp-num', u ? fmtGB(u.memGB) : '—'),
+      el('span', 'gp-num', u ? fmtGB(u.diskGB) : '—'));
+    tbl.append(line);
+  }
+  box.append(tbl);
+  // Folded or open, it stays as it was across the page's redraws.
+  box.open = !!helperUses.open[key];
+  box.addEventListener('toggle', () => { helperUses.open[key] = box.open; });
+  return box;
+}
+helperUses.open = {};
+
+// gpAbout is Overview's right column: where the greenhouse runs, how
+// safe and how open it is, its runtime, who uses it, and putting its
+// computer to sleep when it's on this Mac.
+function gpAbout(g, h, gs, rows) {
+  const t = g.target;
+  const box = el('aside', 'gp-about');
+  box.append(el('h2', '', 'About it'));
+  const facts = el('dl', 'gp-about-facts');
+  const fact = (k, v) => {
+    const r = el('div', 'gp-fact');
+    const dd = el('dd');
+    dd.append(v);
+    r.append(el('dt', '', k), dd);
+    facts.append(r);
+  };
+  // With no place known, the connection's own name says it (.tech).
+  fact('Where', g.where || el('span', 'tech', t.context));
+  fact('Safety', h ? sandboxFact(h.sandbox ? 'fact on' : 'fact', h.sandbox) : '—');
+  const mode = gs?.egress?.mode;
+  fact('Internet', EGRESS[mode] ? EGRESS[mode][0] : '—');
+  const v = (x) => `tiny ${x.replace(/^v/, '')}`;
+  const behind = h && (h.runtimeOutdated || (h.runtimeMissing || []).length);
+  fact('Runtime', !h ? '—' : behind ? `Update available${h.runtimeVersion ? ` (${v(h.runtimeVersion)})` : ''}` : h.runtimeVersion ? `Up to date: ${v(h.runtimeVersion)}` : 'Up to date');
+  fact('People', 'Only you');
+  box.append(facts);
+  if (g.local) {
+    const working = rows.filter((r) => r.kind === 'grow' || r.kind === 'seed').length;
+    const b = el('button', 'btn small', 'Put to sleep');
+    b.type = 'button';
+    b.title = 'Stop this greenhouse’s computer on this Mac until you wake it';
+    b.onclick = async () => {
+      if (working && !(await ask({ title: `Put ${gardenName(t)} to sleep?`, body: `Its computer stops, and ${working === 1 ? 'the helper' : `the ${working} helpers`} working now stop with it until you wake it.`, ok: 'Put to sleep', keep: 'Keep it awake' }))) return;
+      return run(`${gardenName(t)} is asleep`, async () => { await App.StopVM(t.context); await readGardens(); });
+    };
+    box.append(gsRow(b));
+  }
+  return box;
 }
 
 function gpSection(title) {
@@ -5776,14 +5923,14 @@ function gpSection(title) {
 
 // meter is one labelled bar: used of total, worded by say. Unknown
 // numbers (-1) show a dash.
-// A garden's disk warns below 15% free: Kubernetes stops starting
-// helpers (and may evict some) at about 10–15% free.
+// A garden's disk warns below 15% free: the greenhouse stops starting
+// helpers (and may stop some) at about 10–15% free.
 const DISK_WARN_USED = 0.85;
 const diskLow = (n) => n.diskTotalGB > 0 && 1 - n.diskFreeGB / n.diskTotalGB > DISK_WARN_USED;
 function diskSay(n) {
   if (n.diskPressure) return 'Out of disk: new helpers can’t start until space is freed. Clean up old containers on the greenhouse page.';
-  if (diskLow(n)) return 'Getting low: below about 10% free, Kubernetes stops starting helpers. Clean up old containers on the greenhouse page.';
-  return 'Plenty of room. Kubernetes stops starting helpers only below about 10–15% free.';
+  if (diskLow(n)) return 'Getting low: the greenhouse stops starting helpers below about 10% free. Clean up old containers on the greenhouse page.';
+  return 'Plenty of room. The greenhouse stops starting helpers only below about 10–15% free.';
 }
 
 function meter(label, used, total, say, pressure = false, unknown = false) {
@@ -5861,7 +6008,7 @@ const EGRESS = {
 
 /* Garden settings: tabs on the garden's own page */
 
-const GARDEN_TABS = [['overview', 'Overview'], ['runs', 'Runs'], ['assistants', 'Assistants'], ['internet', 'Internet'], ['advanced', 'Advanced']];
+const GARDEN_TABS = [['overview', 'Overview'], ['runs', 'Runs'], ['people', 'People'], ['assistants', 'Sign-ins'], ['internet', 'Internet'], ['advanced', 'Advanced']];
 
 // gardenSettings opens a garden's page on one of its settings tabs.
 function gardenSettings(t, tab = 'assistants') {
@@ -5886,8 +6033,9 @@ function pageLoading(text) {
   return p;
 }
 
+// gardenTabs are a greenhouse page's tabs, in its sub-bar.
 function gardenTabs(t, gs) {
-  const bar = el('div', 'gp-tabs');
+  const bar = el('div', 'gp-tablist');
   bar.setAttribute('role', 'tablist');
   bar.setAttribute('aria-label', `${gardenName(t)} sections`);
   for (const [id, label] of GARDEN_TABS) {
@@ -5904,8 +6052,8 @@ function gardenTabs(t, gs) {
       state.gardenTab = id;
       // The tab answers the click at once; its content follows when read.
       for (const x of bar.children) x.setAttribute('aria-selected', String(x === b));
-      while (bar.nextSibling) bar.nextSibling.remove();
-      bar.after(pageLoading('Loading…'));
+      gpPending = null; // a page held for the press belongs to the old tab
+      $('#gp .gp-body')?.replaceChildren(pageLoading('Loading…'));
       return renderGardens();
     };
     bar.append(b);
@@ -6422,15 +6570,23 @@ async function fedSteps(t, box) {
   const copy = (label, value, what) => gsBtn(label, () => navigator.clipboard?.writeText(value).then(() => toast(`${what} copied`)));
   const row = (name, value) => {
     const r = el('div', 'gs-fed-val');
-    r.append(el('span', 'k', name), el('code', '', value), copy('Copy', value, name));
+    r.append(el('span', 'k', name), el('code', 'tech', value), copy('Copy', value, name));
     return r;
   };
-  const tile = f.public ? 'Kubernetes' : 'Custom OIDC';
+  // The Console's own tile names are kept as the Console shows them
+  // (.tech): the person has to find them there.
+  const tileName = (name) => el('b', 'tech', name);
+  const choose = el('p', '', 'In the Claude Console, open Settings → Workload identity → Connect workload, and choose ');
+  choose.append(tileName(f.public ? 'Kubernetes' : 'Custom OIDC'), '.');
+  let why = el('p', 'hint', 'This greenhouse’s issuer is on the internet, so the Console can fetch its keys itself.');
+  if (!f.public) {
+    why = el('p', 'hint', 'This greenhouse is only reachable on your network, and the ');
+    why.append(tileName('Kubernetes'), ' tile only takes public issuers. ', tileName('Custom OIDC'),
+      ' takes its keys pasted in instead: paste them, and tick the box about being reachable. Anthropic never fetches keys you paste.');
+  }
   box.replaceChildren(...[
-    el('p', '', `In the Claude Console, open Settings → Workload identity → Connect workload, and choose ${tile}.`),
-    el('p', 'hint', f.public
-      ? 'This greenhouse’s issuer is on the internet, so the Console can fetch its keys itself.'
-      : 'This greenhouse is only reachable on your network, and the Kubernetes tile only takes public issuers. Custom OIDC takes its keys pasted in instead: paste them, and tick the box about being reachable. Anthropic never fetches keys you paste.'),
+    choose,
+    why,
     row('Issuer URL', f.issuer),
     row('Subject', f.subject),
     row('Audience', f.audience),
@@ -6445,15 +6601,17 @@ function setView(v) {
   state.view = v;
   renderTop();
   // Gardens and Settings are whole pages: no helper list beside them.
-  $('#app').classList.toggle('gardens', v === 'gardens' || v === 'settings' || v === 'map' || v === 'requests');
+  if (v !== 'add') leaveAdd();
+  $('#app').classList.toggle('gardens', v === 'gardens' || v === 'settings' || v === 'map' || v === 'requests' || v === 'add');
   $('#gardens-view').hidden = v !== 'gardens';
+  $('#add-view').hidden = v !== 'add';
   $('#map-view').hidden = v !== 'map';
   $('#requests-view').hidden = v !== 'requests';
   $('#settings-view').hidden = v !== 'settings';
   // Each section button marks its own view; a greenhouse's page marks
   // the sliders button beside the switcher (renderTop), nothing here.
   for (const b of document.querySelectorAll('.top-btn[data-view]')) b.setAttribute('aria-current', String(b.dataset.view === v));
-  if (v === 'gardens') { closeTerminal(); renderGardens(); } else if (v === 'map') { closeTerminal(); renderMap(); } else if (v === 'requests') { closeTerminal(); renderRequests(); for (const t of state.targets) loadRequests(t, true); } else if (v === 'settings') { closeTerminal(); renderSettings(); } else { renderPane(); }
+  if (v === 'gardens') { closeTerminal(); renderGardens(); } else if (v === 'map') { closeTerminal(); renderMap(); } else if (v === 'requests') { closeTerminal(); renderRequests(); for (const t of state.targets) loadRequests(t, true); } else if (v === 'settings') { closeTerminal(); renderSettings(); } else if (v === 'add') { closeTerminal(); renderAdd(); } else { renderPane(); }
 }
 for (const b of document.querySelectorAll('.top-btn[data-view]')) {
   b.onclick = () => { state.from = null; state.garden = null; setView(b.dataset.view); if (b.dataset.view === 'helpers') showList(); };
@@ -7058,7 +7216,7 @@ function mapZone(t) {
   const top = el('button', 'mv-zone-head');
   top.onclick = () => { const t = targetOf(key); if (t) openGarden(t); };
   const live = runs.filter((r) => r.open).length;
-  top.append(el('b', '', gardenName(t)), el('span', '', `${t.namespace} · ${t.context}`),
+  top.append(el('b', '', gardenName(t)), el('span', '', ghState(t).where),
     el('span', 'mv-zone-count', f?.error ? 'unreachable' : `${(f?.rows || []).length} helpers${runs.length ? ` · ${live ? `${live} voting` : `${runs.length} run${runs.length === 1 ? '' : 's'}`}` : ''}`));
   zone.append(top);
   if (f?.error) return zone;
@@ -7143,16 +7301,19 @@ function mapFound() {
   again.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M19.5 4.5v4h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   again.onclick = () => findGreenhouses();
   const head = el('div', 'gp-sec-head');
-  head.append(el('h2', '', 'Also in your clusters'), again);
+  head.append(el('h2', '', 'Also on your computers'), again);
   sec.append(head);
   const fr = mapState.found;
-  if (!fr) { sec.append(pageLoading('Looking through your clusters for other greenhouses…')); return sec; }
+  if (!fr) { sec.append(pageLoading('Looking on your computers for other greenhouses…')); return sec; }
   const list = fr.found || [];
-  if (!list.length) sec.append(el('p', 'hint', 'No other greenhouses found in the clusters you reach.'));
+  if (!list.length) sec.append(el('p', 'hint', 'No other greenhouses found on the computers you reach.'));
   for (const f of list) {
     const row = el('div', 'mv-found-row');
     const who = el('div');
-    who.append(el('b', '', f.namespace), el('span', '', `${f.context}${f.version ? ` · tiny ${f.version.replace(/^v/, '')}` : ''}${f.helpers >= 0 ? ` · ${f.helpers} helper${f.helpers === 1 ? '' : 's'}` : ''}`));
+    // The connection it was found through is its own name (.tech).
+    const line = el('span');
+    line.append(el('span', 'tech', f.context), `${f.version ? ` · tiny ${f.version.replace(/^v/, '')}` : ''}${f.helpers >= 0 ? ` · ${f.helpers} helper${f.helpers === 1 ? '' : 's'}` : ''}`);
+    who.append(el('b', '', f.namespace), line);
     row.append(who, gsBtn('Add', async (e) => {
       e.target.disabled = true;
       try {
@@ -7165,7 +7326,14 @@ function mapFound() {
     }));
     sec.append(row);
   }
-  for (const [ctx, err] of Object.entries(fr.errors || {})) sec.append(el('p', 'hint warn', `${ctx ? `${ctx}: ` : ''}${err}`));
+  // A computer that didn't answer: its connection name and the raw
+  // reason, kept as they are for support (.tech).
+  for (const [ctx, err] of Object.entries(fr.errors || {})) {
+    const p = el('p', 'hint warn', ctx ? 'Couldn’t look on ' : 'Couldn’t look for other greenhouses');
+    if (ctx) p.append(el('span', 'tech', ctx));
+    p.append(': ', el('span', 'tech', String(err)));
+    sec.append(p);
+  }
   return sec;
 }
 
@@ -7620,10 +7788,9 @@ $('#new-form').onsubmit = async (e) => {
   } catch (err) { toast(friendly(err), true); } finally { ended(); }
 };
 
-/* Add a garden: a short guided flow */
+/* The small dialog for sign-ins and other short questions. */
 
-const wz = { req: null };
-const wizard = (...c) => { const d = $('#wizard'); delete d.dataset.lock; $('#wz').replaceChildren(...c); openModal(d); };
+const wizard = (...c) => { $('#wz').replaceChildren(...c); openModal($('#wizard')); };
 const actionsRow = (...b) => { const a = el('div', 'actions'); a.append(...b); return a; };
 const wbtn = (label, cls, fn) => { const b = el('button', `btn ${cls}`, label); b.type = 'button'; b.onclick = fn; return b; };
 // slug turns whatever name was typed ("Home Garden") into the form
@@ -7714,33 +7881,215 @@ function allowForSignIn(t, agent, hosts, done, back) {
     })));
 }
 
-function stepWhere() {
-  const places = el('div', 'places');
-  const mac = el('button', 'place');
-  mac.type = 'button';
-  mac.append(glyph('grow', 22, { tile: true }), el('b', '', 'This Mac'), el('span', '', 'Quickest to start. Helpers work while the Mac is awake.'));
-  mac.onclick = () => stepDetails('mac');
-  const other = el('button', 'place');
-  other.type = 'button';
-  other.append(glyph('done', 22, { tile: true }), el('b', '', 'Another computer'), el('span', '', 'A computer at home or in the office that stays on. Helpers keep working while you’re away.'));
-  other.onclick = () => stepDetails('remote');
-  const file = el('button', 'place');
-  file.type = 'button';
-  file.append(glyph('ask', 22, { tile: true }), el('b', '', 'A file someone sent you'), el('span', '', 'Join a greenhouse someone else runs, with the file they sent. No Terminal needed.'));
-  file.onclick = () => stepFile();
-  places.append(mac, other, file);
-  wizard(el('h2', '', 'Add a greenhouse'), el('p', 'lead', 'Where should your helpers live?'), places, actionsRow(wbtn('Cancel', 'ghost', () => dismiss($('#wizard')))));
+/* Add a greenhouse: a page under the top bar. Left, where it lives and
+   its details; right, what setup will do, then its steps with their
+   times, progress, elapsed time and the log. Setup can't be stopped, but
+   the page can be left: it carries on in the footer line, which brings
+   the page back. */
+
+const STEPS = [
+  ['vm', 'Create a virtual machine'], ['connect', 'Connect'], ['preflight', 'Check the computer'], ['tailnet', 'Join your tailnet'], ['k3s', 'Install the engine'],
+  ['gvisor', 'Install the sandbox'], ['kubeconfig', 'Save the connection'], ['runtime', 'Set up the greenhouse'], ['credentials', 'Sign helpers in'],
+  ['ports', 'Close public ports'],
+];
+
+// setup is the one setup under way, waiting for a host key, or last
+// finished; null when there is none. Progress is written here first and
+// the page is drawn from it, so leaving the page loses nothing.
+let setup = null;
+// The page's own state: built (its DOM is kept while it's away), where
+// (the place chosen) and filed (a file's greenhouses were added).
+const addPage = { built: false, where: '', filed: false };
+
+// dur says a span of milliseconds as 7s or 2:05.
+function dur(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-/* A greenhouse from a file someone sent you (a kubeconfig): picked in
-   Finder, its greenhouses listed to choose and name, then added and
-   checked: who the file logs in as. The app keeps its own copy. */
-async function stepFile() {
+// renderAdd shows the page: as it was left, or a fresh one.
+function renderAdd() {
+  if (!addPage.built) buildAdd();
+  drawSetup();
+}
+
+// leaveAdd runs as another view opens: a setup that finished well, or a
+// file's greenhouses added, are done with; the next visit starts over,
+// and the page's DOM (what was typed in it) goes now.
+function leaveAdd() {
+  if ((setup?.ok && setup.seen) || addPage.filed) { setup = null; addPage.built = false; $('#add-view').replaceChildren(); }
+  setupFoot();
+}
+
+// setupWord says in a sentence how setup s stands once it isn't running:
+// the footer line and the toast use the same words.
+function setupWord(s) {
+  const name = title(s.req.name);
+  return s.trust ? `${name} needs you: trust its computer` : s.ok ? `${name} is ready` : `Setup of ${name} stopped`;
+}
+
+// setupNews says setup s ended, or stopped to ask, when the page isn't
+// on show to say it.
+function setupNews(s) {
+  if (state.view !== 'add') toast(setupWord(s), !s.ok && !s.trust);
+}
+
+// setupFoot keeps one footer item for the setup from its start until its
+// outcome has been seen on the page: working (spinner, clock), waiting to
+// trust the computer, ready, or stopped. Each opens the page.
+let setupWork = null;
+function setupFoot() {
+  const s = setup;
+  const label = !s ? '' : s.running ? `Setting up ${title(s.req.name)}` : s.trust || !s.seen ? setupWord(s) : '';
+  if (!label) {
+    const i = setupWork ? work.indexOf(setupWork) : -1;
+    if (i >= 0) { work.splice(i, 1); renderWork(); }
+    setupWork = null;
+    return;
+  }
+  // The footer line is drawn again only when the item comes or changes
+  // what it says: an install event or the page's clock alone changes it in
+  // place, so a press on "N more" is never lost to a redraw.
+  let changed = false;
+  if (!setupWork) {
+    const item = el('button', 'foot-item foot-open');
+    item.type = 'button';
+    item.onclick = () => addGreenhouse();
+    setupWork = { label: '', since: performance.now(), el: item, secs: el('span', 'elapsed'), open: addGreenhouse, busy: true, spin: el('span', 'spinner'), text: el('span', 'foot-label') };
+    item.append(setupWork.spin, setupWork.text, setupWork.secs);
+    work.push(setupWork);
+    changed = true;
+  }
+  const w = setupWork;
+  const busy = !!s.running;
+  if (w.label !== label || w.busy !== busy) changed = true;
+  w.label = label;
+  w.busy = busy;
+  if (w.text.textContent !== label) w.text.textContent = label;
+  w.el.title = `${label}: show it`;
+  w.el.classList.toggle('bad', !busy && !s.ok && !s.trust);
+  w.el.classList.toggle('ask', !busy && !!s.trust);
+  w.spin.hidden = !busy;
+  if (busy) { w.spin.setAttribute('aria-busy', 'true'); w.since = performance.now() - (Date.now() - s.startedAt); } else { w.spin.removeAttribute('aria-busy'); w.secs.textContent = ''; }
+  if (changed) renderWork();
+}
+
+function buildAdd() {
+  Object.assign(addPage, { built: true, where: '', filed: false });
+  const bar = el('header', 'add-bar');
+  bar.append(pageBack(), el('h1', 'add-name', 'Add a greenhouse'));
+
+  const left = el('fieldset', 'add-left');
+  left.id = 'add-left';
+  const where = el('section', 'add-sec');
+  const places = el('div', 'add-places');
+  places.id = 'add-where';
+  places.setAttribute('role', 'group');
+  places.setAttribute('aria-label', 'Where it lives');
+  const place = (id, icon, name, text, fn) => {
+    const b = el('button', 'add-place');
+    b.type = 'button';
+    b.dataset.where = id;
+    b.setAttribute('aria-pressed', 'false');
+    const words = el('span', 'add-place-words');
+    words.append(el('b', '', name), el('span', '', text));
+    b.append(glyph(icon, 22, { tile: true }), words);
+    b.onclick = fn;
+    return b;
+  };
+  places.append(
+    place('mac', 'grow', 'This Mac', 'Quickest to start. Helpers work while the Mac is awake.', () => chooseWhere('mac')),
+    place('remote', 'done', 'Another computer', 'A computer at home or in the office that stays on. Helpers keep working while you’re away.', () => chooseWhere('remote')),
+    place('file', 'ask', 'A file someone sent you', 'Join a greenhouse someone else runs, with the file they sent. No Terminal needed.', chooseFile));
+  where.append(el('h2', 'add-h', '1 · Where it lives'), places);
+  const details = el('section', 'add-sec');
+  details.id = 'add-details';
+  details.append(el('h2', 'add-h', '2 · Details'), el('p', 'hint', 'Choose where it lives first.'));
+  left.append(where, details);
+
+  const right = el('div', 'add-right');
+  const h = el('h2', 'add-title');
+  h.id = 'add-title';
+  const lead = el('p', 'add-lead');
+  lead.id = 'add-lead';
+  const before = el('div', 'add-before');
+  before.id = 'add-before';
+  const runBox = el('div', 'add-run');
+  runBox.id = 'add-run';
+  const steps = el('div', 'add-steps');
+  steps.id = 'add-steps';
+  const prog = el('div', 'add-prog');
+  const bar2 = el('div', 'add-progress');
+  bar2.id = 'add-progress';
+  bar2.setAttribute('role', 'progressbar');
+  bar2.setAttribute('aria-label', 'Setup progress');
+  bar2.setAttribute('aria-valuemin', '0');
+  bar2.append(el('i'));
+  const elapsed = el('span', 'add-elapsed');
+  elapsed.id = 'add-elapsed';
+  prog.append(bar2, elapsed);
+  const trust = el('div', 'add-trust');
+  trust.id = 'add-trust';
+  trust.hidden = true;
+  const logHead = el('div', 'add-log-head');
+  const copy = el('button', 'btn small ghost', 'Copy');
+  copy.id = 'add-copy';
+  copy.type = 'button';
+  copy.title = 'Copy the log';
+  copy.onclick = () => navigator.clipboard?.writeText(setup?.log || '').then(() => toast('Log copied'), (e) => toast(friendly(e), true));
+  logHead.append(el('span', '', 'Log'), copy);
+  // The installer's own output, as it printed it (.tech: support reads it).
+  const log = el('pre', 'add-log tech');
+  log.id = 'add-log';
+  runBox.append(steps, prog, trust, logHead, log);
+  const acts = el('div', 'actions add-actions');
+  acts.id = 'add-actions';
+  right.append(h, lead, before, runBox, acts);
+
+  const cols = el('div', 'add-cols');
+  cols.append(left, right);
+  $('#add-view').replaceChildren(bar, cols);
+}
+
+// pressWhere marks the place chosen. A setup that stopped or waits for
+// a host key is put aside once another place is chosen.
+function pressWhere(where) {
+  if (setup && !setup.running && addPage.where !== where) setup = null;
+  addPage.where = where;
+  for (const b of document.querySelectorAll('#add-where .add-place')) b.setAttribute('aria-pressed', String(b.dataset.where === where));
+}
+
+function chooseWhere(where) {
+  if (addPage.where === where) return; // what's typed stays
+  pressWhere(where);
+  $('#add-details').replaceChildren(el('h2', 'add-h', '2 · Details'), detailsForm(where));
+  drawSetup();
+}
+
+// fromFile names the file the greenhouses came from; its name is the
+// person's own file, kept as it is (.tech), whatever it ends in.
+function fromFile(name) {
+  const p = el('p', 'hint', 'From ');
+  p.append(el('span', 'tech', name), '. The app keeps its own copy of this file; you can delete the one you were sent.');
+  return p;
+}
+
+/* A greenhouse from a file someone sent you: picked in Finder, its
+   greenhouses listed to choose and name, then added and checked: who the
+   file signs in as. The app keeps its own copy. */
+async function chooseFile() {
   let path;
   try { path = await App.PickKubeconfig(); } catch (e) { toast(friendly(e), true); return; }
   if (!path) return;
+  const d = $('#add-details');
   let f;
-  try { f = await App.ReadKubeconfig(path); } catch (e) { wizard(el('h2', '', 'Add from a file'), el('p', 'hint warn', friendly(e)), actionsRow(wbtn('Back', 'ghost', stepWhere), wbtn('Choose another file', 'primary', stepFile))); return; }
+  try { f = await App.ReadKubeconfig(path); } catch (e) {
+    pressWhere('file');
+    d.replaceChildren(el('h2', 'add-h', '2 · The file'), el('p', 'hint warn', friendly(e)), actionsRow(wbtn('Choose another file', 'primary', chooseFile)));
+    drawSetup();
+    return;
+  }
+  pressWhere('file');
   const list = el('div', 'kf-list');
   for (const c of f.contexts || []) {
     const row = el('div', 'kf-row');
@@ -7755,7 +8104,11 @@ async function stepFile() {
     name.setAttribute('aria-label', `Name for ${c.context}`);
     name.spellcheck = false;
     const info = el('div', 'kf-info');
-    info.append(el('span', '', (c.server || '').replace(/^https?:\/\//, '')), el('span', '', `as ${c.user || 'unknown'} · ${c.namespace}`));
+    // Its space (.tech, the value only) tells two on one server for one
+    // person apart.
+    const as = el('span', '', `as ${c.user || 'unknown'}`);
+    if (c.namespace) as.append(' · ', el('span', 'tech', c.namespace));
+    info.append(el('span', '', (c.server || '').replace(/^https?:\/\//, '')), as);
     if (c.known) info.append(el('span', 'warn', 'This Mac already has one by this name; the copy gets its own.'));
     if (c.refused) { pick.checked = false; pick.disabled = true; name.disabled = true; info.append(el('span', 'warn', `Can't be added: ${c.refused}.`)); }
     row.append(pick, name, info);
@@ -7767,8 +8120,9 @@ async function stepFile() {
     if (!picks.length) { toast('Pick at least one greenhouse', true); return; }
     let added;
     try { added = await App.AddKubeconfig(f.path, picks); } catch (e) { toast(friendly(e), true); return; }
+    addPage.filed = true;
+    $('#add-left').disabled = true;
     const done = el('div', 'kf-done');
-    wizard(el('h2', '', 'Add from a file'), done, actionsRow(wbtn('Done', 'primary', async () => { dismiss($('#wizard')); await reloadTargets(); if (state.view === 'gardens') renderGardens(); })));
     for (const t of added) {
       const line = el('p', '', `Checking ${t.name}…`);
       line.setAttribute('aria-busy', 'true');
@@ -7777,15 +8131,21 @@ async function stepFile() {
         (e) => { line.textContent = `${t.name} was added, but doesn’t answer yet: ${friendly(e)}`; line.className = 'warn'; })
         .finally(() => line.removeAttribute('aria-busy'));
     }
+    $('#add-before').replaceChildren(done);
+    drawSetup();
+    await reloadTargets();
   });
-  wizard(el('h2', '', 'Add from a file'), el('p', 'lead', `From ${path.split('/').pop()}. The app keeps its own copy of this file; you can delete the one you were sent.`), list,
+  d.replaceChildren(el('h2', 'add-h', '2 · Greenhouses in the file'),
+    fromFile(path.split('/').pop()), list,
     el('p', 'hint', 'If the greenhouse is on someone’s Tailscale network, sign in under Settings → Tailscale first.'),
-    actionsRow(wbtn('Back', 'ghost', stepWhere), add));
+    actionsRow(add));
+  drawSetup();
 }
 
-function stepDetails(where) {
-  const form = el('form');
-  form.style.cssText = 'padding:0;display:flex;flex-direction:column;gap:13px';
+// detailsForm is the form for a greenhouse on this Mac or another
+// computer; it makes the same request setup has always had.
+function detailsForm(where) {
+  const form = el('form', 'add-form');
   form.append(field('Name', 'name', { required: true, placeholder: where === 'mac' ? 'My Mac' : 'Office' }));
   if (where === 'remote') {
     const r = el('div', 'row2');
@@ -7800,7 +8160,7 @@ function stepDetails(where) {
   sel.append(new Option('With my Claude account, once it’s ready', 'account'));
   sel.append(new Option('Paste a Claude key', 'paste'));
   sel.append(new Option('Later', ''));
-  if (sel.options.length === 3) sel.value = 'account'; // no garden to copy from
+  if (sel.options.length === 3) sel.value = 'account'; // no greenhouse to copy from
   creds.append(sel);
   const key = keyBlock();
   const showKey = () => { key.hidden = sel.value !== 'paste'; };
@@ -7833,129 +8193,270 @@ function stepDetails(where) {
     tsHint.append('Joins the computer to your tailnet: the greenhouse is reached there, and public SSH is closed where that can be done safely. Used once, never stored. ', keys, ' (one-off, not reusable, is best).');
     adv.append(field('Tailscale auth key', 'tailscaleAuthKey', { type: 'password', autocomplete: 'off', placeholder: 'tskey-auth-…' }, 'optional'), tsHint);
   }
-  adv.append(field('Namespace', 'namespace', { placeholder: 'tiny' }, 'optional'));
+  adv.append(field('Space name', 'namespace', { placeholder: 'tiny' }, 'optional'), el('p', 'hint', 'Leave empty unless someone told you a name.'));
   form.append(adv);
   const go = el('button', 'btn primary', 'Create greenhouse');
   go.type = 'submit';
-  form.append(actionsRow(wbtn('Back', 'ghost', stepWhere), go));
+  form.append(actionsRow(go));
+  // The right column names the greenhouse as it's typed.
+  form.querySelector('input[name=name]').addEventListener('input', drawSetup);
   form.onsubmit = async (e) => {
     e.preventDefault();
-    const d = Object.fromEntries(new FormData(form));
-    const copyFrom = ['', 'paste', 'account'].includes(d.copyFrom) ? null : state.targets[Number(d.copyFrom)];
-    const account = d.copyFrom === 'account';
-    const token = d.copyFrom === 'paste' ? (d.token || '').trim() : '';
-    if (where === 'mac') {
-      { const l = await App.Local(); if (!l.lima) { toast(l.hint || 'This Mac can’t run greenhouses yet.', true); return; } }
-      grow({ local: true, name: slug(d.name), gvisor: !!d.gvisor, cpus: Number(d.cpus), memoryGB: Number(d.memoryGB), diskGB: Number(d.diskGB), copyFrom, token, account });
-    } else {
-      grow({ name: slug(d.name), host: d.host.trim(), user: d.user.trim(), port: Number(d.port) || 22, keyFile: (d.keyFile || '').trim(), sudoPassword: d.sudoPassword || '',
-        namespace: (d.namespace || '').trim() || 'tiny', gvisor: !!d.gvisor, trustFingerprint: '', copyFrom, token, account,
-        tailscaleAuthKey: (d.tailscaleAuthKey || '').trim() });
-    }
+    if (setup?.running) return;
+    const req = await formRequest(form, where);
+    if (req) return grow(req);
   };
-  wizard(el('h2', '', where === 'mac' ? 'Greenhouse on this Mac' : 'Greenhouse on another computer'), form);
+  return form;
 }
 
-const STEPS = [
-  ['vm', 'Create a virtual machine'], ['connect', 'Connect'], ['preflight', 'Check the computer'], ['tailnet', 'Join your tailnet'], ['k3s', 'Install Kubernetes'],
-  ['gvisor', 'Install the sandbox'], ['kubeconfig', 'Save the connection'], ['runtime', 'Set up the greenhouse'], ['credentials', 'Sign helpers in'],
-  ['ports', 'Close public ports'],
-];
-
-function grow(req) {
-  wz.req = req;
-  const list = el('div', 'steps');
-  list.id = 'steps';
-  for (const [id, label] of STEPS.filter(([id]) => (id !== 'gvisor' || req.gvisor) && (id !== 'vm' || req.local) && (!['tailnet', 'ports'].includes(id) || req.tailscaleAuthKey))) {
-    const s = el('div', 'step');
-    s.dataset.step = id;
-    s.append(el('span', 'ic'), el('span', '', label), el('span', 'sd'));
-    list.append(s);
+// formRequest makes the setup request from what form holds now, or says
+// what's missing and gives null.
+async function formRequest(form, where) {
+  if (!form.reportValidity()) return null;
+  const d = Object.fromEntries(new FormData(form));
+  const copyFrom = ['', 'paste', 'account'].includes(d.copyFrom) ? null : state.targets[Number(d.copyFrom)];
+  const account = d.copyFrom === 'account';
+  const token = d.copyFrom === 'paste' ? (d.token || '').trim() : '';
+  if (where === 'mac') {
+    const l = await App.Local();
+    if (!l.lima) { toast(l.hint || 'This Mac can’t run greenhouses yet.', true); return null; }
+    return { local: true, name: slug(d.name), gvisor: !!d.gvisor, cpus: Number(d.cpus), memoryGB: Number(d.memoryGB), diskGB: Number(d.diskGB), copyFrom, token, account };
   }
-  const trust = el('div', 'trust');
-  trust.id = 'trust';
-  trust.hidden = true;
-  const log = el('details', 'techlog');
-  const pre = el('pre');
-  pre.id = 'grow-log';
-  log.append(el('summary', '', 'Log'), pre);
-  const close = wbtn('Close', 'ghost', () => $('#wizard').close());
-  close.id = 'grow-close';
-  close.disabled = true;
-  const h = el('h2', '', `Creating ${req.name}`);
-  h.id = 'grow-title';
-  const lead = el('p', 'lead', 'Takes a few minutes. You can keep working.');
-  lead.id = 'grow-lead';
-  const acts = actionsRow(close);
-  acts.id = 'grow-actions';
-  wizard(h, lead, list, trust, log, acts);
-  $('#wizard').dataset.lock = '1'; // setup is running: Close unlocks when it ends
-  const p = req.local
+  return { name: slug(d.name), host: d.host.trim(), user: d.user.trim(), port: Number(d.port) || 22, keyFile: (d.keyFile || '').trim(), sudoPassword: d.sudoPassword || '',
+    namespace: (d.namespace || '').trim() || 'tiny', gvisor: !!d.gvisor, trustFingerprint: '', copyFrom, token, account,
+    tailscaleAuthKey: (d.tailscaleAuthKey || '').trim() };
+}
+
+// grow starts setup with request req: one at a time. It settles once the
+// setup has started; how it goes arrives as "install:event", and the
+// footer line follows it (setupFoot).
+function grow(req) {
+  if (setup?.running) return Promise.resolve();
+  const prev = setup;
+  const steps = STEPS.filter(([id]) => (id !== 'gvisor' || req.gvisor) && (id !== 'vm' || req.local) && (!['tailnet', 'ports'].includes(id) || req.tailscaleAuthKey))
+    .map(([id, label]) => ({ id, label, state: '', detail: '', startedAt: 0, endedAt: 0 }));
+  // Trusting the computer carries on the same setup: its log goes on.
+  const log = req.trustFingerprint && prev?.req.name === req.name ? prev.log : '';
+  const s = { req, where: req.local ? 'mac' : 'remote', steps, log, startedAt: Date.now(), endedAt: 0, ok: false, error: '', trust: '', target: null, running: true, seen: false };
+  setup = s;
+  drawSetup();
+  const call = req.local
     ? App.InstallLocal({ name: req.name, cpus: req.cpus, memoryGB: req.memoryGB, diskGB: req.diskGB, gvisor: req.gvisor, copyFrom: req.copyFrom, token: req.token })
     : App.Install(req);
-  p.catch((e) => finish(false, friendly(e)));
+  return call.then(() => {}, (e) => { if (setup === s) endSetup(false, friendly(e)); });
 }
 
-function markStep(s, cls, detail) {
-  s.className = `step ${cls}`;
-  if (detail != null) s.querySelector('.sd').textContent = detail;
+// finishStep marks step st of setup s finished (ok, warn, error) at now.
+// A step that never said it began began when the one before it ended.
+function finishStep(s, st, state, now) {
+  if (!st.startedAt) { const i = s.steps.indexOf(st); st.startedAt = (i > 0 && s.steps[i - 1].endedAt) || s.startedAt; }
+  st.state = state;
+  st.endedAt = now;
 }
 
-function finish(ok, text, target) {
-  delete $('#wizard').dataset.lock;
-  $('#grow-close').disabled = false;
-  $('#grow-title').textContent = ok ? `${title(wz.req.name)} is ready` : 'Setup stopped';
-  const acts = $('#grow-actions');
+// SECRET_FIELDS are what setup is given once and never keeps: a setup
+// that did well needs no retry, so they go from the form and the request
+// at once. A stopped setup, or one waiting to trust the computer, keeps
+// them for its Try again or Trust and continue.
+const SECRET_FIELDS = ['sudoPassword', 'tailscaleAuthKey', 'token'];
+function forgetSecrets(s) {
+  for (const k of SECRET_FIELDS) {
+    delete s.req[k];
+    for (const i of document.querySelectorAll(`#add-view input[name=${k}]`)) i.value = '';
+  }
+}
+
+function endSetup(ok, text, target) {
+  const s = setup;
+  if (!s || !s.running) return;
+  const now = Date.now();
+  Object.assign(s, { running: false, endedAt: now, ok, target: target || null });
   if (ok) {
-    $('#grow-close').textContent = 'Later';
-    const plant = async () => { $('#wizard').close(); await reloadTargets(); openNew(target); };
-    if (wz.req.account) {
-      $('#grow-lead').textContent = 'Everything is set up. Sign helpers in with your Claude account, then give it its first helper.';
-      acts.append(wbtn('Sign in with Claude', 'primary', async () => {
-        await reloadTargets();
-        accountSignIn(target, 'claude', () => { toast(`Helpers in ${gardenName(target)} are signed in`); state.health = {}; plant(); }, () => { $('#wizard').close(); gardenSettings(target, 'assistants'); });
-      }));
-    } else {
-      $('#grow-lead').textContent = 'Everything is set up. Give it its first helper.';
-      acts.append(wbtn('Plant a helper', 'primary', plant));
-    }
+    for (const st of s.steps) if (!/ok|warn/.test(st.state)) finishStep(s, st, 'ok', now);
+    forgetSecrets(s);
   } else {
-    $('#grow-lead').textContent = 'Nothing is lost: running setup again picks up where it stopped.';
-    acts.append(wbtn('Try again', 'primary', () => grow(wz.req)));
+    s.error = text;
+    const st = s.steps.find((x) => x.state === 'active') || s.steps.find((x) => !/ok|warn/.test(x.state));
+    if (st) { finishStep(s, st, 'error', now); st.detail = text; }
   }
-  if (!ok) {
-    const s = document.querySelector('#steps .step.active') || document.querySelector('#steps .step:not(.ok):not(.warn)');
-    if (s) markStep(s, 'error', text);
-  }
+  drawSetup();
+  setupNews(s);
 }
 
+// Progress is written to setup even while the page is away.
 EventsOn('install:event', (e) => {
-  const log = $('#grow-log');
-  if (log) { log.textContent += (e.level === 'log' ? '  ' : '• ') + e.text + '\n'; log.scrollTop = log.scrollHeight; }
-  if (!$('#steps')) return;
+  const s = setup;
+  if (!s || !s.running) return;
+  s.log += (e.level === 'log' ? '  ' : '• ') + e.text + '\n';
   if (e.level === 'hostkey') {
-    const t = $('#trust');
-    t.hidden = false;
-    t.replaceChildren(el('p', '', 'First connection to this computer. Check its key fingerprint matches, then continue:'), el('code', '', e.data.fingerprint),
-      actionsRow(wbtn('Cancel', 'ghost', () => $('#wizard').close()), wbtn('Trust and continue', 'primary', () => grow({ ...wz.req, trustFingerprint: e.data.fingerprint }))));
+    // Setup has stopped to ask; trusting the computer starts it again.
+    Object.assign(s, { running: false, endedAt: Date.now(), trust: e.data?.fingerprint || '' });
+    const st = s.steps.find((x) => x.id === 'connect');
+    if (st) { st.state = 'ask'; st.detail = 'Waiting for you to trust this computer'; }
+    drawSetup();
+    setupNews(s);
     return;
   }
   if (e.step === 'done') {
-    if (e.level === 'ok') {
-      for (const s of document.querySelectorAll('#steps .step')) if (!/ok|warn/.test(s.className)) markStep(s, 'ok');
-      finish(true, '', e.data);
-      reloadTargets();
-    } else finish(false, friendly(e.text));
+    if (e.level === 'ok') { endSetup(true, '', e.data); reloadTargets().then(drawSetup, (err) => console.warn('reading greenhouses:', err)); } else endSetup(false, friendly(e.text));
     return;
   }
-  if (e.step === 'log') return;
-  const s = document.querySelector(`#steps .step[data-step="${e.step}"]`);
-  if (!s) return;
-  let prev = s.previousElementSibling;
-  while (prev) { if (!/ok|warn|error/.test(prev.className)) markStep(prev, 'ok'); prev = prev.previousElementSibling; }
-  const cls = e.level === 'info' ? 'active' : e.level === 'ok' ? 'ok' : e.level;
-  markStep(s, cls, e.level === 'warn' ? e.text.replace(/`/g, '') : '');
+  const i = e.step === 'log' ? -1 : s.steps.findIndex((x) => x.id === e.step);
+  if (i >= 0) {
+    const now = Date.now();
+    for (const p of s.steps.slice(0, i)) if (!/ok|warn|error/.test(p.state)) finishStep(s, p, 'ok', now);
+    const st = s.steps[i];
+    if (e.level === 'info') { st.state = 'active'; st.startedAt ||= now; } else finishStep(s, st, e.level, now);
+    st.detail = e.level === 'warn' ? e.text.replace(/`/g, '') : '';
+  }
+  drawSetup();
 });
+
+// A running setup's clock ticks on the page.
+setInterval(() => { if (setup?.running && state.view === 'add') drawSetup(); }, 1000);
+
+const SETUP_WILL = {
+  '': ['Choose where it lives, then give it a name.'],
+  mac: ['Makes a small virtual computer on this Mac', 'Installs the engine and the sandbox in it', 'Sets up the greenhouse and signs helpers in'],
+  remote: ['Connects to the computer with the SSH keys on this Mac', 'Checks it, then installs the engine and the sandbox', 'Saves the connection on this Mac', 'Sets up the greenhouse and signs helpers in'],
+};
+
+// drawSetup draws the right column from setup, in place: text and
+// classes change, and buttons are made again only when what can be done
+// changes (setup ending, a host key to trust), never under a press.
+function drawSetup() {
+  if (!addPage.built) return;
+  const s = setup;
+  // An ended setup on show has been seen: the footer lets it go.
+  if (s && !s.running && state.view === 'add') s.seen = true;
+  setupFoot();
+  // The log follows its end, unless scrolled up to read, once the column
+  // has its new size.
+  const log = $('#add-log');
+  const follow = log.scrollHeight - log.scrollTop - log.clientHeight < 24;
+  // With no greenhouse yet there is nowhere to go back to.
+  $('#add-view .add-bar .back').hidden = !state.targets.length;
+  const typed = $('#add-details input[name=name]')?.value.trim();
+  const name = s ? title(s.req.name) : typed ? title(slug(typed)) : '';
+  const file = !s && addPage.where === 'file';
+  const phase = s ? (s.running ? 'running' : s.ok ? 'ok' : s.trust ? 'trust' : 'error') : addPage.filed ? 'filed' : file ? 'file' : addPage.where || 'none';
+  $('#add-title').textContent = phase === 'ok' ? `${name} is ready` : phase === 'error' ? 'Setup stopped'
+    : phase === 'filed' ? 'Added' : file ? '3 · Adding from the file' : `3 · Setting up${name ? ` ${name}` : ''}`;
+  const lead = {
+    running: 'You can leave this page: setup carries on, and the line at the bottom of the window brings you back.',
+    trust: 'Setup waits for you: this is the first connection to the computer.',
+    ok: s?.req.account ? 'Everything is set up. Sign helpers in with your Claude account, then give it its first helper.' : 'Everything is set up. Give it its first helper.',
+    error: 'Nothing is lost: running setup again picks up where it stopped.',
+  }[phase] || '';
+  $('#add-lead').textContent = lead;
+  $('#add-lead').hidden = !lead;
+  // The left column is locked while setup runs, and once it has done.
+  $('#add-left').disabled = phase === 'running' || phase === 'ok' || phase === 'filed';
+
+  const before = $('#add-before');
+  before.hidden = !!s;
+  if (!s && !addPage.filed && before.dataset.for !== phase) {
+    before.dataset.for = phase;
+    if (file) {
+      before.replaceChildren(el('p', '', 'The greenhouses you pick join this app. Nothing is installed: they already run on someone’s computer.'),
+        el('p', 'hint', 'Then the app checks who the file signs you in as.'));
+    } else {
+      const ul = el('ul', 'add-will');
+      for (const line of SETUP_WILL[addPage.where] || SETUP_WILL['']) ul.append(el('li', '', line));
+      before.replaceChildren(ul, el('p', 'hint', 'Takes a few minutes. You can keep working.'));
+    }
+  }
+  $('#add-run').hidden = !s;
+  if (s) drawSetupRun(s);
+  drawSetupActions(phase, s);
+  if (follow) log.scrollTop = log.scrollHeight;
+}
+
+function drawSetupRun(s) {
+  const now = Date.now();
+  const list = $('#add-steps');
+  // A new setup gets its own rows; the same one has them changed in place.
+  if (list.dataset.for !== String(s.startedAt)) {
+    list.dataset.for = String(s.startedAt);
+    list.replaceChildren(...s.steps.map((st) => {
+      const row = el('div', 'step');
+      row.dataset.step = st.id;
+      row.append(el('span', 'ic'), el('span', 'sl', st.label), el('span', 'st'), el('span', 'sd'));
+      return row;
+    }));
+    $('#add-log').textContent = '';
+  }
+  s.steps.forEach((st, i) => {
+    const row = list.children[i];
+    const cls = `step${st.state ? ` ${st.state}` : ''}`;
+    if (row.className !== cls) row.className = cls;
+    const time = st.endedAt ? dur(st.endedAt - st.startedAt) : st.state === 'active' ? dur(now - st.startedAt) : '';
+    if (row.querySelector('.st').textContent !== time) row.querySelector('.st').textContent = time;
+    if (row.querySelector('.sd').textContent !== st.detail) row.querySelector('.sd').textContent = st.detail;
+  });
+  const done = s.steps.filter((st) => /ok|warn/.test(st.state)).length;
+  const bar = $('#add-progress');
+  bar.setAttribute('aria-valuemax', String(s.steps.length));
+  bar.setAttribute('aria-valuenow', String(done));
+  bar.firstChild.style.width = `${(done / (s.steps.length || 1)) * 100}%`;
+  $('#add-elapsed').textContent = `${dur((s.endedAt || now) - s.startedAt)} elapsed`;
+  // The log grows by what's new.
+  const log = $('#add-log');
+  const have = log.textContent;
+  if (have !== s.log) {
+    if (s.log.startsWith(have)) log.append(s.log.slice(have.length)); else log.textContent = s.log;
+  }
+  const trust = $('#add-trust');
+  trust.hidden = !s.trust;
+  if (s.trust && trust.dataset.fp !== s.trust) {
+    trust.dataset.fp = s.trust;
+    const fp = s.trust;
+    trust.replaceChildren(el('p', '', 'First connection to this computer. Check its key fingerprint matches, then continue:'), el('code', '', fp),
+      actionsRow(wbtn('Trust and continue', 'primary', () => grow({ ...setup.req, trustFingerprint: fp }))));
+  }
+  if (!s.trust) delete trust.dataset.fp;
+}
+
+// drawSetupActions puts what can be done now under the right column, made
+// again only when that changes.
+function drawSetupActions(phase, s) {
+  const acts = $('#add-actions');
+  const sig = `${phase}|${s?.startedAt || ''}`;
+  if (acts.dataset.for === sig) return;
+  acts.dataset.for = sig;
+  const out = [];
+  if (phase === 'ok') {
+    const target = s.target;
+    // A new helper starts in the new greenhouse's list.
+    const plant = async () => {
+      await reloadTargets();
+      const t = targetOf(keyOf(target)) || target;
+      goToList(t);
+      openNew(t);
+    };
+    out.push(wbtn('Later', 'ghost', () => goBack()), wbtn('Add another', 'ghost', () => { setup = null; addPage.built = false; renderAdd(); }));
+    // With the Claude-account option, signing in comes first: its end
+    // starts the first helper, so no helper is offered without it.
+    if (s.req.account) {
+      out.push(wbtn('Sign in with Claude', 'primary', async () => {
+        await reloadTargets();
+        accountSignIn(target, 'claude', () => { toast(`Helpers in ${gardenName(target)} are signed in`); state.health = {}; plant(); },
+          () => { $('#wizard').close(); gardenSettings(target, 'assistants'); });
+      }));
+    } else out.push(wbtn('Start a helper', 'primary', plant));
+  } else if (phase === 'error') {
+    // What the form holds now: a corrected address is what's tried.
+    out.push(wbtn('Try again', 'primary', async () => {
+      const form = $('#add-details form');
+      const req = form ? await formRequest(form, setup.where) : setup.req;
+      if (req) return grow(req);
+    }));
+  } else if (phase === 'filed') {
+    out.push(wbtn('Done', 'primary', () => goBack()));
+  }
+  acts.replaceChildren(...out);
+  acts.hidden = !out.length;
+}
 
 EventsOn('vms:started', () => { state.health = {}; refresh(); });
 // A copy landed: remember what came, and redraw the pane if it's open.
@@ -7976,7 +8477,7 @@ async function reloadTargets() {
   readGardens();
   refresh();
 }
-$('#add-garden').onclick = stepWhere;
+$('#add-garden').onclick = addGreenhouse;
 
 /* Updates. A release build has Sparkle, which checks, shows what's new
    and installs (Settings decides whether it waits to be asked). Without
@@ -8016,7 +8517,9 @@ async function start() {
   targetsKnown = true;
   renderTop();
   readGardens();
-  if (!state.targets.length) { renderList(); renderPane(); stepWhere(); return; }
+  // A first run opens on Add greenhouse; the greenhouse it adds is read
+  // on the usual clock.
+  if (!state.targets.length) { renderList(); addGreenhouse(); setInterval(refresh, REFRESH_MS); macSessionsClock(); return; }
   await refresh();
   const pick = await App.DemoSelect();
   if (pick === 'gardens') { setView('gardens'); setInterval(refresh, REFRESH_MS); return; }
@@ -8024,6 +8527,12 @@ async function start() {
   const first = pick && allRows().find((r) => r.name === pick);
   if (first) select(first.key, first.name);
   setInterval(refresh, REFRESH_MS);
+  macSessionsClock();
+}
+
+// This Mac's own conversations are read now and every minute, whatever
+// greenhouses there are (none yet, on a first run).
+function macSessionsClock() {
   loadMacSessions();
   setInterval(loadMacSessions, 60 * 1000);
 }
