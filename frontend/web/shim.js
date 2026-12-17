@@ -81,6 +81,10 @@
     // ?asleep=1 (tests): the greenhouse on this Mac is asleep until Wake,
     // which takes a few seconds, like a VM booting.
     if (params.get('asleep')) { state.asleep = true; for (const g of d.gardens || []) g.vmStatus = 'Stopped'; }
+    // ?stalevm=1 (tests): Gardens says the VM is stopped though the
+    // greenhouse answers, as a VM started outside the app reads until
+    // the next look.
+    if (params.get('stalevm')) for (const g of d.gardens || []) g.vmStatus = 'Stopped';
     // ?longname=1 (tests): the demo greenhouse has a long name.
     if (params.get('longname')) {
       const long = 'My very long greenhouse name for the office build machine';
@@ -95,6 +99,9 @@
   const targets = () => clone(params.get('second') ? [...state.targets, OFFICE] : state.targets);
   // The greenhouses Targets answers with, for tests.
   window.__targets = () => (state ? targets() : []);
+  // window.__stopVM() (tests): the VM on this Mac stops, as from outside
+  // the app: the greenhouse stops answering and Gardens says Stopped.
+  window.__stopVM = () => { state.asleep = true; for (const g of state.gardens || []) g.vmStatus = 'Stopped'; };
   const office = { rows: [] };
   const handlers = new Map(); // event name -> [{cb, left}]
   const clone = (v) => JSON.parse(JSON.stringify(v));

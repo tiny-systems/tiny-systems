@@ -425,7 +425,11 @@ async function askFleet(t) {
     setTimeout(() => askFleet(t), 1000);
     return;
   }
+  // Answering or not changed: whether its computer is on may have too
+  // (stopped or started outside the switcher), so read that again.
+  const flipped = !!state.fleets[key]?.error !== !!f.error;
   state.fleets[key] = f;
+  if (flipped) readGardens();
   if (!f.error) {
     answered.add(key);
     rememberCount(key, (f.rows || []).length);
@@ -475,12 +479,13 @@ function ghState(t) {
   const key = keyOf(t);
   const f = state.fleets[key];
   const g = state.gardens.find((x) => keyOf(x.target) === key);
-  const asleep = !!g && vmStopped(g);
   const where = g?.where || '';
-  if (asleep) return { dot: 'asleep', word: 'asleep', where, wake: true, f };
+  // A read that answered is the truth: the VM state is only read now and
+  // then (readGardens), and may be older.
+  if (f && !f.error) return { dot: '', word: 'awake', where, f };
+  if (g && vmStopped(g)) return { dot: 'asleep', word: 'asleep', where, wake: true, f };
   if (f?.error) return { dot: 'bad', word: 'can’t be reached', where, retry: true, f };
-  if (!f) return { dot: 'wait', word: 'connecting…', where, f };
-  return { dot: '', word: 'awake', where, f };
+  return { dot: 'wait', word: 'connecting…', where, f };
 }
 
 const needCount = (key) => (state.fleets[key]?.rows || []).filter(needsYou).length;

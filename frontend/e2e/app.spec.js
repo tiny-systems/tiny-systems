@@ -2192,6 +2192,29 @@ test.describe('top bar', () => {
     await expect(page.locator('#gh-menu [data-key]').getByRole('button', { name: 'Wake' })).toHaveCount(0);
   });
 
+  test('a greenhouse that answers is awake, whatever an older look at its computer said', async ({ page }) => {
+    await page.goto('/?stalevm=1');
+    await expect(page.locator('#rows .row').first()).toBeVisible();
+    await expect(page.locator('#gh-switch .gh-dot')).not.toHaveClass(/asleep|bad/);
+    await page.click('#gh-switch');
+    const row = page.locator('#gh-menu [role=menuitem][data-key]').first();
+    await expect(row.locator('.gh-sub')).toContainText('awake');
+    await expect(row.getByRole('button')).toHaveCount(0);
+  });
+
+  test('a computer that stops after launch offers Wake, not Try again', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('#rows .row').first()).toBeVisible();
+    await expect(page.locator('#gh-switch .gh-dot')).not.toHaveClass(/asleep|bad/);
+    await page.evaluate(() => window.__stopVM());
+    await expect(page.locator('#gh-switch .gh-dot.asleep')).toBeVisible({ timeout: 8000 });
+    await page.click('#gh-switch');
+    const row = page.locator('#gh-menu [role=menuitem][data-key]').first();
+    await expect(row.locator('.gh-sub')).toContainText('asleep');
+    await expect(row.getByRole('button', { name: 'Wake' })).toBeVisible();
+    await expect(row.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+  });
+
   test('the switcher closes on Esc and a click outside, and moves with the arrow keys', async ({ page }) => {
     await page.goto('/?second=1');
     await page.click('#gh-switch');
