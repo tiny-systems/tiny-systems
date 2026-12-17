@@ -423,7 +423,7 @@ test('greenhouse settings: the allow-list, a refused site and the key', async ({
   await expect(page.locator('#toast')).toContainText('Signing keys copied');
   const keys = await page.evaluate(() => JSON.parse(window.__copied));
   expect(Array.isArray(keys) && keys[0].kty).toBe('RSA');
-  await gp.getByRole('tab', { name: 'Assistants' }).click();
+  await gp.getByRole('tab', { name: 'Sign-ins' }).click();
   await expect(gp.locator('.as-card[data-agent=claude]')).toContainText('With your Claude subscription');
   // Back returns to All greenhouses, where the page was opened from.
   await gp.getByRole('button', { name: 'Back' }).click();
@@ -524,6 +524,8 @@ test('a greenhouse has its own page: its computer, leftovers, helpers', async ({
   await expect(page.locator('.toast').last()).toContainText('Removed 3 old containers');
   await expect(gp).not.toContainText('old containers');
   await page.screenshot({ path: 'test-results/garden-page.png', fullPage: true });
+  // What each helper uses is folded under the meters; a row opens its helper.
+  await gp.getByText('What each helper uses').click();
   await gp.locator('button.gp-hrow').nth(0).click();
   await expect(page.locator('#gp')).toBeHidden();
   await expect(page.locator('#pane-body')).toBeVisible();
@@ -558,8 +560,10 @@ test('a greenhouse elsewhere is removed from the app; one on this Mac needs its 
   await page.goto('/?remote=1');
   await page.locator('.group .gn.golink').first().click();
   const gp = page.locator('#gp');
-  // Not up top beside New helper: last on Advanced.
-  await expect(gp.locator('.gp-acts')).not.toContainText('Remove');
+  // Not in the bar or the About column: last on Advanced.
+  await expect(gp.locator('.gp-about')).toBeVisible();
+  await expect(gp.locator('.gp-bar')).not.toContainText('Remove');
+  await expect(gp.locator('.gp-about')).not.toContainText('Remove');
   await gp.getByRole('tab', { name: 'Advanced' }).click();
   await gp.getByRole('button', { name: 'Remove…' }).click();
   const d = page.locator('#confirm-dialog');
@@ -620,7 +624,7 @@ test('greenhouse settings: more Claude accounts take over at the usage limit', a
   // Without the gateway, more accounts first need the key kept out of helpers.
   await page.locator('#gp').getByRole('tab', { name: 'Advanced' }).click();
   await page.getByRole('button', { name: 'Give helpers the key again' }).click();
-  await page.locator('#gp').getByRole('tab', { name: 'Assistants' }).click();
+  await page.locator('#gp').getByRole('tab', { name: 'Sign-ins' }).click();
   await expect(acc).toContainText('needs the key kept out of helpers');
   await acc.getByRole('button', { name: 'Keep the key out of helpers' }).click();
   await expect(acc.getByRole('button', { name: 'Add an account' })).toBeVisible();
@@ -742,8 +746,8 @@ test('Gemini is the third assistant: not signed in on the demo greenhouse until 
   const note = page.locator('#new-agent-note');
   await expect(note).toContainText('Gemini isn’t signed in on');
   await note.getByRole('button', { name: 'Sign it in…' }).click();
-  // The garden's page, on its assistants.
-  await expect(page.locator('#gp').getByRole('tab', { name: 'Assistants' })).toHaveAttribute('aria-selected', 'true');
+  // The garden's page, on its sign-ins.
+  await expect(page.locator('#gp').getByRole('tab', { name: 'Sign-ins' })).toHaveAttribute('aria-selected', 'true');
   const card = page.locator('.as-card[data-agent=gemini]');
   await card.getByRole('button', { name: 'Use an API key' }).click();
   await card.getByLabel('Gemini API key').fill('sk-nope');
@@ -754,7 +758,9 @@ test('Gemini is the third assistant: not signed in on the demo greenhouse until 
   // The demo greenhouse runs the allow-list: the key stays in its proxy.
   await expect(card).toContainText('With a Gemini API key, kept out of helpers');
   await expect(card).not.toContainText('doesn’t allow yet');
-  await pickNew(page, page.locator('#gp').getByRole('button', { name: 'New', exact: true }));
+  // New sits on Overview, under What is in it.
+  await page.locator('#gp').getByRole('tab', { name: 'Overview' }).click();
+  await pickNew(page, page.locator('#gp .gp-main').getByRole('button', { name: 'New', exact: true }));
   await page.locator('#new-agent').getByRole('radio', { name: /Gemini/ }).click();
   await expect(note).toBeHidden();
   await page.locator('#new-form textarea[name=task]').fill('Write the changelog');
@@ -926,7 +932,7 @@ test('a turned-away site can be dismissed; the sandbox has its own switch', asyn
   await page.locator('.group .gn.golink').first().click();
   const gp = page.locator('#gp');
   // Needing you isn't a garden problem: Awake stays green.
-  await expect(gp.locator('.gp-facts .pill')).not.toHaveClass(/warn/);
+  await expect(gp.locator('.gp-bar .pill')).not.toHaveClass(/warn/);
   await gp.getByRole('tab', { name: 'Internet' }).click();
   const li = gp.locator('.gs-refused li', { hasText: 'telemetry.example.dev' });
   await li.getByRole('button', { name: 'Dismiss' }).click();
@@ -1374,10 +1380,9 @@ test('a greenhouse page lists what needs a look on Overview, counted on its tab 
   await openGreenhouses(page);
   await page.locator('.gv-row .glink').first().click();
   const gp = page.locator('#gp');
-  // No bell beside New helper: one primary action.
-  await expect(gp.locator('.gp-acts .notif-btn')).toHaveCount(0);
-  await expect(gp.locator('.gp-acts button')).toHaveCount(1);
+  // No bell on the page: what needs a look is listed, not rung.
   await expect(gp.locator('.gp-look .gv-note')).not.toHaveCount(0);
+  await expect(gp.locator('.notif-btn')).toHaveCount(0);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/greenhouse-page.png` });
   // Seen on Overview, so another tab doesn't count them again.
   await gp.getByRole('tab', { name: 'Advanced' }).click();
@@ -2646,5 +2651,151 @@ test.describe('footer line and pages', () => {
     const h = await page.locator('#sv h1').boundingBox();
     expect(h.y).toBeGreaterThanOrEqual(44);
     expect(h.y).toBeLessThan(44 + 40);
+  });
+});
+
+/* One greenhouse's own page: one sub-bar with its tabs, Overview with an
+   About column. */
+
+test.describe('greenhouse page', () => {
+  // The greenhouse on show's page, from the sliders button in the top bar,
+  // read in full (not its loading line).
+  async function openPage(page) {
+    await page.locator('#gh-page').click();
+    await expect(page.locator('#gp .gp-bar')).toBeVisible();
+    await expect(page.locator('#gp .page-loading')).toHaveCount(0);
+  }
+  // The tabs' own words, without the counts and dots beside them.
+  const tabWords = (page) => page.locator('#gp .gp-bar .gp-tab').evaluateAll((ts) => ts.map((t) => t.firstChild.textContent));
+
+  test('the page has one bar: back, name, state and its tabs', async ({ page }) => {
+    await page.goto('/');
+    await openPage(page);
+    const bar = page.locator('#gp .gp-bar');
+    expect((await bar.boundingBox()).height).toBe(44);
+    await expect(bar.locator('.back')).toBeVisible();
+    await expect(bar.locator('.gp-name')).toHaveText('Greenhouse');
+    await expect(bar.locator('.pill')).toHaveText('Awake');
+    await expect(bar.locator('[role=tablist] .gp-tab')).toHaveCount(6);
+    expect(await tabWords(page)).toEqual(['Overview', 'Runs', 'People', 'Sign-ins', 'Internet', 'Advanced']);
+    await expect(page.locator('#gp').getByRole('tab', { name: /Assistants/ })).toHaveCount(0);
+    // No second header or tab strip under it.
+    await expect(page.locator('#gp .gp-head, #gp .gp-tabs, #gp > .back')).toHaveCount(0);
+  });
+
+  test('Sign-ins shows what Assistants showed', async ({ page }) => {
+    await page.goto('/');
+    await openPage(page);
+    await page.locator('#gp').getByRole('tab', { name: 'Sign-ins' }).click();
+    await expect(page.locator('#gp .as-card[data-agent=claude]')).toContainText('Signed in');
+    await expect(page.locator('#gp .as-card')).toHaveCount(3);
+    // "Sign it in…" from New helper lands on Sign-ins.
+    await page.locator('#gp .back').click();
+    await pickNew(page, page.locator('#new-btn'));
+    await page.locator('#new-agent').getByRole('radio', { name: /Gemini/ }).click();
+    await page.locator('#new-agent-note').getByRole('button', { name: 'Sign it in…' }).click();
+    await expect(page.locator('#gp').getByRole('tab', { name: 'Sign-ins' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('#gp .as-card[data-agent=gemini]')).toBeVisible();
+  });
+
+  test('People says only you', async ({ page }) => {
+    await page.goto('/');
+    await openPage(page);
+    await page.locator('#gp').getByRole('tab', { name: 'People' }).click();
+    await expect(page.locator('#gp .gp-people')).toHaveText('Only you. Inviting a person comes later.');
+  });
+
+  test('Overview has an About column', async ({ page }) => {
+    await page.goto('/');
+    await openPage(page);
+    const about = page.locator('#gp .gp-about');
+    await expect(about).toBeVisible();
+    await expect(about.locator('.gp-fact', { hasText: 'Where' })).toContainText('This Mac');
+    await expect(about.locator('.gp-fact', { hasText: 'Safety' })).toContainText('Sandboxed');
+    await expect(about.locator('.gp-fact', { hasText: 'Internet' })).toContainText('Sites you allow');
+    await expect(about.locator('.gp-fact', { hasText: 'Runtime' })).toContainText('Up to date');
+    await expect(about.locator('.gp-fact', { hasText: 'People' })).toContainText('Only you');
+    await expect(about.getByRole('button', { name: 'Put to sleep' })).toBeVisible();
+    // It sits beside the main column, 280 px wide.
+    const a = await about.boundingBox();
+    const m = await page.locator('#gp .gp-main').boundingBox();
+    expect(Math.round(a.width)).toBe(280);
+    expect(a.x).toBeGreaterThan(m.x + m.width - 1);
+    // Narrower than 860 px, it drops under the main column.
+    await page.setViewportSize({ width: 820, height: 800 });
+    const a2 = await about.boundingBox();
+    const m2 = await page.locator('#gp .gp-main').boundingBox();
+    expect(a2.y).toBeGreaterThanOrEqual(m2.y + m2.height - 1);
+  });
+
+  test('Overview counts helpers and shows them', async ({ page }) => {
+    await page.goto('/?second=1');
+    await switchTo(page, 'Office');
+    await openGreenhouses(page);
+    await page.locator('#gv-rows .gv-row', { hasText: 'Greenhouse' }).locator('.glink').click();
+    const gp = page.locator('#gp');
+    await expect(gp.locator('.gp-about')).toBeVisible();
+    // The per-helper table is folded away; the counts line says how many.
+    await expect(gp.locator('.gp-helpers:visible')).toHaveCount(0);
+    await expect(gp.locator('details:not([open]) .gp-helpers')).toHaveCount(1);
+    await expect(gp.locator('.gp-counts')).toContainText('9 helpers');
+    await gp.getByRole('button', { name: 'Show them' }).click();
+    await expect(page.locator('#list')).toBeVisible();
+    await expect(page.locator('#gp')).toBeHidden();
+    await expect(page.locator('#gh-switch .gh-sw-name')).toHaveText('Greenhouse');
+  });
+
+  test('Read again reads the page again', async ({ page }) => {
+    await page.goto('/');
+    await openPage(page);
+    const again = page.locator('#gp-reread');
+    await page.evaluate(() => { window.__slow = 1500; });
+    await again.click();
+    await expect(again).toBeDisabled();
+    await expect(again).toHaveAttribute('aria-busy', 'true');
+    await page.evaluate(() => { window.__slow = 0; });
+    await expect(again).not.toHaveAttribute('aria-busy', 'true', { timeout: 10000 });
+    await expect(again).toBeEnabled();
+    await expect(page.locator('#gp-read')).toHaveText(/^Read (just now|\d+ s ago)$/);
+  });
+
+  test('six tabs and a long name fit at 900 px', async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 700 });
+    await page.goto('/?longname=1');
+    await openPage(page);
+    const r = await page.locator('#gp .gp-bar').evaluate((b) => {
+      const n = b.querySelector('.gp-name');
+      return {
+        h: b.getBoundingClientRect().height,
+        tops: [...b.querySelectorAll('.gp-tab')].map((t) => t.offsetTop),
+        sw: n.scrollWidth, cw: n.clientWidth,
+        full: n.title || n.getAttribute('aria-label') || '',
+        right: Math.max(...[...b.children].map((c) => c.getBoundingClientRect().right)), width: b.getBoundingClientRect().right,
+      };
+    });
+    expect(r.h).toBe(44);
+    expect(r.tops).toHaveLength(6);
+    expect(new Set(r.tops).size).toBe(1);
+    expect(r.sw).toBeGreaterThan(r.cw);
+    expect(r.full).toContain('My very long greenhouse name for the office build machine');
+    expect(r.right).toBeLessThanOrEqual(r.width + 0.5);
+  });
+
+  test('a greenhouse that falls asleep while a tab is open lands on Overview', async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(String(e)));
+    await page.goto('/');
+    await openPage(page);
+    await page.locator('#gp').getByRole('tab', { name: 'Internet' }).click();
+    await expect(page.locator('#gp .gs-hosts')).toBeVisible();
+    await page.evaluate(() => window.__unreachable());
+    const again = page.locator('#gp').getByRole('button', { name: 'Try again' });
+    await expect(again).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('#gp [role=tab]')).toHaveCount(0);
+    // Answering again, it shows Overview, not the tab it was on.
+    await page.evaluate(() => window.__reachable());
+    await again.click();
+    await expect(page.locator('#gp').getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true', { timeout: 10000 });
+    expect(errors).toEqual([]);
   });
 });

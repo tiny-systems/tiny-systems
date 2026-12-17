@@ -196,7 +196,7 @@ const state = {
   focus: 'list',       // helpers view: the list fills the window, or one item (helper, channel, conversation on this Mac) does
   macSel: null,        // a conversation on this Mac open in the pane: { dir, agent, name, recent }
   garden: null,        // key of the garden whose page is open, on the Gardens view
-  gardenTab: 'overview', // that page's tab: overview | assistants | internet | advanced
+  gardenTab: 'overview', // that page's tab: overview | runs | people | assistants (Sign-ins) | internet | advanced
   monitor: {},         // garden key -> { m: fleet.Monitor, at } or { err, at }
   targets: [],
   fleets: {},          // garden key -> Fleet
@@ -945,6 +945,10 @@ async function shown(key) {
     renderMap();
   } else if (state.view === 'requests') {
     renderRequests();
+  } else if (state.garden === key && !!state.fleets[key]?.error !== ($('#gp').dataset.asleep === '1')) {
+    // The greenhouse on the page stopped or started answering: its page
+    // changes shape (banner, no tabs), whichever tab was open.
+    renderGardens();
   } else if (state.garden && state.gardenTab === 'runs') {
     refreshRuns(state.garden);
   } else if (!state.garden || state.gardenTab === 'overview') {
@@ -5580,7 +5584,9 @@ function closeNotes() { const p = $('#notif-pop'); if (p) p.hidden = true; }
 document.addEventListener('click', (e) => { const p = $('#notif-pop'); if (p && !p.hidden && !p.contains(e.target)) closeNotes(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeNotes(); });
 
-/* A garden's own page: its machine, what's wrong, and its helpers. */
+/* A garden's own page: one sub-bar (Back, its name and state, its tabs,
+   how fresh it is), then the tab. Overview: what needs a look, its
+   computer, what is in it, and an About column. */
 
 // pageBack is a page's "‹ Back": to where the page was opened from.
 function pageBack() {
@@ -5593,17 +5599,97 @@ function pageBack() {
   return b;
 }
 
+// The page redraws on every refresh while Overview is open. A redraw
+// between press and release would replace the pressed button and lose
+// the click, so while a press is under way the new page waits, as the
+// list and the pane do, and goes in on release if it still fits.
+let gpPressed = false, gpPending = null;
+function drawPage(key, nodes) {
+  if (gpPressed) { gpPending = { key, tab: state.gardenTab, nodes }; return; }
+  gpPending = null;
+  $('#gp').replaceChildren(...nodes);
+}
+$('#gp').addEventListener('pointerdown', () => { gpPressed = true; });
+const releasePage = () => {
+  if (!gpPressed) return;
+  gpPressed = false;
+  setTimeout(() => {
+    const p = gpPending;
+    if (!p || gpPressed) return;
+    gpPending = null;
+    if (state.view === 'gardens' && state.garden === p.key && state.gardenTab === p.tab) $('#gp').replaceChildren(...p.nodes);
+  }, 0);
+};
+window.addEventListener('pointerup', releasePage, true);
+window.addEventListener('pointercancel', releasePage, true);
+window.addEventListener('blur', releasePage);
+
+// readAgo says how long ago the page's facts were read.
+function readAgo(at) {
+  const s = Math.max(0, Math.floor((Date.now() - at) / 1000));
+  return s < 5 ? 'Read just now' : s < 60 ? `Read ${s} s ago` : `Read ${Math.floor(s / 60)} min ago`;
+}
+setInterval(() => {
+  const r = document.getElementById('gp-read');
+  if (r?.dataset.at) r.textContent = readAgo(Number(r.dataset.at));
+}, 1000);
+
+// gpBar is a greenhouse page's one sub-bar. at is when what the page
+// shows was read (none while it's first being read).
+function gpBar(g, asleep, gs, at) {
+  const t = g.target;
+  const key = keyOf(t);
+  const bar = el('header', 'gp-bar');
+  const name = el('h1', 'gp-name', gardenName(t));
+  name.title = gardenName(t);
+  const waking = [...running.keys()].some((k) => k.startsWith(`${key}|`) && k.endsWith('|Wake'));
+  const pill = el('span', 'pill' + (asleep ? ' off' : ''), waking ? 'Waking…' : asleep ? (g.local ? 'Asleep' : 'Unreachable') : 'Awake');
+  if (waking) pill.setAttribute('aria-busy', 'true');
+  bar.append(pageBack(), glyph(asleep ? 'rest' : 'grow', 18), name, pill);
+  if (asleep) return bar;
+  bar.append(gardenTabs(t, gs), el('span', 'gp-bar-fill'));
+  const read = el('span', 'gp-read');
+  read.id = 'gp-read';
+  if (at) { read.dataset.at = String(at); read.textContent = readAgo(at); }
+  const again = el('button', 'btn small', 'Read again');
+  again.id = 'gp-reread';
+  again.type = 'button';
+  again.title = `Read ${gardenName(t)} again`;
+  again.onclick = () => run(null, () => rereadGarden(g));
+  bar.append(read, again);
+  return bar;
+}
+
+// rereadGarden reads a greenhouse's health, settings and computer again
+// now, then redraws its page if it's still open.
+async function rereadGarden(g) {
+  const t = g.target;
+  const key = keyOf(t);
+  let h = null;
+  let gs = null;
+  try { h = await App.Health(t); } catch { /* unreachable: the page says so */ }
+  if (h) { try { gs = await App.GardenSettings(t); } catch { /* its tabs say so */ } }
+  state.health[key] = { h, gs, at: Date.now() };
+  try { state.monitor[key] = { m: await App.Monitor(t), at: Date.now() }; } catch (e) { state.monitor[key] = { err: friendly(e), at: Date.now() }; }
+  if (state.view === 'gardens' && state.garden === key) await renderGardens();
+}
+
 async function renderGardenPage(g) {
   const t = g.target;
   const key = keyOf(t);
   const f = state.fleets[key];
   const asleep = !!f?.error || vmStopped(g);
-  // Nothing read for this greenhouse yet: show its page at once, saying
-  // it's reading, rather than leave the click looking ignored.
+  // A greenhouse that isn't answering shows Overview, and does when it
+  // answers again: the tab it was on may have nothing to show.
+  if (asleep) state.gardenTab = 'overview';
+  // Nothing read for this greenhouse yet: show its page at once, its bar
+  // as it will stay, saying it's reading, rather than leave the click
+  // looking ignored.
   const shownFor = $('#gp').dataset.key;
   if (shownFor !== key && (!state.health[key] || (!asleep && !state.monitor[key]))) {
-    const h1 = el('h1', '', gardenName(t));
-    $('#gp').replaceChildren(pageBack(), h1, pageLoading('Reading this greenhouse…'));
+    const body = el('div', 'gp-body');
+    body.append(pageLoading('Reading this greenhouse…'));
+    drawPage(key, [gpBar(g, asleep, state.health[key]?.gs, 0), body]);
   }
   $('#gp').dataset.key = key;
   const hh = await gardenHealth(g);
@@ -5613,87 +5699,78 @@ async function renderGardenPage(g) {
     state.monitor[key] = mo;
   }
   if (state.view !== 'gardens' || state.garden !== key) return; // left meanwhile
+  $('#gp').dataset.asleep = asleep ? '1' : '';
   const m = asleep ? null : mo?.m;
   const rows = (f?.rows || []).map((r) => ({ ...r, key, kind: plantKind(r) }));
-  const out = [];
+  const tab = state.gardenTab;
+  const body = el('div', 'gp-body');
+  const draw = (gs) => {
+    // Overview shows the computer's numbers too: it is as fresh as the
+    // older of the two reads.
+    const at = tab === 'overview' && !asleep && mo ? Math.min(hh.at, mo.at) : hh.at;
+    const bar = gpBar(g, asleep, gs, at);
+    const unread = tab === 'overview' ? [] : unreadNotes(t, notes);
+    if (unread.length) bar.querySelector('.gp-tab')?.append(el('span', 'gp-badge' + (unread.some((n) => n.classList.contains('bad')) ? ' bad' : ''), String(unread.length)));
+    drawPage(key, [bar, body]);
+  };
 
-  out.push(pageBack());
-
-  // One left edge: the name with its glyph, the facts under it, one
-  // primary action on the right. What needs a look is a list at the top
-  // of Overview, counted on its tab, not a bell beside the button.
-  const head = el('header', 'gp-head');
-  const who = el('div', 'gp-who');
-  const title = el('div', 'gp-title');
-  title.append(glyph(asleep ? 'rest' : 'grow', 20), el('h1', '', gardenName(t)));
-  const facts = el('div', 'gp-facts');
-  facts.append(el('span', 'fact', g.where || t.context));
-  const waking = [...running.keys()].some((k) => k.startsWith(`${key}|`) && k.endsWith('|Wake'));
-  const pill = el('span', 'pill' + (asleep ? ' off' : ''), waking ? 'Waking…' : asleep ? (g.local ? 'Asleep' : 'Unreachable') : 'Awake');
-  if (waking) pill.setAttribute('aria-busy', 'true');
-  facts.append(pill);
-  if (!asleep && hh.h) facts.append(sandboxFact(hh.h.sandbox ? 'fact on' : 'fact', hh.h.sandbox));
-  const mode = hh.gs?.egress?.mode;
-  if (!asleep && EGRESS[mode]) facts.append(el('span', 'fact', `Internet: ${EGRESS[mode][0].toLowerCase()}`));
-  who.append(title, facts);
-  const acts = el('div', 'gp-acts');
-  if (asleep && g.local) {
-    const b = el('button', 'btn primary', 'Wake');
-    b.onclick = () => { pill.textContent = 'Waking…'; pill.setAttribute('aria-busy', 'true'); return run(`${gardenName(t)} is awake`, () => App.StartVM(t.context)); };
-    acts.append(b);
-  }
-  if (!asleep) {
-    const nw = newButton('btn primary', t);
-    acts.append(nw);
-  }
-  if (asleep) {
-    // Advanced isn't reachable while asleep: an unreachable garden can
-    // still be removed from here.
-    const del = el('button', 'btn ghost danger-text', g.local ? 'Delete greenhouse…' : 'Remove…');
-    del.onclick = () => deleteGarden(g, f, del);
-    acts.append(del);
-  }
-  head.append(who, acts);
-  out.push(head);
-
-  const tab = asleep ? 'overview' : state.gardenTab;
   let gs = hh.gs;
+  let notes = [];
   if (tab !== 'overview' && !gs) {
-    try { gs = hh.gs = await App.GardenSettings(t); } catch (e) { out.push(el('div', 'gv-note', `Couldn’t read this greenhouse’s settings: ${friendly(e)}`)); $('#gp').replaceChildren(...out); return; }
+    try { gs = hh.gs = await App.GardenSettings(t); } catch (e) { body.append(el('div', 'gv-note', `Couldn’t read this greenhouse’s settings: ${friendly(e)}`)); draw(gs); return; }
   }
   if (tab === 'internet') markRefusalsSeen(t, gs);
-  const notes = asleep ? [] : gardenNotes(g, f, hh.h, gs, () => renderGardens(), m);
+  if (!asleep) notes = gardenNotes(g, f, hh.h, gs, () => renderGardens(), m);
+
   if (asleep) {
-    const n = el('div', 'gp-notes');
-    n.append(el('div', 'gv-note', g.local ? 'This greenhouse’s computer is asleep. Wake it to see and start helpers.' : `Can’t reach this greenhouse: ${f.error}`));
+    // Not answering: what's wrong, and what can be done from here. Its
+    // tabs can't be read, so Remove is here rather than on Advanced.
+    const n = el('div', 'gp-notes gp-asleep');
+    n.append(el('div', 'gv-note', g.local ? 'This greenhouse’s computer is asleep. Wake it to see and start helpers.' : `Can’t reach this greenhouse: ${f?.error || 'its computer is off'}`));
+    const acts = [];
+    if (g.local) {
+      const b = el('button', 'btn small primary', 'Wake');
+      b.onclick = () => {
+        const pill = $('#gp .gp-bar .pill');
+        if (pill) { pill.textContent = 'Waking…'; pill.setAttribute('aria-busy', 'true'); }
+        return run(`${gardenName(t)} is awake`, () => App.StartVM(t.context));
+      };
+      acts.push(b);
+    }
     // After a network change (a Tailscale share accepted, a VPN joined):
     // ask again now instead of waiting for the next check.
-    n.append(gsRow(gsBtn('Try again', () => run(null, async () => {
+    acts.push(gsBtn('Try again', () => run(null, async () => {
       try { await App.Retry(t); toast(`${gardenName(t)} answers`); } catch (e) { toast(`Still can’t reach ${gardenName(t)}: ${friendly(e)}`, true); }
       await refresh();
       renderGardens();
-    }))));
-    out.push(n);
-  }
-  if (!asleep) {
-    const tabs = gardenTabs(t, gs);
-    const unread = tab === 'overview' ? [] : unreadNotes(t, notes);
-    if (unread.length) tabs.querySelector('.gp-tab')?.append(el('span', 'gp-badge' + (unread.some((n) => n.classList.contains('bad')) ? ' bad' : ''), String(unread.length)));
-    out.push(tabs);
+    })));
+    const del = el('button', 'btn small ghost danger-text', g.local ? 'Delete greenhouse…' : 'Remove…');
+    del.onclick = () => deleteGarden(g, f, del);
+    acts.push(del);
+    n.append(gsRow(...acts));
+    body.append(n);
+    draw(gs);
+    return;
   }
   if (tab === 'runs') {
-    out.push(runsTab(t));
-    $('#gp').replaceChildren(...out);
+    body.append(runsTab(t));
+    draw(gs);
+    return;
+  }
+  if (tab === 'people') {
+    body.append(el('p', 'gp-lead gp-people', 'Only you. Inviting a person comes later.'));
+    draw(gs);
     return;
   }
   if (tab !== 'overview') {
     const mac = tab === 'assistants' ? await readMacLogins() : null;
     if (state.view !== 'gardens' || state.garden !== key || state.gardenTab !== tab) return;
-    out.push(tab === 'assistants' ? assistantsTab(t, gs, mac) : tab === 'internet' ? internetTab(t, gs) : advancedTab(t, gs, hh.h, g, f));
-    $('#gp').replaceChildren(...out);
+    body.append(tab === 'assistants' ? assistantsTab(t, gs, mac) : tab === 'internet' ? internetTab(t, gs) : advancedTab(t, gs, hh.h, g, f));
+    draw(gs);
     return;
   }
 
+  const main = el('div', 'gp-main');
   // What needs a look, read as soon as it's shown.
   if (notes.length) {
     const sec = gpSection('Needs a look');
@@ -5701,14 +5778,14 @@ async function renderGardenPage(g) {
     const list = el('div', 'gp-notes');
     list.append(...notes);
     sec.append(list);
-    out.push(sec);
+    main.append(sec);
     markNotesRead(t, notes);
   }
 
-  // The machine(s).
-  if (m?.nodes?.length) {
-    const sec = gpSection(m.nodes.length === 1 ? 'Its computer' : 'Its computers');
-    for (const n of m.nodes) {
+  // The machine(s), and what each helper takes of it, folded away.
+  if (m?.nodes?.length || (m && rows.length)) {
+    const sec = gpSection((m.nodes || []).length > 1 ? 'Its computers' : 'Its computer');
+    for (const n of m.nodes || []) {
       const card = el('div', 'gp-node gp-strip');
       if (m.nodes.length > 1) card.append(el('div', 'gp-node-name', n.name + (n.ready ? '' : ' (not ready)')));
       const meters = el('div', 'gp-meters');
@@ -5720,52 +5797,110 @@ async function renderGardenPage(g) {
       card.append(meters);
       sec.append(card);
     }
-    out.push(sec);
-  } else if (mo?.err && !asleep) {
-    out.push(el('div', 'gv-note', `Couldn’t read how busy it is: ${mo.err}`));
+    if (rows.length) sec.append(helperUses(key, rows, m));
+    main.append(sec);
+  } else if (mo?.err) {
+    main.append(el('div', 'gv-note', `Couldn’t read how busy it is: ${mo.err}`));
   }
 
-  // Its helpers.
-  if (!asleep) {
-    const sec = gpSection(rows.length ? `Helpers · ${rows.length}` : 'Helpers');
-    const counts = {};
-    for (const r of rows) counts[r.kind] = (counts[r.kind] || 0) + 1;
-    const sum = el('div', 'gp-counts');
-    for (const k of ['grow', 'wait', 'ask', 'seed', 'wake', 'rest', 'sleep', 'fail', 'done']) {
-      if (!counts[k]) continue;
-      const c = el('span', `gp-count k-${k}`);
-      c.append(glyph(k, 14), `${counts[k]} ${STATE[k].toLowerCase()}`);
-      sum.append(c);
-    }
-    if (rows.length) { const h2 = sec.querySelector('h2'); const line = el('div', 'gp-sec-head'); h2.replaceWith(line); line.append(h2, sum); }
-    if (!rows.length) {
-      const e = el('div', 'gp-empty');
-      e.append(el('p', '', 'No helpers here yet.'));
-      e.append(newButton('btn primary', t));
-      sec.append(e);
-    } else {
-      const tbl = el('div', 'gp-helpers');
-      const hd = el('div', 'gp-hrow gp-hhead');
-      hd.append(el('span'), el('span', '', 'Helper'), el('span', '', 'Processor'), el('span', '', 'Memory'), el('span', '', 'Workspace'));
-      tbl.append(hd);
-      for (const r of rows) {
-        const u = m?.helpers?.[r.name];
-        const line = el('button', 'gp-hrow');
-        line.onclick = () => openHelper(key, r.name);
-        const nm = el('span', 'gp-hname');
-        const what = r.kind === 'seed' ? cap(r.stage || u?.stage || 'Starting') : r.kind === 'grow' ? (r.title || STATE.grow) : r.kind === 'wait' ? (r.title || '') : STATE[r.kind] + (r.title ? ` · ${r.title}` : '');
-        nm.append(el('b', '', helperName(r.name)), el('span', '', what));
-        line.append(glyph(r.kind, 18, { tile: true }), nm,
-          el('span', 'gp-num', u ? fmtCores(u.cpu) : '—'),
-          el('span', 'gp-num', u ? fmtGB(u.memGB) : '—'),
-          el('span', 'gp-num', u ? fmtGB(u.diskGB) : '—'));
-        tbl.append(line);
-      }
-      sec.append(tbl);
-    }
-    out.push(sec);
+  // What is in it: counted here, listed on the helpers list.
+  const what = gpSection('What is in it');
+  const counts = {};
+  for (const r of rows) counts[r.kind] = (counts[r.kind] || 0) + 1;
+  const line = el('div', 'gp-counts');
+  line.append(el('b', '', rows.length ? `${rows.length} helper${rows.length === 1 ? '' : 's'}` : 'No helpers here yet'));
+  for (const k of ['grow', 'wait', 'ask', 'seed', 'wake', 'rest', 'sleep', 'fail', 'done']) {
+    if (!counts[k]) continue;
+    const c = el('span', `gp-count k-${k}`);
+    c.append(glyph(k, 14), `${counts[k]} ${STATE[k].toLowerCase()}`);
+    line.append(c);
   }
-  $('#gp').replaceChildren(...out);
+  const acts = [];
+  if (rows.length) {
+    const show = el('button', 'btn small', 'Show them');
+    show.type = 'button';
+    show.title = `${gardenName(t)}’s helpers, on the helpers list`;
+    show.onclick = () => goToList(t);
+    acts.push(show);
+  }
+  acts.push(newButton(rows.length ? 'btn small' : 'btn small primary', t));
+  what.append(line, gsRow(...acts));
+  main.append(what);
+
+  const cols = el('div', 'gp-cols');
+  cols.append(main, gpAbout(g, hh.h, gs, rows));
+  body.append(cols);
+  draw(gs);
+}
+
+// helperUses is what each helper takes of the computer: processor,
+// memory and workspace, folded away under the meters. Each row opens
+// its helper.
+function helperUses(key, rows, m) {
+  const box = el('details', 'gp-uses');
+  box.append(el('summary', '', 'What each helper uses'));
+  const tbl = el('div', 'gp-helpers');
+  const hd = el('div', 'gp-hrow gp-hhead');
+  hd.append(el('span'), el('span', '', 'Helper'), el('span', '', 'Processor'), el('span', '', 'Memory'), el('span', '', 'Workspace'));
+  tbl.append(hd);
+  for (const r of rows) {
+    const u = m?.helpers?.[r.name];
+    const line = el('button', 'gp-hrow');
+    line.type = 'button';
+    line.onclick = () => openHelper(key, r.name);
+    const nm = el('span', 'gp-hname');
+    const what = r.kind === 'seed' ? cap(r.stage || u?.stage || 'Starting') : r.kind === 'grow' ? (r.title || STATE.grow) : r.kind === 'wait' ? (r.title || '') : STATE[r.kind] + (r.title ? ` · ${r.title}` : '');
+    nm.append(el('b', '', helperName(r.name)), el('span', '', what));
+    line.append(glyph(r.kind, 18, { tile: true }), nm,
+      el('span', 'gp-num', u ? fmtCores(u.cpu) : '—'),
+      el('span', 'gp-num', u ? fmtGB(u.memGB) : '—'),
+      el('span', 'gp-num', u ? fmtGB(u.diskGB) : '—'));
+    tbl.append(line);
+  }
+  box.append(tbl);
+  // Folded or open, it stays as it was across the page's redraws.
+  box.open = !!helperUses.open[key];
+  box.addEventListener('toggle', () => { helperUses.open[key] = box.open; });
+  return box;
+}
+helperUses.open = {};
+
+// gpAbout is Overview's right column: where the greenhouse runs, how
+// safe and how open it is, its runtime, who uses it, and putting its
+// computer to sleep when it's on this Mac.
+function gpAbout(g, h, gs, rows) {
+  const t = g.target;
+  const box = el('aside', 'gp-about');
+  box.append(el('h2', '', 'About it'));
+  const facts = el('dl', 'gp-about-facts');
+  const fact = (k, v) => {
+    const r = el('div', 'gp-fact');
+    const dd = el('dd');
+    dd.append(v);
+    r.append(el('dt', '', k), dd);
+    facts.append(r);
+  };
+  fact('Where', g.where || t.context);
+  fact('Safety', h ? sandboxFact(h.sandbox ? 'fact on' : 'fact', h.sandbox) : '—');
+  const mode = gs?.egress?.mode;
+  fact('Internet', EGRESS[mode] ? EGRESS[mode][0] : '—');
+  const v = (x) => `tiny ${x.replace(/^v/, '')}`;
+  const behind = h && (h.runtimeOutdated || (h.runtimeMissing || []).length);
+  fact('Runtime', !h ? '—' : behind ? `Update available${h.runtimeVersion ? ` (${v(h.runtimeVersion)})` : ''}` : h.runtimeVersion ? `Up to date: ${v(h.runtimeVersion)}` : 'Up to date');
+  fact('People', 'Only you');
+  box.append(facts);
+  if (g.local) {
+    const working = rows.filter((r) => r.kind === 'grow' || r.kind === 'seed').length;
+    const b = el('button', 'btn small', 'Put to sleep');
+    b.type = 'button';
+    b.title = 'Stop this greenhouse’s computer on this Mac until you wake it';
+    b.onclick = async () => {
+      if (working && !(await ask({ title: `Put ${gardenName(t)} to sleep?`, body: `Its computer stops, and ${working === 1 ? 'the helper' : `the ${working} helpers`} working now stop with it until you wake it.`, ok: 'Put to sleep', keep: 'Keep it awake' }))) return;
+      return run(`${gardenName(t)} is asleep`, async () => { await App.StopVM(t.context); await readGardens(); });
+    };
+    box.append(gsRow(b));
+  }
+  return box;
 }
 
 function gpSection(title) {
@@ -5776,14 +5911,14 @@ function gpSection(title) {
 
 // meter is one labelled bar: used of total, worded by say. Unknown
 // numbers (-1) show a dash.
-// A garden's disk warns below 15% free: Kubernetes stops starting
-// helpers (and may evict some) at about 10–15% free.
+// A garden's disk warns below 15% free: the greenhouse stops starting
+// helpers (and may stop some) at about 10–15% free.
 const DISK_WARN_USED = 0.85;
 const diskLow = (n) => n.diskTotalGB > 0 && 1 - n.diskFreeGB / n.diskTotalGB > DISK_WARN_USED;
 function diskSay(n) {
   if (n.diskPressure) return 'Out of disk: new helpers can’t start until space is freed. Clean up old containers on the greenhouse page.';
-  if (diskLow(n)) return 'Getting low: below about 10% free, Kubernetes stops starting helpers. Clean up old containers on the greenhouse page.';
-  return 'Plenty of room. Kubernetes stops starting helpers only below about 10–15% free.';
+  if (diskLow(n)) return 'Getting low: the greenhouse stops starting helpers below about 10% free. Clean up old containers on the greenhouse page.';
+  return 'Plenty of room. The greenhouse stops starting helpers only below about 10–15% free.';
 }
 
 function meter(label, used, total, say, pressure = false, unknown = false) {
@@ -5861,7 +5996,7 @@ const EGRESS = {
 
 /* Garden settings: tabs on the garden's own page */
 
-const GARDEN_TABS = [['overview', 'Overview'], ['runs', 'Runs'], ['assistants', 'Assistants'], ['internet', 'Internet'], ['advanced', 'Advanced']];
+const GARDEN_TABS = [['overview', 'Overview'], ['runs', 'Runs'], ['people', 'People'], ['assistants', 'Sign-ins'], ['internet', 'Internet'], ['advanced', 'Advanced']];
 
 // gardenSettings opens a garden's page on one of its settings tabs.
 function gardenSettings(t, tab = 'assistants') {
@@ -5886,8 +6021,9 @@ function pageLoading(text) {
   return p;
 }
 
+// gardenTabs are a greenhouse page's tabs, in its sub-bar.
 function gardenTabs(t, gs) {
-  const bar = el('div', 'gp-tabs');
+  const bar = el('div', 'gp-tablist');
   bar.setAttribute('role', 'tablist');
   bar.setAttribute('aria-label', `${gardenName(t)} sections`);
   for (const [id, label] of GARDEN_TABS) {
@@ -5904,8 +6040,8 @@ function gardenTabs(t, gs) {
       state.gardenTab = id;
       // The tab answers the click at once; its content follows when read.
       for (const x of bar.children) x.setAttribute('aria-selected', String(x === b));
-      while (bar.nextSibling) bar.nextSibling.remove();
-      bar.after(pageLoading('Loading…'));
+      gpPending = null; // a page held for the press belongs to the old tab
+      $('#gp .gp-body')?.replaceChildren(pageLoading('Loading…'));
       return renderGardens();
     };
     bar.append(b);

@@ -789,18 +789,30 @@ mark.hit.cur { background: var(--amber); color: #2A1C00; }
 .gv-row.clickable:hover { border-color: var(--line-2); background: var(--raised); }
 .gp-hrow, .glink { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
 .gp-hrow:focus-visible, .glink:focus-visible { outline: 2px solid var(--leaf); outline-offset: -2px; }
-.gp { padding: 0 32px 40px; max-width: 980px; display: flex; flex-direction: column; gap: 22px; }
-.gp > .back { align-self: flex-start; margin: 14px 0 -10px -4px; }
-.gp-head { display: flex; gap: 24px; align-items: flex-start; justify-content: space-between; padding-bottom: 2px; }
-.gp-who { flex: 1; min-width: 0; }
-.gp-who h1 { font-size: var(--fs-4); line-height: 1.2; }
-.gp-title { display: flex; align-items: center; gap: 10px; }
-.gp-title svg { flex: none; }
-
-.gp-facts { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; margin: 6px 0 0 30px; font-size: var(--fs-2); color: var(--text-2); }
-.gp-facts > .fact:first-child { color: var(--text-3); }
-.gp-facts .fact.on { color: var(--leaf); }
-.gp-acts { display: flex; gap: 12px; align-items: center; flex: none; }
+/* The page: one 44 px sub-bar across the window, then the tab below it. */
+.gp { display: flex; flex-direction: column; }
+.gp-bar { position: sticky; top: 0; z-index: 2; flex: none; height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 16px 0 12px; border-bottom: 1px solid var(--line); background: var(--bg); white-space: nowrap; }
+.gp-bar > svg { flex: none; }
+.gp-name { flex: 0 1 auto; min-width: 48px; margin: 0; font-size: var(--fs-3); font-weight: 600; line-height: 44px; overflow: hidden; text-overflow: ellipsis; }
+.gp-bar .pill { flex: none; color: var(--text-2); font-size: var(--fs-2); margin-right: 6px; }
+.gp-bar-fill { flex: 1 1 0; min-width: 0; }
+.gp-read { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-3); font-size: var(--fs-2); font-variant-numeric: tabular-nums; }
+.gp-bar #gp-reread { flex: none; }
+/* Narrow, the six tabs keep their room: how fresh it is goes first. */
+@media (max-width: 1000px) { .gp-read { display: none; } }
+.gp-body { display: flex; flex-direction: column; gap: 22px; padding: 22px 32px 40px; max-width: 1180px; }
+/* Overview: the main column, and About beside it; under it when narrow. */
+.gp-cols { display: flex; flex-wrap: wrap; gap: 22px 32px; align-items: flex-start; }
+.gp-main { flex: 1 1 480px; min-width: 0; display: flex; flex-direction: column; gap: 22px; }
+.gp-about { flex: 0 0 280px; width: 280px; display: flex; flex-direction: column; gap: 12px; padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+.gp-about h2 { margin: 0; font-size: var(--fs-2); font-weight: 600; color: var(--text-2); }
+.gp-about-facts { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+.gp-fact { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 10px; font-size: var(--fs-2); }
+.gp-fact dt { color: var(--text-3); }
+.gp-fact dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+.gp-fact .fact.on { color: var(--leaf); }
+.gp-uses summary { cursor: pointer; color: var(--text-2); font-size: var(--fs-2); }
+.gp-uses[open] summary { margin-bottom: 8px; }
 .gp-notes { display: flex; flex-direction: column; gap: 6px; }
 .gp-look .gv-note { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; padding: 9px 10px 9px 14px; border-radius: 10px; background: var(--amber-bg); color: var(--text); font-size: var(--fs-2); }
 .gp-look .gv-note.bad { background: var(--red-bg); }
@@ -837,15 +849,13 @@ button.gp-hrow:hover { background: var(--hover); }
 .gp-hname { min-width: 0; }
 .gp-hname b { display: block; font-weight: 500; }
 .gp-hname span { display: block; color: var(--text-3); font-size: var(--fs-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gp-empty { background: var(--panel); border: 1px dashed var(--line-2); border-radius: 12px; padding: 22px; display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--text-2); }
-.gp-empty p { margin: 0; }
 
-/* Garden page tabs: overview and settings */
-.gp-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin-bottom: -6px; }
-.gp-tab { position: relative; display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; color: var(--text-3); font: inherit; font-weight: 500; padding: 8px 12px 10px; cursor: pointer; border-radius: 6px 6px 0 0; }
+/* Its tabs, in the sub-bar: the open one underlined on the bar's edge. */
+.gp-tablist { flex: none; display: flex; align-self: stretch; gap: 0; }
+.gp-tab { position: relative; display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; color: var(--text-3); font: inherit; font-weight: 500; padding: 0 9px; cursor: pointer; }
 .gp-tab:hover { color: var(--text-2); }
 .gp-tab[aria-selected="true"] { color: var(--text); }
-.gp-tab[aria-selected="true"]::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--leaf); }
+.gp-tab[aria-selected="true"]::after { content: ''; position: absolute; left: 7px; right: 7px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--leaf); }
 .gp-tab:focus-visible { outline: 2px solid var(--leaf); outline-offset: -2px; }
 .gp-badge { min-width: 17px; padding: 0 5px; border-radius: 9px; background: var(--amber-bg); color: var(--amber); font-size: var(--fs-1); line-height: 17px; text-align: center; font-variant-numeric: tabular-nums; }
 .gp-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--amber); }
@@ -884,7 +894,6 @@ button.gp-hrow:hover { background: var(--hover); }
   .gp-meters { grid-template-columns: 1fr; }
   .gp-hrow { grid-template-columns: 30px minmax(0, 1fr) 80px; }
   .gp-hrow > :nth-child(4), .gp-hrow > :nth-child(5) { display: none; }
-  .gp-head { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) { .meter-bar i { transition: none; } }
 
@@ -1354,10 +1363,7 @@ button .caret { margin-left: 5px; vertical-align: -1px; opacity: .7; }
 .gp-strip .meter-top { flex-direction: row; justify-content: space-between; align-items: baseline; gap: 8px; }
 .gp-strip .meter-top span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gp-strip .meter-bar { height: 4px; }
-@media (max-width: 720px) { .gp-strip .gp-meters { grid-template-columns: 1fr; gap: 12px; } .gp-head { flex-direction: column; } }
-/* The first tab's text sits on the page's left edge, like everything else. */
-.gp-tab:first-child { padding-left: 0; }
-.gp-tab:first-child[aria-selected="true"]::after { left: 0; }
+@media (max-width: 720px) { .gp-strip .gp-meters { grid-template-columns: 1fr; gap: 12px; } }
 .mv-found .gp-sec-head { align-items: center; }
 /* A button whose click is still working: see the onclick wrapper in main.js. */
 button.busy { cursor: progress; position: relative; }
