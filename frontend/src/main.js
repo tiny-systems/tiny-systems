@@ -988,7 +988,7 @@ function skeletonRows(key, t) {
   for (let i = 0; i < n; i++) {
     const r = el('div', 'row skel');
     r.setAttribute('aria-hidden', 'true');
-    r.append(el('span', 'sk-tile'), el('span', 'sk-bar sk-name'), el('span', 'sk-bar sk-prev'));
+    for (const c of ROW_CELLS) { const d = el('div', c); d.append(el('span', 'sk-bar')); r.append(d); }
     out.push(r);
   }
   const label = el('div', 'skel-label');
@@ -998,6 +998,23 @@ function skeletonRows(key, t) {
   return n ? [label, ...out] : [label];
 }
 
+// The table's columns, in order; a search adds the greenhouse after the name.
+const ROW_CELLS = ['c-name', 'c-state', 'c-project', 'c-agent', 'c-latest', 'c-when'];
+const ROW_HEADS = ['Name', 'State', 'Project', 'Assistant', 'Latest', 'When'];
+
+// tableHead is the table's 28 px header row.
+function tableHead(gh) {
+  const h = el('div', 'thead');
+  h.setAttribute('role', 'row');
+  ROW_HEADS.forEach((name, i) => {
+    const c = el('div', ROW_CELLS[i], name);
+    c.setAttribute('role', 'columnheader');
+    h.append(c);
+    if (gh && i === 0) { const g = el('div', 'c-gh', 'Greenhouse'); g.setAttribute('role', 'columnheader'); h.append(g); }
+  });
+  return h;
+}
+
 function renderList() {
   syncPhase();
   renderTop();
@@ -1005,37 +1022,43 @@ function renderList() {
   const q = state.query.toLowerCase();
   const show = rows.filter((r) => (!q || `${helperName(r.name)} ${r.title} ${r.task} ${r.activity}`.toLowerCase().includes(q)));
   const box = $('#rows');
-  const out = [];
   // Without a search the list is one greenhouse, the workspace, filtered
-  // by its project chip; a search looks through every greenhouse.
+  // by its project chip; a search looks through every greenhouse, in one
+  // table with a Greenhouse column.
   const ws = workspaceTarget();
   if (ws) dropGoneProject(keyOf(ws));
   renderFilters();
   let told = false; // the filter row says why the list is empty
+  const skel = [], listed = [], kids = {}, project = new Map();
   for (const t of state.targets) {
     const key = keyOf(t);
     if (!q && ws && key !== keyOf(ws)) continue;
     const f = state.fleets[key];
     let mine = show.filter((r) => r.key === key);
     if (!mine.length && q) continue;
-    // A search spans greenhouses: each one's results under its name. The
-    // greenhouse on show needs no header; the top bar names it.
-    if (q) out.push(searchHead(t, f));
-    else if (!f || f.error) told = true;
+    if (!q && (!f || f.error)) told = true;
     // Not heard from yet: placeholder rows, as many as it had last time,
     // so its helpers don't drop in out of nowhere seconds later.
-    if (!f && !q) out.push(...skeletonRows(key, t));
-    if (!q && state.project) {
-      const byName = new Map((f?.rows || []).map((r) => [r.name, r]));
-      mine = mine.filter((r) => projectOf(r, byName) === state.project);
-    }
-    const kids = {};
-    for (const r of f?.rows || []) if (r.parent) kids[r.parent] = (kids[r.parent] || 0) + 1;
-    for (const r of needsYouFirst(mine)) {
-      if (r.parent && !q && state.collapsed.has(`${key}/${r.parent}`) && mine.some((p) => p.name === r.parent)) continue;
-      out.push(rowEl(r, kids[r.name] || 0));
-    }
+    if (!f && !q) skel.push(...skeletonRows(key, t));
+    const byName = new Map((f?.rows || []).map((r) => [r.name, r]));
+    for (const r of mine) project.set(`${key}/${r.name}`, projectOf(r, byName));
+    if (!q && state.project) mine = mine.filter((r) => project.get(`${key}/${r.name}`) === state.project);
+    for (const r of f?.rows || []) if (r.parent) kids[`${key}/${r.parent}`] = (kids[`${key}/${r.parent}`] || 0) + 1;
+    if (!q) readRefusals(t, mine);
+    listed.push(...mine);
   }
+  // A folded helper's helpers (and theirs) stay out of the table.
+  const hidden = new Set();
+  const drawn = [];
+  for (const r of sortRows(listed)) {
+    const id = `${r.key}/${r.name}`, up = `${r.key}/${r.parent}`;
+    if (r.level && !q && (hidden.has(up) || state.collapsed.has(up))) { hidden.add(id); continue; }
+    drawn.push(rowEl(r, { kids: kids[id] || 0, project: project.get(id) || '', gh: !!q }));
+  }
+  const out = drawn.length || skel.length ? [tableHead(!!q), ...skel, ...drawn] : [];
+  // #rows is a table while it holds one (conversation hits sit below it).
+  box.classList.toggle('with-gh', !!q);
+  if (out.length) box.setAttribute('role', 'table'); else box.removeAttribute('role');
   const found = searchEls();
   // The first helper starts here, on the list's own page.
   const wsf = ws && state.fleets[keyOf(ws)];
@@ -1059,7 +1082,35 @@ function renderList() {
   // the click goes nowhere: while a press is under way the new list waits
   // and goes in on release.
   if (listPressed) { listPending = out; return; }
+  putRows(out);
+}
+
+// putRows puts a drawn list in, keeping the keyboard where it was: on the
+// same row, or the same button in it.
+function putRows(out) {
+  const box = $('#rows');
+  const a = document.activeElement;
+  const row = a && box.contains(a) ? a.closest('.row[data-id]') : null;
+  const what = (b) => `${b.dataset.act || ''}|${b.textContent.trim()}`;
+  const want = row && { id: row.dataset.id, btn: a === row ? '' : what(a) };
   box.replaceChildren(...out);
+  if (!want) return;
+  const back = [...box.querySelectorAll('.row[data-id]')].find((r) => r.dataset.id === want.id);
+  if (!back) return;
+  const b = want.btn && [...back.querySelectorAll('button')].find((x) => what(x) === want.btn && !x.disabled);
+  (b || back).focus({ preventScroll: true });
+}
+
+// readRefusals reads greenhouse t's settings, for the sites it turned
+// away, while one of its helpers shown is stuck (a stuck row offers to
+// allow the site). At most every 30 seconds, one read at a time.
+const refusalsAsking = new Set();
+function readRefusals(t, rows) {
+  const key = keyOf(t);
+  const h = state.health[key];
+  if (!rows.some((r) => r.kind === 'fail') || refusalsAsking.has(key) || (h && Date.now() - h.at < 30000)) return;
+  refusalsAsking.add(key);
+  gardenHealth({ target: t }).finally(() => { refusalsAsking.delete(key); renderList(); });
 }
 let listPressed = false, listPending = null;
 // The pane holds the same way (renderPane): its bar carries Back, the tabs
@@ -1117,6 +1168,12 @@ function listPlace() {
 // stepHelper opens the previous (-1) or next (1) helper in the list.
 function stepHelper(dir) {
   if (!listOrder.length) return;
+  // From the list, the row you're on opens first: the one with the
+  // keyboard, else the one last open.
+  if (state.view === 'helpers' && state.focus === 'list') {
+    const on = document.activeElement?.closest?.('#rows .row[data-id]')?.dataset.id || (state.sel && `${state.sel.key}/${state.sel.name}`);
+    if (on && listOrder.includes(on)) { select(...idParts(on)); return; }
+  }
   const at = listPlace();
   const i = at < 0 ? (dir > 0 ? 0 : listOrder.length - 1) : at + dir;
   if (i < 0 || i >= listOrder.length) return;
@@ -1202,7 +1259,7 @@ const releaseList = () => {
   if (!listPressed) return;
   listPressed = false;
   // After the click has been dispatched to the button still in place.
-  setTimeout(() => { if (listPending && !listPressed) { const out = listPending; listPending = null; $('#rows').replaceChildren(...out); } }, 0);
+  setTimeout(() => { if (listPending && !listPressed) { const out = listPending; listPending = null; putRows(out); } }, 0);
 };
 window.addEventListener('pointerup', releaseList, true);
 window.addEventListener('pointercancel', releaseList, true);
@@ -1254,20 +1311,6 @@ function ghMeta(t, f) {
   const dot = 'gdot' + (asleep ? ' asleep' : !f ? ' wait' : '') + (asking ? ' asking' : '');
   const meta = !f ? 'connecting…' : asleep ? (asking ? 'trying again…' : 'asleep') : '';
   return { dot, meta, asleep };
-}
-
-// searchHead tells greenhouses apart while a search spans them: its dot,
-// its name (which opens its page) and how it stands.
-function searchHead(t, f) {
-  const { dot, meta, asleep } = ghMeta(t, f);
-  const g = el('div', 'group' + (asleep ? ' asleep' : ''));
-  const gn = el('span', 'gn golink');
-  gn.append(el('b', '', gardenName(t)));
-  if (meta) gn.append(el('span', 'gm', meta));
-  gn.title = `Open ${gardenName(t)}`;
-  gn.onclick = () => openGarden(t);
-  g.append(el('span', dot), gn);
-  return g;
 }
 
 /* The filter row: All, a chip per project with its helpers, Brief beside
@@ -1650,57 +1693,161 @@ function searchEls() {
   return out;
 }
 
-// needsYouFirst puts the helpers waiting on you at the top of a greenhouse,
-// each with the helpers it started still under it; otherwise the order
-// stays as it was (oldest first), so nothing jumps around needlessly.
-function needsYouFirst(rows) {
-  const families = [];
-  for (const r of rows) {
-    if (!r.depth || !families.length) families.push([r]);
-    else families[families.length - 1].push(r);
-  }
-  const asks = (f) => f.some(needsYou);
-  return [...families.filter(asks), ...families.filter((f) => !asks(f))].flat();
+// The table's groups, in order: needs you, stuck, runs (a later "runs"
+// group slots in here), working, finished, idle, paused.
+const ROW_GROUP = { ask: 0, fail: 1, run: 2, seed: 3, grow: 3, wake: 3, done: 4, wait: 5, rest: 6, sleep: 6 };
+const groupOf = (r) => (needsYou(r) ? 0 : ROW_GROUP[r.kind] ?? 3);
+// ageSecs reads a row's age ("45s", "12m", "3h", "2d") as seconds.
+function ageSecs(age) {
+  const m = /^(\d+)([smhd])$/.exec(age || '');
+  return m ? Number(m[1]) * { s: 1, m: 60, h: 3600, d: 86400 }[m[2]] : age === 'now' ? 0 : Infinity;
 }
 
-function rowEl(r, kids = 0) {
-  const b = el('button', 'row' + (r.depth > 0 ? ' child' : ''));
-  b.dataset.id = `${r.key}/${r.name}`;
+// sortRows orders the table by what needs you: by group, newest first
+// inside a group. A helper someone started stays directly under its
+// parent (when that is shown too), each family sorted by its most urgent
+// member, and gets r.level, how deep under a shown parent it sits.
+function sortRows(rows) {
+  const id = (r) => `${r.key}/${r.name}`;
+  const byId = new Map(rows.map((r) => [id(r), r]));
+  const under = new Map(); // parent id -> its shown children, in the order given
+  const roots = [];
+  for (const r of rows) {
+    const up = r.parent && `${r.key}/${r.parent}`;
+    if (up && byId.has(up) && up !== id(r)) { if (!under.has(up)) under.set(up, []); under.get(up).push(r); } else roots.push(r);
+  }
+  const family = (r, level, out, seen) => {
+    if (seen.has(id(r))) return out;
+    seen.add(id(r));
+    r.level = level;
+    out.push(r);
+    for (const c of under.get(id(r)) || []) family(c, level + 1, out, seen);
+    return out;
+  };
+  const seen = new Set();
+  const head = (r, i) => {
+    const members = family(r, 0, [], seen);
+    return { members, i, group: Math.min(...members.map(groupOf)), age: ageSecs(r.age) };
+  };
+  const fams = roots.map(head);
+  // A row caught in a loop of parents (never expected) heads its own family.
+  for (const r of rows) if (!seen.has(id(r))) fams.push(head(r, fams.length));
+  fams.sort((a, b) => a.group - b.group || a.age - b.age || a.i - b.i);
+  return fams.flatMap((f) => f.members);
+}
+
+// rowAction is the single most useful answer to "what does this need
+// from me" that a row can give in place, as 0–4 buttons ({ label, run }):
+// a question's options when it has at most four, each at most 24
+// characters (a request draft, a permission card or anything longer
+// opens the helper instead); "Allow the site" for a helper stuck on the
+// one site its greenhouse turned away; Resume for a resting helper; Wake
+// up for a sleeping one; "Open pull request" for one that needs nothing
+// and has an open pull request. Each carries a key (act) that stays the
+// same across redraws, so a button pressed stays busy in the new row.
+const ROW_OPTIONS = 4, ROW_OPTION_LEN = 24;
+function rowAction(r) {
+  const t = targetOf(r.key);
+  const id = `${r.key}/${r.name}`;
+  const who = helperName(r.name);
+  const q = r.question;
+  if (needsYou(r)) {
+    const opts = q?.options || [];
+    if (!q || q.idle || q.action || q.request || q.permission || !opts.length || opts.length > ROW_OPTIONS || opts.some((o) => o.length > ROW_OPTION_LEN)) return [];
+    const m = { question: q.name, text: q.text, idle: false };
+    return opts.map((o) => ({ label: o, act: `answer:${q.name}`, run: () => answer(r, m, o) }));
+  }
+  if (r.kind === 'fail') {
+    const hosts = freshRefusals(r.key);
+    if (hosts.length !== 1) return [];
+    const h = hosts[0];
+    return [{
+      label: 'Allow the site', title: `Let ${gardenName(t)}’s helpers reach ${h}`, act: `allow:${r.key}|${h}`,
+      run: () => run(`${h} allowed: helpers reach it within a minute or two`, async () => { await App.AllowHost(t, h); delete state.health[r.key]; }),
+    }];
+  }
+  const wake = (label) => [{ label, act: `${label}:${id}`, run: () => run(`${who} is waking up`, () => App.Resume(t, r.name)) }];
+  if (r.paused) return wake('Resume');
+  if (r.asleep) return wake('Wake up');
+  const pr = prKnown.get(id);
+  if (pr && pr.state === 'OPEN' && pr.url) return [{ label: 'Open pull request', title: `#${pr.number} ${pr.title}`, act: `pr:${id}`, run: () => BrowserOpenURL(pr.url) }];
+  return [];
+}
+
+// rowEl is one helper's row of the table: one focusable row (Enter or a
+// click opens the helper), with real buttons inside for its fold toggle
+// and its in-row answer, which never open it.
+function rowEl(r, { kids = 0, project = '', gh = false } = {}) {
+  const id = `${r.key}/${r.name}`;
+  const b = el('div', 'row' + (r.level > 0 ? ' child' : '') + (needsYou(r) ? ' needs' : ''));
+  b.setAttribute('role', 'row');
+  b.tabIndex = 0;
+  b.dataset.id = id;
   b.dataset.kind = r.kind;
   b.setAttribute('aria-current', String(state.sel?.key === r.key && state.sel?.name === r.name));
-  const name = el('div', 'rname');
+  const cell = (cls, text) => { const c = el('div', cls, text); c.setAttribute('role', 'cell'); return c; };
+  const name = cell('c-name');
+  if (r.level) name.style.setProperty('--level', String(Math.min(r.level, 4)));
   const rn = el('span', 'rn', helperName(r.name));
   rn.title = helperName(r.name);
-  name.append(rn, agentMark(r.agent));
+  name.append(rn);
   const chipText = repoLabel(r.task) || (r.command ? 'command' : '');
   if (chipText) name.append(el('span', 'chip', chipText));
   if (r.collabOpen) name.append(collabMark(r));
-  // The state is spelled out, in its colour, before what it's doing (a
-  // grey tile alone didn't say "resting"), except plain waiting: a helper
-  // that finished its turn is the quiet default, and says nothing.
-  const detail = r.question && r.kind === 'ask' ? (r.question.idle ? 'finished its turn' : r.question.request ? 'a request message waits for you' : r.question.text)
-    : r.kind === 'fail' ? (r.message || '') : (r.kind === 'grow' && r.stage ? cap(r.stage) : '') || r.activity || r.title || r.task || '';
-  const preview = el('div', 'preview');
-  if (r.kind !== 'wait') preview.append(el('span', `st st-${r.kind}`, STATE[r.kind] || r.phase));
-  if (detail) preview.append(...(r.kind !== 'wait' ? [el('span', 'sep', ' · ')] : []), detail);
-  b.append(glyph(r.kind, 20, { tile: true }), name, el('span', 'time', r.age), preview);
-  if (r.question) b.append(el('span', 'badge', '1'));
   if (kids) {
     // A helper that started helpers: fold them away or show them.
-    const id = `${r.key}/${r.name}`;
     const folded = state.collapsed.has(id);
-    const t = el('span', 'kids' + (folded ? ' folded' : ''), String(kids));
-    t.setAttribute('role', 'button');
-    t.tabIndex = 0;
+    const t = el('button', 'kids' + (folded ? ' folded' : ''));
+    t.type = 'button';
+    t.innerHTML = SVG_FOLD;
+    t.append(String(kids));
+    t.setAttribute('aria-expanded', String(!folded));
     t.title = folded ? `Show the ${kids} helper${kids === 1 ? '' : 's'} it started` : `Hide the helper${kids === 1 ? '' : 's'} it started`;
-    const flip = (e) => { e.stopPropagation(); if (folded) state.collapsed.delete(id); else state.collapsed.add(id); renderList(); };
-    t.onclick = flip;
-    t.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') flip(e); };
+    t.setAttribute('aria-label', t.title);
+    t.onclick = () => { if (folded) state.collapsed.delete(id); else state.collapsed.add(id); renderList(); };
     name.append(t);
   }
-  b.onclick = () => select(r.key, r.name);
+  const st = cell('c-state');
+  st.append(glyph(r.kind, 14));
+  // The state in its colour, except plain waiting: a helper that finished
+  // its turn is the quiet default, and says nothing.
+  if (r.kind !== 'wait') st.append(el('span', `st st-${r.kind}`, STATE[r.kind] || r.phase));
+  st.title = STATE[r.kind] || r.phase;
+  const ag = cell('c-agent');
+  ag.append(agentMark(r.agent), el('span', 'agent-name', AGENT_NAME[r.agent] || AGENT_NAME.claude));
+  const detail = r.question && r.kind === 'ask' ? (r.question.idle ? 'finished its turn' : r.question.request ? 'a request message waits for you' : r.question.text)
+    : r.kind === 'fail' ? (r.message || '') : (r.kind === 'grow' && r.stage ? cap(r.stage) : '') || r.activity || r.title || r.task || '';
+  const latest = cell('c-latest');
+  const lt = el('span', 'latest', detail);
+  lt.title = detail;
+  latest.append(lt);
+  const acts = rowAction(r);
+  if (acts.length) {
+    const box = el('span', 'row-acts');
+    for (const a of acts) {
+      const btn = el('button', 'row-act', a.label);
+      btn.type = 'button';
+      btn.dataset.act = a.act;
+      if (a.title) btn.title = a.title;
+      else if (a.label.length > 12) btn.title = a.label;
+      btn.onclick = a.run;
+      box.append(btn);
+    }
+    latest.append(box);
+  }
+  b.append(name);
+  if (gh) b.append(cell('c-gh', gardenName(targetOf(r.key))));
+  b.append(st, cell('c-project', project), ag, latest, cell('c-when', r.age));
+  // A press on a button inside is the button's alone.
+  b.onclick = (e) => { if (!e.target.closest('button')) select(r.key, r.name); };
+  b.onkeydown = (e) => {
+    if (e.target !== b || e.metaKey || e.altKey || e.ctrlKey || (e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault();
+    select(r.key, r.name);
+  };
   return b;
 }
+const SVG_FOLD = '<svg viewBox="0 0 24 24" width="10" height="10" aria-hidden="true"><path d="m6 9.5 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 function repoLabel(task) {
   const m = /github\.com\/[^/\s]+\/([^/\s]+)/.exec(task || '');
@@ -1950,11 +2097,16 @@ async function loadPR(r, force = false) {
   if (!force && state.pr?.for === id && Date.now() - state.pr.at < 60000) return;
   try {
     state.pr = { for: id, pr: (await App.HelperPR(targetOf(r.key), r.name)) || null, at: Date.now() };
+    knowPR();
   } catch {
     if (state.pr?.for !== id) state.pr = { for: id, pr: null, at: Date.now() };
   }
 }
 const prFor = (r) => (state.pr?.for === `${r.key}/${r.name}` ? state.pr.pr : null);
+// prKnown keeps each helper's pull request as last read (opening its page
+// reads it), so its row can offer to open it.
+const prKnown = new Map(); // `${key}/${name}` -> pull request
+function knowPR() { if (state.pr) { if (state.pr.pr) prKnown.set(state.pr.for, state.pr.pr); else prKnown.delete(state.pr.for); } }
 
 // Finished branches waiting in a helper's outbox, read every 30 seconds at
 // most, so the chat can offer to send them (helpers can't push).
@@ -2005,6 +2157,7 @@ async function openPR(r, bundle, btn) {
   try {
     const p = await App.OpenPR(targetOf(r.key), r.name, bundle);
     state.pr = { for: `${r.key}/${r.name}`, pr: p, at: Date.now() };
+    knowPR();
     toast(`Pull request #${p.number} is up`);
     if (state.outbox?.for === `${r.key}/${r.name}`) state.outbox.list = state.outbox.list.filter((n) => n !== bundle);
     loadChanges(r);
@@ -3483,13 +3636,7 @@ function stuckEl(r) {
     gardenHealth({ target: t }).then((h) => { if (h.gs && selectedRow()?.name === r.name) { $('#pane-body').dataset.for = ''; renderPane(); } });
   }
   const eg = hh?.gs?.egress;
-  // The sites turned away around the same time as the newest one: older
-  // refusals are most likely some other helper's.
-  const fresh = eg?.mode === 'allowlist'
-    ? (hh.gs.refused || []).filter((x) => !x.lookup && !allowedBy(eg.hosts, x.host) && !dismissedRefusal(t, x))
-    : [];
-  const newest = Math.max(0, ...fresh.map((x) => Date.parse(x.last) || 0));
-  const hosts = fresh.filter((x) => newest - (Date.parse(x.last) || 0) < 10 * 60 * 1000).slice(0, 3).map((x) => x.host);
+  const hosts = freshRefusals(r.key);
   const acts = el('div', 'opts');
   if (hosts.length) {
     box.append(el('p', 'hint', hosts.length === 1
@@ -3516,6 +3663,20 @@ function stuckEl(r) {
   }
   box.append(acts);
   return box;
+}
+
+// freshRefusals are the sites greenhouse key turned away, not allowed or
+// put aside since, around the same time as the newest one (older refusals
+// are most likely some other helper's): at most three, once its settings
+// have been read and while it lets helpers reach only sites you allow.
+function freshRefusals(key) {
+  const t = targetOf(key);
+  const gs = state.health[key]?.gs;
+  const eg = gs?.egress;
+  if (!t || eg?.mode !== 'allowlist') return [];
+  const fresh = (gs.refused || []).filter((x) => !x.lookup && !allowedBy(eg.hosts, x.host) && !dismissedRefusal(t, x));
+  const newest = Math.max(0, ...fresh.map((x) => Date.parse(x.last) || 0));
+  return fresh.filter((x) => newest - (Date.parse(x.last) || 0) < 10 * 60 * 1000).slice(0, 3).map((x) => x.host);
 }
 
 // Restart on demand: a fresh container on today's helper image, for a

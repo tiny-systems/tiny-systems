@@ -95,6 +95,31 @@
     }
     // ?empty=1 (tests): no greenhouse yet, as on a first run.
     if (params.get('empty')) { d.targets = []; d.gardens = []; }
+    // ?longask=<helper> (tests): that helper asks a question whose options
+    // are too long to answer in its row.
+    const long = d.fleet.rows.find((r) => r.name === params.get('longask'));
+    if (long) {
+      const text = 'Which change should the release notes lead with?';
+      long.question = { name: `q-long-${long.name}`, session: long.name, text, options: ['The new checkout flow for returning customers', 'Faster search'], idle: false };
+      ((d.conversations ||= {})[long.name] ||= []).push({ from: 'helper', question: long.question.name, open: true, options: long.question.options, text, at: new Date().toISOString() });
+    }
+    // ?many=N (tests): the demo greenhouse has N helpers, the demo's and
+    // more like them: long names, long latest lines, some asking a short
+    // question, some resting.
+    const many = Number(params.get('many') || 0);
+    for (let i = d.fleet.rows.length; i < many; i++) {
+      const r = {
+        name: `s-many-${i}`, displayName: `Helper ${i} with a name far too long to fit in its column`, depth: 0, phase: 'Running', glyph: '●',
+        title: 'A long latest line that says, at some length, what this helper is in the middle of doing right now', activity: '', message: '',
+        task: 'https://github.com/acme/a-repository-with-a-very-long-name', cpu: '', mem: '', age: `${i}m`, paused: false, command: false,
+        agent: ['claude', 'codex', 'gemini'][i % 3], attachable: true,
+      };
+      if (i % 3) r.channel = i % 2 ? 'website' : 'emails';
+      if (i % 7 === 0) r.question = { name: `q-many-${i}`, session: r.name, text: 'Ready to open the pull request now, or wait for the checks?', options: ['Open it', 'Wait', 'Ask me later'], idle: false };
+      else if (i % 7 === 3) r.paused = true;
+      else if (i % 7 === 5) r.turn = 'idle';
+      d.fleet.rows.push(r);
+    }
     return d;
   });
   let state = null;
@@ -112,7 +137,9 @@
   // its computer is on, as one on a network that dropped: Try again.
   window.__unreachable = () => { state.asleep = true; };
   window.__reachable = () => { state.asleep = false; };
-  const office = { rows: [] };
+  // ?officerow=1 (tests, with ?second=1): the second greenhouse has a
+  // helper of its own.
+  const office = { rows: params.get('officerow') ? [{ name: 's-oak', displayName: 'Spanish menu for the café', depth: 0, phase: 'Running', glyph: '●', title: 'Translating the café menu into Spanish', activity: '', message: '', task: '', cpu: '', mem: '', age: '3m', paused: false, command: false, agent: 'claude', attachable: true }] : [] };
   const handlers = new Map(); // event name -> [{cb, left}]
   const clone = (v) => JSON.parse(JSON.stringify(v));
   const now = () => new Date().toISOString();

@@ -43,9 +43,10 @@ test('the list shows the demo greenhouse, helpers that need you first', async ({
   await expect(rows).toHaveCount(9);
   // Helpers that need you come first (each with the helpers it started),
   // in the whole list and in a project.
-  // Basil waits on you for a request draft; Fern and Rue ask a question.
+  // Basil waits on you for a request draft; Rue and Fern ask a question
+  // (newest first).
   const ids = await rows.evaluateAll((rs) => rs.map((r) => r.dataset.id.split('/').pop()));
-  expect(ids.slice(0, 4)).toEqual(['s-basil', 's-sorrel', 's-fern', 's-rue']);
+  expect(ids.slice(0, 4)).toEqual(['s-basil', 's-sorrel', 's-rue', 's-fern']);
   await expect(rows.filter({ hasText: 'time zone' }).locator('.st')).toHaveText('Needs you');
   await page.locator('#filters .chip[data-project="website"]').click();
   await expect(rows).toHaveCount(2);
@@ -53,7 +54,7 @@ test('the list shows the demo greenhouse, helpers that need you first', async ({
   await page.locator('#filters .chip[data-project=""]').click();
   await expect(rows).toHaveCount(9);
   // A helper someone started stays under it.
-  const names = await rows.locator('.rname').allTextContents();
+  const names = await rows.locator('.rn').allTextContents();
   expect(names.findIndex((n) => n.startsWith('Welcome email link check'))).toBe(names.findIndex((n) => n.startsWith('Welcome email draft')) + 1);
 });
 
@@ -1345,7 +1346,7 @@ test('keyboard shortcuts move between helpers and tabs, and ⌘/ lists them', as
   await expect(current).toHaveText('Welcome email draft');
   // ⌘J goes to a helper with a question for you.
   await page.keyboard.press('Meta+j');
-  await expect(page.locator('#rows .row[aria-current="true"] .badge')).toHaveCount(1);
+  await expect(page.locator('#rows .row[aria-current="true"]')).toHaveClass(/needs/);
   // ⌘6 is Monitoring, ⌘1 Chat, ⌘L the message box.
   await page.keyboard.press('Meta+6');
   await expect(page.locator('.monitor')).toBeVisible();
@@ -2155,7 +2156,7 @@ test('a parked draft counts as needing you everywhere, while its helper still wo
   await expect(page.locator('#gh-menu')).toBeHidden();
   const basil = page.locator('#rows .row[data-id$="/s-basil"]');
   await expect(basil.locator('.st')).toHaveText('Working');
-  await expect(basil.locator('.badge')).toHaveText('1');
+  await expect(basil).toHaveClass(/needs/);
 });
 
 test('the chat card shows what the other side said last', async ({ page }) => {
@@ -2453,7 +2454,7 @@ test.describe('one thing at a time', () => {
   });
 
   test('opening a helper fills the window and Back returns to the same scroll', async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 420 });
+    await page.setViewportSize({ width: 1280, height: 300 });
     await page.goto('/');
     await expect(page.locator('#rows .row').nth(2)).toBeVisible();
     await page.locator('#rows').evaluate((n) => { n.scrollTop = 40; });
@@ -2542,10 +2543,10 @@ test.describe('one thing at a time', () => {
     await back(page);
     const row = page.locator('#rows .row', { has: page.locator('.rn', { hasText: 'Spanish help pages' }) });
     await expect(row).toBeVisible();
-    // While the search spans greenhouses, each one's results are under its name.
-    await expect(page.locator('#rows .group .gn b').first()).toHaveText('Greenhouse');
+    // While the search spans greenhouses, a column names each one's.
+    await expect(row.locator('.c-gh')).toHaveText('Greenhouse');
     await page.locator('#search-clear').click();
-    await expect(page.locator('#rows .group')).toHaveCount(0);
+    await expect(page.locator('#rows .c-gh')).toHaveCount(0);
     await expect(page.locator('#gh-switch .gh-sw-name')).toHaveText('Greenhouse');
     await expect(row).toBeVisible();
   });
@@ -3368,5 +3369,183 @@ test.describe('plain words', () => {
     await page.locator('#settings-btn').click();
     await expect(page.locator('#settings-view')).toBeVisible();
     await noTechWords(page, 'Settings');
+  });
+});
+
+test.describe('helpers table', () => {
+  // A row's group, read from what it shows: needs you, stuck, (runs),
+  // working, finished, idle, paused.
+  const groups = (page) => page.locator('#rows .row[data-id]').evaluateAll((rs) => rs.map((r) => {
+    const st = r.querySelector('.c-state .st')?.textContent.trim() || '';
+    const g = r.classList.contains('needs') ? 0 : { Stuck: 1, Working: 3, Starting: 3, 'Waking up': 3, Finished: 4, '': 5, Resting: 6, Asleep: 6 }[st];
+    return { id: r.dataset.id.split('/').pop(), g, child: r.classList.contains('child') };
+  }));
+  const calls = (page, name) => page.evaluate((n) => window.__calls.filter((c) => c.name === n).length, name);
+  const rowOf = (page, id) => page.locator(`#rows .row[data-id$="/${id}"]`);
+
+  test('rows are 32 px in six columns', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('#rows')).toHaveAttribute('role', 'table');
+    await expect(page.locator('#rows .thead [role=columnheader]')).toHaveText(['Name', 'State', 'Project', 'Assistant', 'Latest', 'When']);
+    const rows = page.locator('#rows .row[data-id]');
+    await expect(rows).toHaveCount(9);
+    for (const h of await rows.evaluateAll((rs) => rs.map((r) => r.getBoundingClientRect().height))) expect(h).toBe(32);
+    for (const c of ['.c-name', '.c-state', '.c-project', '.c-agent', '.c-latest', '.c-when']) await expect(rows.first().locator(c)).toHaveCount(1);
+    await expect(rows.first()).toHaveAttribute('role', 'row');
+    await expect(page.locator('#rows .group')).toHaveCount(0);
+    await expect(page.locator('#rows').getByRole('button', { name: /^\+$/ })).toHaveCount(0);
+  });
+
+  test('needs you comes first, then stuck, working, finished, idle, paused', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('#rows .row[data-id]')).toHaveCount(9);
+    const gs = await groups(page);
+    // A family (a helper and the helpers it started, directly under it)
+    // sorts by its most urgent member.
+    const fams = [];
+    for (const r of gs) { if (r.child && fams.length) fams[fams.length - 1].push(r); else fams.push([r]); }
+    const order = fams.map((f) => Math.min(...f.map((r) => r.g)));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(gs.map((r) => r.id)).toEqual(['s-basil', 's-sorrel', 's-rue', 's-fern', 's-ivy', 's-moss', 's-mint', 's-thyme', 's-sage']);
+  });
+
+  test('a simple question is answered in its row', async ({ page }) => {
+    await page.goto('/');
+    const fern = rowOf(page, 's-fern');
+    await expect(fern).toHaveClass(/needs/);
+    const acts = fern.locator('.c-latest .row-act');
+    await expect(acts).toHaveText(['Pin to UTC', 'Every time zone']);
+    await page.evaluate(() => { window.__slow = 1500; });
+    await acts.first().click();
+    await expect(acts.first()).toHaveAttribute('aria-busy', 'true');
+    await expect(acts.nth(1)).toBeDisabled();
+    await expect(page.locator('#app')).not.toHaveClass(/focus-item/);
+    await expect(fern).not.toHaveClass(/needs/, { timeout: 6000 });
+    await page.evaluate(() => { window.__slow = 0; });
+    expect(await calls(page, 'Answer')).toBe(1);
+  });
+
+  test('an answer pressed across a redraw still answers', async ({ page }) => {
+    await page.goto('/');
+    const b = rowOf(page, 's-fern').locator('.row-act', { hasText: 'Pin to UTC' });
+    await b.hover();
+    await page.mouse.down();
+    await page.waitForTimeout(3200); // past a list refresh
+    await page.mouse.up();
+    await expect.poll(() => calls(page, 'Answer')).toBe(1);
+    await expect(rowOf(page, 's-fern')).not.toHaveClass(/needs/, { timeout: 6000 });
+  });
+
+  test('a long question has no row buttons', async ({ page }) => {
+    await page.goto('/?longask=s-mint');
+    const mint = rowOf(page, 's-mint');
+    await expect(mint).toHaveClass(/needs/);
+    await expect(mint.locator('.row-act')).toHaveCount(0);
+    // Rue's port and Basil's draft open the helper too: what they allow is read there.
+    await expect(rowOf(page, 's-rue').locator('.row-act')).toHaveCount(0);
+    await expect(rowOf(page, 's-basil').locator('.row-act')).toHaveCount(0);
+    await mint.click();
+    await expect(page.locator('#app')).toHaveClass(/focus-item/);
+    await expect(page.locator('.tabbar')).toContainText('Settings dark mode');
+  });
+
+  test('a refusal offers Allow the site in its row', async ({ page }) => {
+    await page.goto('/');
+    const allow = rowOf(page, 's-ivy').locator('.row-act');
+    await expect(allow).toHaveText('Allow the site');
+    await expect(allow).toHaveAttribute('title', /registry\.yarnpkg\.com/);
+    await page.evaluate(() => { window.__slow = 1500; });
+    await allow.click();
+    await expect(allow).toHaveAttribute('aria-busy', 'true');
+    await page.evaluate(() => { window.__slow = 0; });
+    await expect.poll(() => calls(page, 'AllowHost')).toBe(1);
+    await expect(page.locator('#app')).not.toHaveClass(/focus-item/);
+  });
+
+  test('a paused helper offers Resume in its row', async ({ page }) => {
+    await page.goto('/');
+    const resume = rowOf(page, 's-sage').locator('.row-act');
+    await expect(resume).toHaveText('Resume');
+    await expect(rowOf(page, 's-thyme').locator('.row-act')).toHaveText('Wake up');
+    await page.evaluate(() => { window.__slow = 3000; });
+    const before = await resume.elementHandle();
+    await resume.click();
+    await expect(resume).toHaveAttribute('aria-busy', 'true');
+    // Busy survives a redraw of the list (here, the All chip pressed), on the new button.
+    await page.locator('#filters .chip[data-project=""]').click();
+    expect(await before.evaluate((b) => b.isConnected)).toBe(false);
+    await expect(rowOf(page, 's-sage').locator('.row-act')).toHaveAttribute('aria-busy', 'true');
+    await page.evaluate(() => { window.__slow = 0; });
+    expect(await calls(page, 'Resume')).toBe(1);
+  });
+
+  test('row buttons do not open the helper', async ({ page }) => {
+    await page.goto('/');
+    await rowOf(page, 's-thyme').locator('.row-act').click();
+    await expect.poll(() => calls(page, 'Resume')).toBe(1);
+    await expect(page.locator('#app')).not.toHaveClass(/focus-item/);
+    // From the keyboard too: Enter on a button presses it, Enter on a row opens it.
+    await rowOf(page, 's-sage').locator('.row-act').focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => calls(page, 'Resume')).toBe(2);
+    await expect(page.locator('#app')).not.toHaveClass(/focus-item/);
+    await rowOf(page, 's-mint').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#app')).toHaveClass(/focus-item/);
+    await expect(page.locator('.tabbar')).toContainText('Settings dark mode');
+  });
+
+  test('searching adds a Greenhouse column', async ({ page }) => {
+    await page.goto('/?second=1&officerow=1');
+    await expect(page.locator('#rows .thead [role=columnheader]', { hasText: 'Greenhouse' })).toHaveCount(0);
+    await page.locator('#search').fill('spanish');
+    await expect(page.locator('#rows .thead [role=columnheader]', { hasText: 'Greenhouse' })).toHaveCount(1);
+    const rows = page.locator('#rows .row[data-id]');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.locator('.c-gh')).toHaveText(['Office', 'Greenhouse']);
+    await expect(page.locator('#rows .group')).toHaveCount(0);
+  });
+
+  test('sixty helpers fit at 900 px', async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 820 });
+    await page.goto('/?many=60');
+    const rows = page.locator('#rows .row[data-id]');
+    await expect(rows).toHaveCount(60);
+    const m = await page.locator('#rows').evaluate((box) => ({ sw: box.scrollWidth, cw: box.clientWidth }));
+    expect(m.sw).toBeLessThanOrEqual(m.cw);
+    const clipped = await page.locator('#rows .row[data-id="__demo__/demo/s-many-14"]').evaluate((r) => ['.c-name .rn', '.c-latest .latest'].map((s) => {
+      const e = r.querySelector(s);
+      return getComputedStyle(e).textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth;
+    }));
+    expect(clipped).toEqual([true, true]);
+    const out = await page.locator('#rows .row-act').evaluateAll((bs) => bs.filter((b) => {
+      const a = b.getBoundingClientRect(), r = b.closest('.row').getBoundingClientRect();
+      return a.left < r.left || a.right > r.right || a.top < r.top || a.bottom > r.bottom;
+    }).length);
+    expect(await page.locator('#rows .row-act').count()).toBeGreaterThan(8);
+    expect(out).toBe(0);
+  });
+
+  test('from the list, next opens the highlighted helper first', async ({ page }) => {
+    await page.goto('/');
+    const mint = await rowOf(page, 's-mint').elementHandle();
+    await mint.focus();
+    // The keyboard stays on its row through the list's redraws.
+    await expect.poll(() => mint.evaluate((b) => b.isConnected), { timeout: 4000 }).toBe(false);
+    expect(await page.evaluate(() => document.activeElement?.dataset.id)).toMatch(/s-mint$/);
+    await page.keyboard.press('Meta+Alt+ArrowDown');
+    await expect(page.locator('#app')).toHaveClass(/focus-item/);
+    await expect(page.locator('.tabbar')).toContainText('Settings dark mode');
+  });
+
+  test('the walk follows the table\'s order', async ({ page }) => {
+    await page.goto('/');
+    const ids = await page.locator('#rows .row[data-id]').evaluateAll((rs) => rs.map((r) => r.dataset.id));
+    // Sorrel, under Basil, then Rue: the newest of those that need you.
+    expect(ids[2]).toMatch(/s-rue$/);
+    await page.locator('#rows .row[data-id]').nth(1).click();
+    await page.locator('#next').click();
+    await back(page);
+    await expect(page.locator('#rows .row[aria-current="true"]')).toHaveAttribute('data-id', ids[2]);
   });
 });

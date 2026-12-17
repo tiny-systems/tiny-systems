@@ -33,7 +33,10 @@ const openGarden = async (page, tab) => {
 };
 
 const SCREENS = [
-  { name: 'list', url: '/', scope: '.list' },
+  // The list: its filter row, and each row's in-row answer (a question's
+  // options, Allow the site, Wake up, Resume), the last once the
+  // greenhouse's refusals are read.
+  { name: 'list', url: '/', open: (p) => p.locator('#rows .row-act', { hasText: 'Allow the site' }).waitFor(), scope: '.list' },
   { name: 'top bar', url: '/', scope: '#top' },
   // The footer line: another greenhouse that needs you is a button.
   // (fresh: it switches greenhouse, kept across reloads; each click starts from the demo one again)
