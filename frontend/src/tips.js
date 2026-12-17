@@ -34,12 +34,12 @@ export const TIPS = {
   },
   map: {
     title: 'Map',
-    text: 'Each greenhouse is a zone. A run is a ring of seats taking their vote’s colour; the dots are its other helpers. Click a run for its Runs tab, a dot for that helper, a name for the greenhouse’s page. Below the zones: greenhouses in clusters you already reach that you haven’t added, often a teammate’s.',
+    text: 'Each greenhouse is a zone. A run is a ring of seats taking their vote’s colour; the dots are its other helpers. Click a run for its Runs tab, a dot for that helper, a name for the greenhouse’s page. Below the zones: greenhouses on computers you already reach that you haven’t added, often a teammate’s.',
     doc: 'fleet-screen/#map',
   },
   greenhouses: {
     title: 'All greenhouses',
-    text: 'A greenhouse is the computer your helpers live on, sealed off from the rest of your machine and network: a small one on this Mac or a Kubernetes cluster. Open one to update its runtime, pick its assistants or choose what it may reach on the internet.',
+    text: 'A greenhouse is the computer your helpers live on, sealed off from the rest of your machine and network: a small one on this Mac, or another computer at home, in the office or online. Open one to update its runtime, pick its assistants or choose what it may reach on the internet.',
     doc: 'fleet-screen/#a-greenhouses-page-in-the-desktop-app',
   },
 };

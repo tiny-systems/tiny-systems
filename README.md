@@ -23,15 +23,25 @@ Each helper runs in its own container on that computer (inside the gVisor
 sandbox when the greenhouse has it), with outbound traffic limited to an
 allow-list.
 
-The window has three parts: the rail (Helpers, Map, Settings), the list of
-helpers with what each is doing, and the conversation with the one you
-picked.
+The window has a bar across the top, one thing filling the space under
+it, and a thin line at the bottom.
 
-- **Channels.** A greenhouse works like a Slack workspace. Each one has a
-  tile in the left rail, marked with its initial and a count of helpers
-  that need you (dimmed while asleep); a tile opens that greenhouse, **+**
-  adds one. The top of the list names the greenhouse you're working in.
-  Under it, **Channels** groups helpers by
+- **The top bar.** On the left, the greenhouse you're working in, by its
+  full name and where it runs. Click it for a menu of every greenhouse,
+  each with how many helpers need you, and **Wake** or **Try again** right
+  there for one that's asleep or not answering; **Add greenhouse** and
+  **All greenhouses** are at the bottom. The button beside it opens this
+  greenhouse's page (a dot on it means something there needs a look).
+  Then **Helpers**, **Requests** and **Map**, search, **Message several
+  helpers**, **New**, **Settings** and **?** for help.
+
+- **The bottom line.** How many helpers this greenhouse has, how many
+  need you and how many are working; other greenhouses with helpers that
+  need you (click one to switch to it); and work that's under way, such
+  as a copy or an update, with how long it has taken.
+
+- **Channels.** A greenhouse works like a Slack workspace. The list
+  shows the greenhouse picked in the top bar. **Channels** groups helpers by
   project, each channel with a topic every helper started in it reads
   first, and **Direct** lists helpers with no channel. A channel with a
   helper that needs you is marked. Open a channel to edit its topic,
@@ -44,10 +54,14 @@ picked.
   helper (or a channel, or a conversation on this Mac) fills the window
   with it; **‹ Helpers**, Esc or ⌘[ goes back to the list where you were.
   Beside its tabs, an open helper shows its place in the list ("3 of 8"),
-  previous and next, and **Next that needs you** with how many wait.
+  previous and next (⌥⌘↑/↓), and **Next that needs you** (⌘J) with how
+  many wait. Nothing opens by itself when the app starts. Typing in search
+  or picking another greenhouse goes back to the list. If the open
+  helper's greenhouse stops answering, the helper stays open with a note
+  and **Try again**.
 
 - **Help cards.** Each part of the app (Channels, Direct, a channel, a
-  helper's chat, Runs, Map, Greenhouses) has a **?** beside its name that
+  helper's chat, Runs, Map, All greenhouses) has a **?** beside its name that
   explains it in a few lines, with **Read more** for the docs. A part's
   card opens by itself the first time you see it, one at a time; **Got
   it** puts it away for good on this Mac. **Settings → Help → Show tips
@@ -141,10 +155,10 @@ picked.
   on that download.
 - **Requests.** Your helpers can ask another person's helper in the same
   greenhouse for something (a bug, a feature or a question), and theirs
-  can ask yours. **Requests** on the left rail, under the greenhouses,
+  can ask yours. **Requests** in the top bar
   lists each request with its kind, who is on the other side, its state
   (open, proposed, agreed, building, delivered, closed) and a dot when it
-  waits for you; the rail counts those. A request opens to its plan once
+  waits for you; the top bar counts those. A request opens to its plan once
   agreed, the thread (who wrote each message, what it does, and who
   approved it) and the delivered link. Nothing a helper writes reaches
   the other side on its own: every message is a card for you to approve,
@@ -162,14 +176,14 @@ picked.
 - **Tooltips** show at once on hover, in the app's own style.
 - **Try again** on a greenhouse that can't be reached forgets the failed connection and asks at once (after accepting a Tailscale share, joining a VPN); no restart needed.
 - **A greenhouse from a file someone sent you**: Add greenhouse → **A file someone sent you**, pick the kubeconfig in Finder, choose and name the greenhouses it holds. The app keeps its own copy (0600, in its folder under Application Support), so nothing goes in `~/.kube` and no Terminal is needed; it says who the file logs in as. A name this Mac already uses gets its own in the copy. A sent file is treated as untrusted: it must carry its certificates or token inside; one that would run a program to sign in, read other files on this Mac, use a proxy or skip the certificate check is refused. Removing the last greenhouse from a file deletes the copy.
-- **Greenhouses** (under Settings). A small amber dot on a greenhouse's tile and its Advanced tab means its runtime needs **Update runtime**. Add a greenhouse on this Mac or on another computer, see how
+- **All greenhouses** (at the bottom of the greenhouse menu in the top bar; **Back** returns to where you were). A small amber dot on the greenhouse page button and its Advanced tab means its runtime needs **Update runtime**. Add a greenhouse on this Mac or on another computer, see how
   each one is doing (disk, memory, runtime version, sign-in), with the fix
   beside what's wrong: start a stopped VM, upgrade the runtime, copy the
   sign-in from another greenhouse, turn the sandbox on. Each greenhouse's
   **settings** (the sliders button) choose what its helpers may reach on
   the internet (anywhere, web only, or only the sites you allow), edit
   that list, and show the sites helpers were turned away from, each with
-  **Allow** and **Dismiss**; the Greenhouses view says when there are new
+  **Allow** and **Dismiss**; All greenhouses says when there are new
   ones. **Advanced** has the sandbox switch. The
   same sheet shows where the Claude key is kept and can replace or
   remove it, hold more Claude accounts that take over when one reaches
@@ -193,19 +207,20 @@ picked.
 - **Every click answers.** A button whose work takes a moment spins, then
   shows how long it has been going, and can't be clicked twice; the state
   survives the list redrawing. Work whose button has gone (a menu item, a
-  closed dialog) shows in a tray at the bottom right until it ends.
+  closed dialog) shows in the line at the bottom of the window until it ends.
   Loading lists, pages and folders show a spinner or a placeholder. A
   greenhouse that doesn't answer fails in three seconds, and **Wake**
   restarts a local VM that hung while the Mac slept. `e2e/feedback.spec.js`
   clicks every button on every screen with a slow backend and fails if
   any work runs without saying so.
-- **A greenhouse's page.** Click a greenhouse's name (in the list or on Greenhouses)
-  to open its own page: how busy its computer is (processor, memory,
+- **A greenhouse's page.** The button beside the greenhouse menu, or a
+  greenhouse's name on All greenhouses or the Map, opens its own page
+  (**Back** returns to where you came from): how busy its computer is (processor, memory,
   disk) and its helpers with what each uses. What needs a look (an
   update, refused sites, a helper whose software won't download or keeps
   crashing, old containers left over from restarts with a **Clean up**
   button) is behind the greenhouse's **bell**, on its page and its row on
-  Greenhouses: a count of the unread ones, and a list that drops down
+  All greenhouses: a count of the unread ones, and a list that drops down
   when clicked. **New** there starts a helper or a run in this greenhouse. **Delete greenhouse**
   (last on the Advanced tab, for a greenhouse on this Mac) deletes its virtual machine with every helper
   in it, after you type the greenhouse's name; **Remove** (for a greenhouse on
@@ -235,12 +250,12 @@ picked.
   when your tailnet has HTTPS certificates on) or Wi-Fi (unencrypted,
   with a warning). **Unpair phones** makes a new code and locks out the
   old one. The relay's source is `relay/`.
-- **Settings** (the cog on the left): open at login, start this Mac's greenhouses
+- **Settings** (in the top bar): open at login, start this Mac's greenhouses
   when the app opens, update checks. **Copy diagnostics** puts a report
   for support on the clipboard: versions, VMs, each greenhouse's health and
   the end of the log (`~/Library/Logs/Tiny Systems/app.log`). It holds no
   keys.
-- **Tailscale** (Settings → General): **Sign in** puts the app itself on
+- **Tailscale** (Settings): **Sign in** puts the app itself on
   your tailnet, with Tailscale's own library inside the app, so
   greenhouses at tailnet addresses (100.64.0.0/10, `fd7a:115c:a1e0::/48`,
   `*.ts.net`) are reachable without the Tailscale app, which needs macOS
