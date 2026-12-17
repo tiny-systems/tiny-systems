@@ -38,7 +38,7 @@ export const TIPS = {
     doc: 'fleet-screen/#map',
   },
   greenhouses: {
-    title: 'Greenhouses',
+    title: 'All greenhouses',
     text: 'A greenhouse is the computer your helpers live on, sealed off from the rest of your machine and network: a small one on this Mac or a Kubernetes cluster. Open one to update its runtime, pick its assistants or choose what it may reach on the internet.',
     doc: 'fleet-screen/#a-greenhouses-page-in-the-desktop-app',
   },

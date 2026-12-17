@@ -49,10 +49,12 @@
     <!-- Gardens -->
     <section class="gardens-view" id="gardens-view" hidden>
       <div id="gv-list">
-        <div id="gv-tabs"></div>
         <header class="gv-head">
           <div>
-            <h1>Greenhouses</h1>
+            <div class="gv-title">
+              <button class="back-btn back" id="gv-back" type="button" title="Back to where you were"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="m14.5 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</button>
+              <h1>All greenhouses</h1>
+            </div>
             <p>Where your helpers live, sealed off from everything else. Each greenhouse is a computer they work on.</p>
           </div>
           <button class="btn primary" id="add-garden">Add greenhouse</button>
@@ -76,6 +78,13 @@
     <section class="gardens-view settings-view" id="settings-view" hidden>
       <div class="sv" id="sv"></div>
     </section>
+
+    <!-- Footer line: this greenhouse's counts, others that need you, work under way -->
+    <footer class="foot" id="foot">
+      <span class="foot-counts" id="foot-counts"></span>
+      <span class="foot-others" id="foot-others"></span>
+      <span class="foot-work" id="foot-work" role="status" aria-live="polite"></span>
+    </footer>
   </div>
 
   <dialog id="new-dialog" class="dialog">
@@ -192,7 +201,6 @@
     </button>
   </div>
   <div id="toast" class="toast" role="status" hidden></div>
-  <div id="activity" class="activity" role="status" aria-live="polite"></div>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

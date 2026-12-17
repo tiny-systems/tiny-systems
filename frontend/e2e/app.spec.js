@@ -30,10 +30,11 @@ async function back(page) {
   await expect(page.locator('#list')).toBeVisible();
 }
 
-// Greenhouses are managed under Settings.
+// All greenhouses opens from the switcher.
 async function openGreenhouses(page) {
-  await page.locator('.top-btn[data-view=settings]').click();
-  await page.locator('#sv .sv-tabs').getByRole('tab', { name: 'Greenhouses' }).click();
+  await page.locator('#gh-switch').click();
+  await page.locator('#gh-menu').getByRole('menuitem', { name: 'All greenhouses' }).click();
+  await expect(page.locator('#gv-list')).toBeVisible();
 }
 
 test('the list shows the demo greenhouse, helpers that need you first', async ({ page }) => {
@@ -424,7 +425,8 @@ test('greenhouse settings: the allow-list, a refused site and the key', async ({
   expect(Array.isArray(keys) && keys[0].kty).toBe('RSA');
   await gp.getByRole('tab', { name: 'Assistants' }).click();
   await expect(gp.locator('.as-card[data-agent=claude]')).toContainText('With your Claude subscription');
-  await gp.getByRole('button', { name: 'Greenhouses' }).click();
+  // Back returns to All greenhouses, where the page was opened from.
+  await gp.getByRole('button', { name: 'Back' }).click();
   // The refused sites were dealt with: their notification is gone.
   await page.locator('.notif-btn').first().click();
   await expect(page.locator('#notif-pop')).not.toContainText('turned away');
@@ -768,7 +770,7 @@ test('a greenhouse row opens its page from anywhere but its buttons', async ({ p
   const row = page.locator('.gv-row').first();
   await row.locator('.cell').last().click();
   await expect(page.locator('#gp').getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
-  await page.locator('#gp').getByRole('button', { name: 'Greenhouses' }).click();
+  await page.locator('#gp').getByRole('button', { name: 'Back' }).click();
   await pickNew(page, row.getByRole('button', { name: 'New', exact: true }));
   await expect(page.locator('#new-dialog')).toBeVisible();
 });
@@ -1621,13 +1623,14 @@ test('the list shows channels, each with its helpers, then direct helpers', asyn
   await expect(page.locator('.top-btn[aria-current=true]')).toHaveCount(0);
 });
 
-test('greenhouses are managed in Settings, not as a section of their own', async ({ page }) => {
+test('greenhouses are not a section of their own: All greenhouses opens from the switcher', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.top-btn[data-view=gardens]')).toHaveCount(0);
   await openGreenhouses(page);
   await expect(page.locator('#gv-rows .gv-row, #gv-rows > *').first()).toBeVisible();
-  await page.locator('#gv-tabs').getByRole('tab', { name: 'General' }).click();
-  await expect(page.locator('#sv h1')).toHaveText('Settings');
+  // Its Back returns to the helpers, where it was opened from.
+  await page.locator('#gv-list .back').click();
+  await expect(page.locator('#list')).toBeVisible();
 });
 
 test('an old runtime is marked on the greenhouse page button and Advanced tab, not with a button in the helper list', async ({ page }) => {
@@ -1877,11 +1880,11 @@ test('waking a greenhouse says so the whole time, through the list redrawing', a
   await expect(row.locator('.pill')).toHaveText('Awake', { timeout: 5000 });
 });
 
-test('work whose button has gone shows in the activity tray until it ends', async ({ page }) => {
+test('work whose button has gone shows in the footer line until it ends', async ({ page }) => {
   await page.goto('/?select=s-sorrel&slowall=1500');
   await page.locator('.tabbar .icon-btn[aria-label=More]').click();
   await page.locator('#menu').getByRole('button', { name: 'Pause' }).click();
-  const item = page.locator('#activity .activity-item');
+  const item = page.locator('#foot-work .foot-item');
   await expect(item).toContainText('Pause…');
   await expect(item).toHaveCount(0, { timeout: 5000 });
 });
@@ -2068,7 +2071,7 @@ test('the top bar clears the window buttons, and pages sit under it', async ({ p
   const sw = await page.locator('#gh-switch').boundingBox();
   expect(sw.x).toBeGreaterThanOrEqual(84);
   await page.locator('.top-btn[data-view=settings]').click();
-  const first = await page.locator('#sv .sv-tabs .gp-tab').first().boundingBox();
+  const first = await page.locator('#sv h1').boundingBox();
   expect(first.y).toBeGreaterThanOrEqual(44);
 });
 
@@ -2420,5 +2423,121 @@ test.describe('one thing at a time', () => {
     await back(page);
     await openHelper(page, first);
     await expect(box).toHaveValue('half a thought');
+  });
+});
+
+/* The footer line, All greenhouses as its own page, and the greenhouse
+   page's way back. */
+
+test.describe('footer line and pages', () => {
+  test('the footer line counts this greenhouse and names others that need you', async ({ page }) => {
+    await page.goto('/?second=1');
+    await expect(page.locator('#rows .row').first()).toBeVisible();
+    await expect(page.locator('#foot-counts')).toHaveText(/\d+ here · \d+ needs? you · \d+ working/);
+    await expect(page.locator('#foot-others button')).toHaveCount(0); // the only other one is empty
+    await switchTo(page, 'Office');
+    await expect(page.locator('#foot-counts')).toHaveText(/^0 here/);
+    const other = page.locator('#foot-others button').first();
+    await expect(other).toHaveText(/^Greenhouse: \d+ needs? you$/);
+    const name = (await other.textContent()).split(':')[0];
+    await other.click();
+    await expect(page.locator('#gh-switch')).toContainText(name);
+    await expect(page.locator('#list')).toBeVisible();
+    await expect(page.locator('#foot-others button')).toHaveCount(0);
+  });
+
+  test('work under way shows in the footer line with elapsed time', async ({ page }) => {
+    await page.goto('/?select=s-sorrel');
+    await expect(page.locator('#pane-body .tabbar')).toBeVisible();
+    await expect(page.locator('#activity')).toHaveCount(0); // no floating tray
+    await page.evaluate(() => { window.__slow = 4500; });
+    await page.locator('.tabbar .icon-btn[aria-label=More]').click();
+    await page.locator('#menu').getByRole('button', { name: 'Copy to this Mac…' }).click();
+    const work = page.locator('#foot-work');
+    await expect(work).toContainText(/Copy/);
+    await expect(work.locator('[aria-busy=true]')).toBeVisible();
+    // After 3 s it says how long it has run.
+    await expect(work.locator('.elapsed')).toHaveText(/^\ds$/, { timeout: 5000 });
+    await expect(work.locator('[aria-busy=true]')).toHaveCount(0, { timeout: 8000 });
+  });
+
+  test('more work than fits is behind "N more", which lists the rest', async ({ page }) => {
+    await page.goto('/?select=s-sorrel');
+    await expect(page.locator('#pane-body .tabbar')).toBeVisible();
+    await page.evaluate(() => { window.__slow = 4000; });
+    await page.locator('.tabbar .icon-btn[aria-label=More]').click();
+    await page.locator('#menu').getByRole('button', { name: 'Copy to this Mac…' }).click();
+    await page.locator('.tabbar .icon-btn[aria-label=More]').click();
+    await page.locator('#menu').getByRole('button', { name: 'Pause' }).click();
+    const more = page.locator('#foot-work .foot-more');
+    await expect(more).toHaveText('1 more');
+    await more.click();
+    await expect(page.locator('#menu')).toBeVisible();
+    await expect(page.locator('#menu .menu-info')).toHaveCount(1);
+  });
+
+  test('Settings has no Greenhouses tab; All greenhouses opens from the switcher', async ({ page }) => {
+    await page.goto('/');
+    await page.click('#settings-btn');
+    await expect(page.locator('#sv h1')).toHaveText('Settings');
+    await expect(page.locator('#settings-view')).not.toContainText('Greenhouses');
+    await expect(page.locator('#settings-view [role=tab]')).toHaveCount(0);
+    await page.click('#gh-switch');
+    await page.click('#gh-menu >> text=All greenhouses');
+    await expect(page.locator('#gv-rows')).toBeVisible();
+    await expect(page.locator('#gv-list h1')).toContainText('All greenhouses');
+    await expect(page.locator('#gv-tabs')).toHaveCount(0);
+    // No section is marked, nor the greenhouse page button.
+    await expect(page.locator('#top [aria-current=true]')).toHaveCount(0);
+    // Back returns to Settings, where it was opened from.
+    await page.locator('#gv-list .back').click();
+    await expect(page.locator('#settings-view')).toBeVisible();
+  });
+
+  test('the greenhouse page goes back to where it was opened from', async ({ page }) => {
+    await page.goto('/');
+    const row = page.locator('#rows .row').first();
+    const name = await row.locator('.rn').textContent();
+    await row.click();
+    await expect(page.locator('#pane')).toBeVisible();
+    await page.click('#gh-page');
+    await expect(page.locator('#gp')).toBeVisible();
+    await expect(page.locator('#gh-page')).toHaveAttribute('aria-current', 'true');
+    await expect(page.locator('.top-btn[aria-current=true]')).toHaveCount(0);
+    await page.click('#gp .back');
+    await expect(page.locator('#pane')).toBeVisible(); // back on the helper, not on a list
+    await expect(page.locator('#pane-body .tabbar')).toContainText(name);
+    await expect(page.locator('#gh-page')).toHaveAttribute('aria-current', 'false');
+    // Opened from All greenhouses, it goes back there; from there, back
+    // to the helper it all started from.
+    await page.click('#gh-switch');
+    await page.click('#gh-menu >> text=All greenhouses');
+    await page.locator('#gv-rows .glink').first().click();
+    await expect(page.locator('#gp')).toBeVisible();
+    await page.click('#gp .back');
+    await expect(page.locator('#gv-rows')).toBeVisible();
+    await page.locator('#gv-list .back').click();
+    await expect(page.locator('#pane-body .tabbar')).toContainText(name);
+  });
+
+  test('back from a greenhouse page goes to the list when the helper it came from is gone', async ({ page }) => {
+    await page.goto('/?select=s-sorrel');
+    await expect(page.locator('#pane-body .tabbar')).toBeVisible();
+    await page.click('#gh-page');
+    await expect(page.locator('#gp')).toBeVisible();
+    // Removed from elsewhere while the page is open.
+    await page.evaluate(() => window.go.main.App.Delete(window.__targets()[0], 's-sorrel'));
+    await page.waitForTimeout(3500); // past a refresh
+    await page.click('#gp .back');
+    await expect(page.locator('#list')).toBeVisible();
+    await expect(page.locator('#pane')).toBeHidden();
+  });
+
+  test('pages sit right under the top bar, with no gap left for the window buttons', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('#settings-btn').click();
+    const h = await page.locator('#sv h1').boundingBox();
+    expect(h.y).toBeGreaterThanOrEqual(44);
+    expect(h.y).toBeLessThan(44 + 40);
   });
 });

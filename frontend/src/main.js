@@ -236,19 +236,47 @@ const title = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const gardenName = (t) => (t ? title(t.name) : '');
 
 // activity shows work whose button has gone (a menu item, a dialog that
-// closed) in the tray until promise r settles, with how long it has run.
-// Quick work never shows. It returns r.
+// closed) in the footer line until promise r settles, with how long it has
+// run. Quick work never shows. It returns r.
+const work = []; // what the footer line shows under way, oldest first
+let workTick = 0;
 function activity(label, r) {
-  const item = el('div', 'activity-item');
+  const item = el('span', 'foot-item');
   item.setAttribute('aria-busy', 'true');
-  const secs = el('span', 'elapsed');
-  item.append(el('span', 'spinner'), el('span', '', label), secs);
-  const since = performance.now();
-  const show = setTimeout(() => $('#activity').append(item), 200);
-  const tick = setInterval(() => { const s = Math.floor((performance.now() - since) / 1000); if (s >= 3) secs.textContent = s < 60 ? `${s}s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }, 1000);
-  const done = () => { clearTimeout(show); clearInterval(tick); item.remove(); };
+  const w = { label, since: performance.now(), el: item, secs: el('span', 'elapsed') };
+  item.append(el('span', 'spinner'), el('span', 'foot-label', label), w.secs);
+  const show = setTimeout(() => { work.push(w); renderWork(); }, 200);
+  const done = () => {
+    clearTimeout(show);
+    const i = work.indexOf(w);
+    if (i >= 0) { work.splice(i, 1); renderWork(); }
+  };
   r.then(done, done);
   return r;
+}
+
+const elapsedOf = (w) => {
+  const s = Math.floor((performance.now() - w.since) / 1000);
+  return s < 3 ? '' : s < 60 ? `${s}s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+
+// renderWork draws the footer line's work: the oldest piece inline, the
+// rest behind "N more". A clock ticks while anything is under way.
+function renderWork() {
+  const box = $('#foot-work');
+  if (!work.length) { box.replaceChildren(); clearInterval(workTick); workTick = 0; return; }
+  const parts = [work[0].el];
+  if (work.length > 1) {
+    const more = el('button', 'foot-more', `${work.length - 1} more`);
+    more.type = 'button';
+    more.onclick = (e) => {
+      e.stopPropagation();
+      openMenu(more, work.slice(1).map((w) => [[w.label, elapsedOf(w)].filter(Boolean).join(' · '), 'foot-menu-item']));
+    };
+    parts.push(more);
+  }
+  box.replaceChildren(...parts);
+  if (!workTick) workTick = setInterval(() => { for (const w of work) w.secs.textContent = elapsedOf(w); }, 1000);
 }
 
 function toast(text, bad = false) {
@@ -298,7 +326,7 @@ function friendly(e) {
 // run does fn and says how it went. btn, if given, shows it's working
 // (disabled, with busy as its label) until then, so a click is never silent.
 // Without a button (after a confirm dialog has closed, say), busy names
-// the work in the activity tray while it runs.
+// the work in the footer line while it runs.
 async function run(done, fn, btn, busy) {
   const label = btn?.textContent;
   if (btn) { btn.disabled = true; if (busy) btn.textContent = busy; }
@@ -538,6 +566,42 @@ function renderTop() {
     page.setAttribute('aria-current', String(state.view === 'gardens' && state.garden === keyOf(t)));
   }
   renderBadge();
+  renderFoot();
+}
+
+// renderFoot draws the footer line's counts for the greenhouse on show,
+// and a button for each other greenhouse with helpers that need you.
+// It is drawn only when what it says changes, so a press on one of its
+// buttons is never lost to a redraw.
+function renderFoot() {
+  const t = workspaceTarget();
+  const f = t && state.fleets[keyOf(t)];
+  const rows = (f?.rows || []).map((r) => ({ ...r, kind: plantKind(r) }));
+  const need = rows.filter(needsYou).length;
+  const counts = f ? `${rows.length} here · ${need} need${need === 1 ? 's' : ''} you · ${rows.filter((r) => r.kind === 'grow').length} working` : '';
+  const others = state.targets.filter((x) => keyOf(x) !== keyOf(t || {}) && needCount(keyOf(x)) > 0)
+    .map((x) => { const n = needCount(keyOf(x)); return [x, `${gardenName(x)}: ${n} need${n === 1 ? 's' : ''} you`]; });
+  const sig = counts + '|' + others.map(([x, label]) => `${keyOf(x)}=${label}`).join('|');
+  if (renderFoot.sig === sig) return;
+  renderFoot.sig = sig;
+  $('#foot-counts').textContent = counts;
+  $('#foot-others').replaceChildren(...others.map(([x, label]) => {
+    const b = el('button', 'foot-other', label);
+    b.type = 'button';
+    b.title = `Switch to ${gardenName(x)}`;
+    b.onclick = () => goToList(x);
+    return b;
+  }));
+}
+
+// goToList shows greenhouse t's helper list, from wherever you are.
+function goToList(t) {
+  state.from = null;
+  state.garden = null;
+  pickWorkspace(t);
+  if (state.view !== 'helpers') setView('helpers');
+  showList();
+  renderTop();
 }
 
 $('#gh-switch').onclick = (e) => {
@@ -547,13 +611,84 @@ $('#gh-switch').onclick = (e) => {
   switcherMenu(e.currentTarget);
 };
 $('#gh-page').onclick = () => { const t = workspaceTarget(); if (t) openGarden(t); };
+$('#gv-back').onclick = () => goBack();
 
-// addGreenhouse is the old + tile: Add greenhouse on the greenhouses page.
+// addGreenhouse is the old + tile: Add greenhouse on All greenhouses.
 function addGreenhouse() {
+  allGreenhouses();
+  return stepWhere();
+}
+
+// allGreenhouses opens the page that lists every greenhouse; its Back
+// returns to where it was opened from.
+function allGreenhouses() {
   closeSwitcher();
+  if (state.view !== 'gardens' || state.garden) markFrom();
   state.garden = null;
   setView('gardens');
-  return stepWhere();
+}
+
+// markFrom records where you are (state.from) before a page opens over
+// it, so the page's Back returns there. The place before that is kept
+// inside it, so Back from a greenhouse opened from All greenhouses
+// returns to the list, and Back from the list to where that opened.
+function markFrom() {
+  state.from = {
+    view: state.view, garden: state.garden, tab: state.gardenTab, focus: state.focus, workspace: state.workspace,
+    sel: state.sel && { ...state.sel }, chanSel: state.chanSel, macSel: state.macSel, mode: state.mode, from: state.from,
+  };
+}
+
+// goBack returns from a page to where it was opened from: a helper (the
+// same one, open), the list, another page. A place that's gone since (its
+// helper removed, its greenhouse forgotten) gives the helpers list.
+function goBack() {
+  const f = state.from;
+  state.from = f?.from || null;
+  state.garden = null;
+  if (f?.view === 'gardens') {
+    if (!f.garden || targetOf(f.garden)) {
+      state.garden = f.garden;
+      state.gardenTab = f.tab || 'overview';
+      return setView('gardens');
+    }
+  } else if (f && f.view !== 'helpers') {
+    return setView(f.view);
+  } else if (f?.focus === 'item' && itemThere(f)) {
+    // Its greenhouse is the one on show again, as it was.
+    if (f.workspace !== state.workspace && targetOf(f.workspace)) pickWorkspace(targetOf(f.workspace));
+    const same = state.sel?.key === f.sel?.key && state.sel?.name === f.sel?.name;
+    if (f.chanSel || f.macSel || same) {
+      state.sel = f.sel;
+      state.chanSel = f.chanSel;
+      state.macSel = f.macSel;
+      showItem();
+      return setView('helpers');
+    }
+    setView('helpers');
+    return select(f.sel.key, f.sel.name, f.mode);
+  }
+  state.from = null;
+  setView('helpers');
+  showList();
+}
+
+// itemThere says the item a place had open is still there, as far as the
+// app knows: a channel or helper in a greenhouse still known, a helper
+// still in it (one whose greenhouse isn't answering is taken to be), a
+// conversation on this Mac.
+function itemThere(f) {
+  if (f.chanSel) return !!targetOf(f.chanSel.slice(0, f.chanSel.lastIndexOf('#')));
+  if (f.macSel) return true;
+  return !!f.sel && helperThere(f.sel);
+}
+
+// helperThere says helper sel is still in its greenhouse, as far as the
+// app knows: one whose greenhouse isn't answering is taken to be.
+function helperThere(sel) {
+  if (!targetOf(sel.key)) return false;
+  const f = state.fleets[sel.key];
+  return !f || !!f.error || (f.rows || []).some((r) => r.name === sel.name);
 }
 
 function closeSwitcher(focus = false) {
@@ -613,7 +748,7 @@ function switcherMenu(anchor) {
     };
     m.replaceChildren(...rows, el('div', 'gh-sep'),
       foot('Add greenhouse', addGreenhouse),
-      foot('All greenhouses', () => { closeSwitcher(); state.garden = null; setView('gardens'); }));
+      foot('All greenhouses', allGreenhouses));
   };
   const redraw = () => { if (!m.hidden) draw(); };
   const choose = (t) => {
@@ -679,22 +814,6 @@ function pickWorkspace(t) {
   state.workspace = key;
   try { localStorage.setItem('workspace', state.workspace); } catch { /* private window */ }
   renderList();
-}
-
-// settingsTabs: Settings has the app's own settings and the greenhouses.
-function settingsTabs(active) {
-  const bar = el('div', 'gp-tabs sv-tabs');
-  bar.setAttribute('role', 'tablist');
-  bar.setAttribute('aria-label', 'Settings sections');
-  for (const [id, label] of [['settings', 'General'], ['gardens', 'Greenhouses']]) {
-    const b = el('button', 'gp-tab', label);
-    b.type = 'button';
-    b.setAttribute('role', 'tab');
-    b.setAttribute('aria-selected', String(active === id));
-    b.onclick = () => { state.garden = null; setView(id); };
-    bar.append(b);
-  }
-  return bar;
 }
 
 // Plan limits are read from the helpers themselves, so once a minute is
@@ -790,6 +909,7 @@ async function shown(key) {
   labelHelpers(allRows());
   renderList();
   renderBadge();
+  renderFoot();
   notify();
   if (state.view === 'helpers') {
     if (!state.sel || state.sel.key === key) {
@@ -5201,7 +5321,10 @@ async function gardenHealth(g) {
   return h;
 }
 
+// openGarden opens greenhouse t's page on one of its tabs. From anywhere
+// but another greenhouse's page it records where you were, for its Back.
 function openGarden(t, tab = 'overview') {
+  if (state.view !== 'gardens' || !state.garden) markFrom();
   state.garden = keyOf(t);
   state.gardenTab = tab;
   setView('gardens');
@@ -5400,6 +5523,17 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeNotes
 
 /* A garden's own page: its machine, what's wrong, and its helpers. */
 
+// pageBack is a page's "‹ Back": to where the page was opened from.
+function pageBack() {
+  const b = el('button', 'back-btn back');
+  b.type = 'button';
+  b.innerHTML = SVG_BACK;
+  b.append('Back');
+  b.title = 'Back to where you were';
+  b.onclick = () => goBack();
+  return b;
+}
+
 async function renderGardenPage(g) {
   const t = g.target;
   const key = keyOf(t);
@@ -5409,10 +5543,8 @@ async function renderGardenPage(g) {
   // it's reading, rather than leave the click looking ignored.
   const shownFor = $('#gp').dataset.key;
   if (shownFor !== key && (!state.health[key] || (!asleep && !state.monitor[key]))) {
-    const back = el('button', 'gp-back', 'Greenhouses');
-    back.onclick = () => { state.garden = null; renderTop(); renderGardens(); };
     const h1 = el('h1', '', gardenName(t));
-    $('#gp').replaceChildren(back, h1, pageLoading('Reading this greenhouse…'));
+    $('#gp').replaceChildren(pageBack(), h1, pageLoading('Reading this greenhouse…'));
   }
   $('#gp').dataset.key = key;
   const hh = await gardenHealth(g);
@@ -5426,11 +5558,7 @@ async function renderGardenPage(g) {
   const rows = (f?.rows || []).map((r) => ({ ...r, key, kind: plantKind(r) }));
   const out = [];
 
-  const back = el('button', 'gp-back');
-  back.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M15 6l-6 6 6 6" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  back.append('Greenhouses');
-  back.onclick = () => { state.garden = null; renderTop(); renderGardens(); };
-  out.push(back);
+  out.push(pageBack());
 
   // One left edge: the name with its glyph, the facts under it, one
   // primary action on the right. What needs a look is a list at the top
@@ -6266,11 +6394,10 @@ function setView(v) {
   // Each section button marks its own view; a greenhouse's page marks
   // the sliders button beside the switcher (renderTop), nothing here.
   for (const b of document.querySelectorAll('.top-btn[data-view]')) b.setAttribute('aria-current', String(b.dataset.view === v));
-  if (v === 'gardens') $('#gv-tabs').replaceChildren(settingsTabs('gardens'));
   if (v === 'gardens') { closeTerminal(); renderGardens(); } else if (v === 'map') { closeTerminal(); renderMap(); } else if (v === 'requests') { closeTerminal(); renderRequests(); for (const t of state.targets) loadRequests(t, true); } else if (v === 'settings') { closeTerminal(); renderSettings(); } else { renderPane(); }
 }
 for (const b of document.querySelectorAll('.top-btn[data-view]')) {
-  b.onclick = () => { state.garden = null; setView(b.dataset.view); if (b.dataset.view === 'helpers') showList(); };
+  b.onclick = () => { state.from = null; state.garden = null; setView(b.dataset.view); if (b.dataset.view === 'helpers') showList(); };
 }
 $('#help').onclick = (e) => {
   e.stopPropagation();
@@ -6445,7 +6572,7 @@ async function renderSettings() {
     sc.append(el('h2', '', title), ...body);
     return sc;
   };
-  page.replaceChildren(settingsTabs('settings'), head,
+  page.replaceChildren(head,
     section('This Mac',
       check('openAtLogin', 'Open Tiny Systems when you log in'),
       check('startVMs', 'Start this Mac’s greenhouses when the app opens'),
@@ -6869,7 +6996,7 @@ function mapZone(t) {
   const runs = state.runs[key]?.list || [];
   const zone = el('section', 'mv-zone' + (f?.error ? ' off' : ''));
   const top = el('button', 'mv-zone-head');
-  top.onclick = () => { state.garden = key; state.gardenTab = 'overview'; setView('gardens'); };
+  top.onclick = () => { const t = targetOf(key); if (t) openGarden(t); };
   const live = runs.filter((r) => r.open).length;
   top.append(el('b', '', gardenName(t)), el('span', '', `${t.namespace} · ${t.context}`),
     el('span', 'mv-zone-count', f?.error ? 'unreachable' : `${(f?.rows || []).length} helpers${runs.length ? ` · ${live ? `${live} voting` : `${runs.length} run${runs.length === 1 ? '' : 's'}`}` : ''}`));
@@ -6909,7 +7036,7 @@ function runStar(key, run) {
   const W = 220, H = 196, cx = W / 2, cy = 92, R = 64;
   const wrap = el('button', 'mv-star');
   wrap.title = `${run.title || run.playbook}: ${run.input}`;
-  wrap.onclick = () => { state.garden = key; state.gardenTab = 'runs'; setView('gardens'); };
+  wrap.onclick = () => { const t = targetOf(key); if (t) openGarden(t, 'runs'); };
   const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img', 'aria-label': `${run.title || run.playbook}, ${run.decided ? `decided ${run.decision}` : run.open ? 'voting' : 'no decision'}` });
   const opts = run.options?.length ? run.options : Object.keys(run.votes || {});
   const seats = run.seats || [];
@@ -7400,7 +7527,7 @@ $('#new-form').onsubmit = async (e) => {
   $('#new-dialog').close();
   const t = targetOf(d.garden);
   rememberAgent(d.garden, d.agent || '');
-  // The dialog is gone: the tray says a helper is on its way until the
+  // The dialog is gone: the footer line says a helper is on its way until the
   // greenhouse has it.
   let ended;
   activity(`Starting a helper in ${gardenName(t)}`, new Promise((ok) => { ended = ok; }));
@@ -7592,7 +7719,7 @@ async function stepFile() {
     }
   });
   wizard(el('h2', '', 'Add from a file'), el('p', 'lead', `From ${path.split('/').pop()}. The app keeps its own copy of this file; you can delete the one you were sent.`), list,
-    el('p', 'hint', 'If the greenhouse is on someone’s Tailscale network, sign in under Settings → General → Tailscale first.'),
+    el('p', 'hint', 'If the greenhouse is on someone’s Tailscale network, sign in under Settings → Tailscale first.'),
     actionsRow(wbtn('Back', 'ghost', stepWhere), add));
 }
 
