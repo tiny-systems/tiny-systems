@@ -37,8 +37,6 @@ document.addEventListener('mouseover', (e) => {
   const w = tipEl.offsetWidth, h = tipEl.offsetHeight;
   let x = r.left + r.width / 2 - w / 2, y = r.bottom + 6;
   if (y + h > innerHeight - 4) y = r.top - h - 6;
-  // A narrow rail button: beside it reads better than under it.
-  if (r.width < 64 && r.left < 70) { x = r.right + 8; y = r.top + r.height / 2 - h / 2; }
   tipEl.style.left = `${Math.max(4, Math.min(x, innerWidth - w - 4))}px`;
   tipEl.style.top = `${Math.max(4, y)}px`;
 });
@@ -46,6 +44,11 @@ document.addEventListener('mouseout', (e) => { if (tipFor && !tipFor.contains(e.
 for (const ev of ['mousedown', 'keydown', 'scroll', 'blur']) window.addEventListener(ev, hideTip, true);
 // A redraw that replaces the hovered element takes its tooltip away.
 setInterval(() => { if (tipFor && !tipFor.isConnected) { tipFor = null; tipEl.hidden = true; } }, 250);
+// setTitle changes a title that a redraw keeps in place: while its
+// tooltip shows, the title is held aside, so the held one changes.
+function setTitle(e, text) {
+  if (e.dataset.heldTitle != null) { if (e.dataset.heldTitle !== text) { e.dataset.heldTitle = text; tipEl.textContent = text; } } else if (e.getAttribute('title') !== text) e.setAttribute('title', text);
+}
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -458,35 +461,204 @@ function needsRuntimeUpdate(key) {
     !!(h && (h.runtimeOutdated || (h.runtimeMissing || []).length));
 }
 
-// renderRail draws a tile per greenhouse in the left rail: its initial,
-// a count of helpers that need you, dimmed while asleep. A tile opens its
-// greenhouse's helpers; + adds one.
-function renderRail() {
-  const box = $('#rail-gardens');
-  if (!box) return;
-  const ws = keyOf(workspaceTarget() || {});
-  const tiles = state.targets.map((t) => {
-    const key = keyOf(t);
-    const f = state.fleets[key];
-    const n = (f?.rows || []).filter(needsYou).length;
-    const b = el('button', 'rail-tile' + (f?.error ? ' asleep' : '') + (key === ws && state.view === 'helpers' ? ' on' : ''));
-    b.dataset.key = key;
-    b.textContent = (gardenName(t).match(/[A-Za-z0-9]/)?.[0] || '?').toUpperCase();
-    const old = needsRuntimeUpdate(key);
-    const label = gardenName(t) + (f?.error ? ' (asleep)' : '') + (n ? `, ${n} need${n === 1 ? 's' : ''} you` : '') + (old ? '. Its runtime needs an update: Settings → Greenhouses → Advanced' : '');
-    b.setAttribute('aria-label', label);
-    b.title = label;
-    if (key === ws) b.setAttribute('aria-current', 'true');
-    if (n) b.append(el('span', 'rail-tile-badge', String(n)));
-    if (old) b.append(el('span', 'rail-tile-warn', ''));
-    b.onclick = () => { if (state.view !== 'helpers') { state.garden = null; setView('helpers'); } pickWorkspace(t); };
-    return b;
-  });
-  const add = el('button', 'rail-tile add', '+');
-  add.setAttribute('aria-label', 'Add a greenhouse');
-  add.title = 'Add a greenhouse';
-  add.onclick = () => { state.garden = null; setView('gardens'); $('#add-garden').click(); };
-  box.replaceChildren(...tiles, add);
+// The top bar: which greenhouse the window shows (the switcher), its
+// page, and the sections. renderTop redraws what changes in it, in place,
+// so a button under the pointer or with focus stays the same element.
+let targetsKnown = false; // Targets has answered at least once
+let appVersion = '';
+const CHEVRON = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const CHECK = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+// ghState is how a greenhouse stands, as the switcher says it: its dot,
+// a word, and whether Wake or Try again can help.
+function ghState(t) {
+  const key = keyOf(t);
+  const f = state.fleets[key];
+  const g = state.gardens.find((x) => keyOf(x.target) === key);
+  const asleep = !!g && vmStopped(g);
+  const where = g?.where || '';
+  if (asleep) return { dot: 'asleep', word: 'asleep', where, wake: true, f };
+  if (f?.error) return { dot: 'bad', word: 'can’t be reached', where, retry: true, f };
+  if (!f) return { dot: 'wait', word: 'connecting…', where, f };
+  return { dot: '', word: 'awake', where, f };
+}
+
+const needCount = (key) => (state.fleets[key]?.rows || []).filter(needsYou).length;
+
+// pageHasNews says the greenhouse page has something to look at: a
+// runtime update, or notes not read yet (from what its page last read).
+function pageHasNews(t) {
+  const key = keyOf(t);
+  if (needsRuntimeUpdate(key)) return 'update';
+  const g = state.gardens.find((x) => keyOf(x.target) === key);
+  const c = state.health[key];
+  const f = state.fleets[key];
+  if (!g || !c || f?.error) return false;
+  return unreadNotes(t, gardenNotes(g, f, c.h, c.gs)).length > 0;
+}
+
+function renderTop() {
+  const sw = $('#gh-switch');
+  if (!sw) return;
+  const t = workspaceTarget();
+  sw.removeAttribute('aria-busy');
+  if (!t) {
+    sw.replaceChildren(el('span', 'gh-sw-name', targetsKnown ? 'Add greenhouse' : 'Reading greenhouses…'));
+    if (!targetsKnown) sw.setAttribute('aria-busy', 'true');
+    setTitle(sw, targetsKnown ? 'Add a greenhouse: where your helpers live' : '');
+    sw.setAttribute('aria-haspopup', targetsKnown ? 'dialog' : 'menu');
+  } else {
+    const st = ghState(t);
+    const others = state.targets.some((x) => keyOf(x) !== keyOf(t) && needCount(keyOf(x)) > 0);
+    const parts = [el('span', 'gh-dot' + (st.dot ? ` ${st.dot}` : '')), el('span', 'gh-sw-name', gardenName(t))];
+    if (st.where) parts.push(el('span', 'gh-sw-where', st.where));
+    if (others) parts.push(el('span', 'gh-others'));
+    const chev = el('span', 'gh-chev');
+    chev.innerHTML = CHEVRON;
+    parts.push(chev);
+    sw.replaceChildren(...parts);
+    sw.setAttribute('aria-haspopup', 'menu');
+    setTitle(sw, `${gardenName(t)}${st.where ? `, ${st.where}` : ''}, ${st.word}${others ? '. Another greenhouse needs you' : ''}. Switch greenhouse`);
+  }
+  sw.setAttribute('aria-label', sw.dataset.heldTitle || sw.title || 'Greenhouses');
+  const page = $('#gh-page');
+  page.hidden = !t;
+  if (t) {
+    const news = pageHasNews(t);
+    $('#gh-page-dot').hidden = !news;
+    const label = `${gardenName(t)}’s page${news === 'update' ? ': its runtime needs an update' : news ? ': something to look at' : ''}`;
+    setTitle(page, label);
+    page.setAttribute('aria-label', label);
+    page.setAttribute('aria-current', String(state.view === 'gardens' && state.garden === keyOf(t)));
+  }
+  renderBadge();
+}
+
+$('#gh-switch').onclick = (e) => {
+  e.stopPropagation();
+  if (!state.targets.length) { if (targetsKnown) return addGreenhouse(); return; }
+  if (!$('#gh-menu').hidden) { closeSwitcher(); return; }
+  switcherMenu(e.currentTarget);
+};
+$('#gh-page').onclick = () => { const t = workspaceTarget(); if (t) openGarden(t); };
+
+// addGreenhouse is the old + tile: Add greenhouse on the greenhouses page.
+function addGreenhouse() {
+  closeSwitcher();
+  state.garden = null;
+  setView('gardens');
+  return stepWhere();
+}
+
+function closeSwitcher(focus = false) {
+  const m = $('#gh-menu');
+  if (m.hidden) return;
+  m.hidden = true;
+  $('#gh-switch').setAttribute('aria-expanded', 'false');
+  if (focus) $('#gh-switch').focus();
+}
+
+// switcherMenu drops the greenhouses down from the switcher: one row
+// each, with Wake or Try again inline where one helps, then Add
+// greenhouse and All greenhouses.
+function switcherMenu(anchor) {
+  const m = $('#gh-menu');
+  const draw = () => {
+    const ws = keyOf(workspaceTarget() || {});
+    const rows = state.targets.map((t) => {
+      const key = keyOf(t);
+      const st = ghState(t);
+      const row = el('div', 'gh-row');
+      row.dataset.key = key;
+      row.setAttribute('role', 'menuitem');
+      row.tabIndex = -1;
+      const check = el('span', 'gh-check');
+      if (key === ws) { check.innerHTML = CHECK; row.setAttribute('aria-current', 'true'); }
+      const text = el('span', 'gh-text');
+      const n = (st.f?.rows || []).length;
+      const sub = [st.where, st.word, st.f && !st.f.error ? `${n} helper${n === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ');
+      text.append(el('span', 'gh-name', gardenName(t)), el('span', 'gh-sub', sub));
+      row.append(check, el('span', 'gh-dot' + (st.dot ? ` ${st.dot}` : '')), text);
+      const need = needCount(key);
+      if (need) row.append(el('span', 'gh-need', `${need} need${need === 1 ? 's' : ''} you`));
+      // Wake and Try again keep the menu open until they're done, then
+      // it says how the greenhouse stands now.
+      if (st.wake) {
+        const b = el('button', 'btn small green', 'Wake');
+        b.type = 'button';
+        b.onclick = (e) => { e.stopPropagation(); return run(`${gardenName(t)} is awake`, () => App.StartVM(t.context)).then(readGardens).then(redraw); };
+        row.append(b);
+      } else if (st.retry) {
+        const b = el('button', 'btn small', 'Try again');
+        b.type = 'button';
+        b.onclick = (e) => {
+          e.stopPropagation();
+          return run(null, async () => {
+            try { await App.Retry(t); toast(`${gardenName(t)} answers`); } catch (err) { toast(`Still can’t reach ${gardenName(t)}: ${friendly(err)}`, true); }
+            await askFleet(t);
+          }).then(redraw);
+        };
+        row.append(b);
+      }
+      row.onclick = (e) => { if (!e.target.closest('button')) choose(t); };
+      return row;
+    });
+    const foot = (label, fn) => {
+      const b = el('button', 'gh-row foot', label);
+      b.type = 'button';
+      b.setAttribute('role', 'menuitem');
+      b.tabIndex = -1;
+      b.onclick = fn;
+      return b;
+    };
+    m.replaceChildren(...rows, el('div', 'gh-sep'),
+      foot('Add greenhouse', addGreenhouse),
+      foot('All greenhouses', () => { closeSwitcher(); state.garden = null; setView('gardens'); }));
+  };
+  const redraw = () => { if (!m.hidden) draw(); };
+  const choose = (t) => {
+    closeSwitcher();
+    const onPage = state.view === 'gardens' && state.garden;
+    pickWorkspace(t);
+    if (onPage) openGarden(t, state.gardenTab);
+    renderTop();
+  };
+  draw();
+  m.hidden = false;
+  anchor.setAttribute('aria-expanded', 'true');
+  const r = anchor.getBoundingClientRect();
+  m.style.top = `${r.bottom + 4}px`;
+  m.style.left = `${Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8))}px`;
+  (m.querySelector('[role=menuitem][aria-current=true]') || m.querySelector('[role=menuitem]'))?.focus();
+}
+
+// The switcher's menu closes on Esc, a click outside it, or a choice;
+// the arrow keys move between its rows, Enter chooses.
+$('#gh-menu').addEventListener('keydown', (e) => {
+  const items = [...$('#gh-menu').querySelectorAll('[role=menuitem]')];
+  const i = items.indexOf(document.activeElement);
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeSwitcher(true); }
+  else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    const next = e.key === 'ArrowDown' ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
+    items[next]?.focus();
+  } else if ((e.key === 'Enter' || e.key === ' ') && document.activeElement?.matches('div[role=menuitem]')) {
+    e.preventDefault();
+    document.activeElement.click();
+  }
+});
+// Pressing anywhere else closes it, even on a button that keeps its
+// click to itself.
+document.addEventListener('pointerdown', (e) => {
+  if ($('#gh-menu').hidden || e.target.closest?.('#gh-menu, #gh-switch')) return;
+  closeSwitcher();
+}, true);
+
+// readGardens reads where each greenhouse lives and whether its computer
+// is on, for the switcher; the greenhouses page reads it too.
+function readGardens() {
+  return App.Gardens().then((gs) => { state.gardens = gs || []; renderTop(); })
+    .catch((e) => console.warn('reading greenhouses:', e));
 }
 
 function pickWorkspace(t) {
@@ -659,7 +831,7 @@ function skeletonRows(key, t) {
 
 function renderList() {
   syncPhase();
-  renderRail();
+  renderTop();
   listTips = new Set();
   const rows = allRows();
   const q = state.query.toLowerCase();
@@ -3681,11 +3853,11 @@ const RQ_OLD = /predates requests|no matches for kind|could not find the request
 function isDraft(m) { return m?.action?.type === 'sendRequest'; }
 // needsYou: a helper with a card waiting on you. A parked request draft
 // counts though its helper still shows as working (plantKind), so every
-// count (Dock, rail, tiles, title, notifications) agrees with its row.
+// count (Dock, top bar, title, notifications) agrees with its row.
 function needsYou(r) { return (r.kind || plantKind(r)) === 'ask' || isDraft(r.question); }
 
 // loadRequests reads a greenhouse's requests: at most every 10 s in the
-// background (for the rail's count), on every refresh while the Requests
+// background (for the top bar's count), on every refresh while the Requests
 // page is open, and at once when forced (after an answer). A forced read
 // while one is under way reads again after it: the one under way started
 // before the answer and can't show it.
@@ -3715,14 +3887,14 @@ const requestByName = (key, name) => (name ? requestsOf(key).find((v) => v.Name 
 
 function renderRequestsBadge() {
   const n = state.targets.reduce((sum, t) => sum + requestsOf(keyOf(t)).filter((v) => v.WaitsForMe).length, 0);
-  const btn = $('.rail-btn[data-view=requests]');
+  const btn = $('.top-btn[data-view=requests]');
   if (!btn) return;
   const b = $('#rq-badge');
   b.hidden = !n;
   b.textContent = String(n);
   const label = n ? `Requests, ${n} wait${n === 1 ? 's' : ''} for you` : 'Requests';
   btn.setAttribute('aria-label', label);
-  btn.title = label;
+  setTitle(btn, label);
 }
 
 // partyName is a side of a request as people say it: whose helper, which.
@@ -4699,8 +4871,7 @@ function openMenu(anchor, items) {
   }));
   const r = anchor.getBoundingClientRect();
   m.hidden = false;
-  // Below the button, or above it when there's no room (the ? button sits
-  // at the bottom of the rail).
+  // Below the button, or above it when there's no room.
   const below = r.bottom + 6;
   m.style.top = `${below + m.offsetHeight > innerHeight - 8 ? Math.max(8, r.top - 6 - m.offsetHeight) : below}px`;
   m.style.left = `${Math.max(8, r.right - m.offsetWidth)}px`;
@@ -4823,7 +4994,7 @@ async function renderGardens() {
   if (!box.children.length) box.replaceChildren(pageLoading('Reading your greenhouses…'));
   state.gardens = (await App.Gardens()) || [];
   const page = state.garden && state.gardens.find((g) => keyOf(g.target) === state.garden);
-  if (!page) state.garden = null;
+  if (!page && state.garden) { state.garden = null; renderTop(); }
   $('#gv-list').hidden = !!page;
   $('#gp').hidden = !page;
   if (page) { await renderGardenPage(page); return; }
@@ -5073,7 +5244,7 @@ async function renderGardenPage(g) {
   const shownFor = $('#gp').dataset.key;
   if (shownFor !== key && (!state.health[key] || (!asleep && !state.monitor[key]))) {
     const back = el('button', 'gp-back', 'Greenhouses');
-    back.onclick = () => { state.garden = null; renderGardens(); };
+    back.onclick = () => { state.garden = null; renderTop(); renderGardens(); };
     const h1 = el('h1', '', gardenName(t));
     $('#gp').replaceChildren(back, h1, pageLoading('Reading this greenhouse…'));
   }
@@ -5092,7 +5263,7 @@ async function renderGardenPage(g) {
   const back = el('button', 'gp-back');
   back.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M15 6l-6 6 6 6" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   back.append('Greenhouses');
-  back.onclick = () => { state.garden = null; renderGardens(); };
+  back.onclick = () => { state.garden = null; renderTop(); renderGardens(); };
   out.push(back);
 
   // One left edge: the name with its glyph, the facts under it, one
@@ -5962,19 +6133,20 @@ function setListWidth(w, keep = true) {
 
 function setView(v) {
   state.view = v;
-  renderRail();
+  renderTop();
   // Gardens and Settings are whole pages: no helper list beside them.
   $('#app').classList.toggle('gardens', v === 'gardens' || v === 'settings' || v === 'map' || v === 'requests');
   $('#gardens-view').hidden = v !== 'gardens';
   $('#map-view').hidden = v !== 'map';
   $('#requests-view').hidden = v !== 'requests';
   $('#settings-view').hidden = v !== 'settings';
-  // Greenhouses are managed under Settings.
-  for (const b of document.querySelectorAll('.rail-btn[data-view]')) b.setAttribute('aria-current', String(b.dataset.view === (v === 'gardens' ? 'settings' : v)));
+  // Each section button marks its own view; a greenhouse's page marks
+  // the sliders button beside the switcher (renderTop), nothing here.
+  for (const b of document.querySelectorAll('.top-btn[data-view]')) b.setAttribute('aria-current', String(b.dataset.view === v));
   if (v === 'gardens') $('#gv-tabs').replaceChildren(settingsTabs('gardens'));
   if (v === 'gardens') { closeTerminal(); renderGardens(); } else if (v === 'map') { closeTerminal(); renderMap(); } else if (v === 'requests') { closeTerminal(); renderRequests(); for (const t of state.targets) loadRequests(t, true); } else if (v === 'settings') { closeTerminal(); renderSettings(); } else { renderPane(); }
 }
-for (const b of document.querySelectorAll('.rail-btn[data-view]')) b.onclick = () => { state.garden = null; setView(b.dataset.view); };
+for (const b of document.querySelectorAll('.top-btn[data-view]')) b.onclick = () => { state.garden = null; setView(b.dataset.view); };
 $('#help').onclick = (e) => {
   e.stopPropagation();
   openMenu($('#help'), [
@@ -5982,6 +6154,7 @@ $('#help').onclick = (e) => {
     ['Keyboard shortcuts  ⌘/', '', () => runShortcut('keys', undefined, 'click')],
     ['Check for updates…', '', checkNow],
     ['Copy diagnostics', '', () => App.CopyDiagnostics().then(() => toast('Diagnostics copied: paste them into your message to support')).catch((err) => toast(friendly(err), true))],
+    [`Tiny Systems ${appVersion}`.trim(), 'menu-version'],
   ]);
 };
 
@@ -6162,11 +6335,18 @@ async function renderSettings() {
       gsRow(gsBtn('Show tips again', () => { tipsReset(); toast('Tips will show again in each part of the app'); }))));
 }
 
+// renderBadge counts what needs you: the Helpers button for the
+// greenhouse on show, the Dock and the window title for all of them.
 function renderBadge() {
   const n = allRows().filter(needsYou).length;
-  const b = $('#rail-badge');
-  b.hidden = !n;
-  b.textContent = String(n);
+  const here = needCount(keyOf(workspaceTarget() || {}));
+  const b = $('#helpers-badge');
+  b.hidden = !here;
+  b.textContent = String(here);
+  const btn = b.closest('.top-btn');
+  const label = here ? `Helpers, ${here} need${here === 1 ? 's' : ''} you` : 'Helpers';
+  btn.setAttribute('aria-label', label);
+  setTitle(btn, label);
   document.title = n ? `Tiny Systems (${n})` : 'Tiny Systems';
   if (renderBadge.n !== n) { renderBadge.n = n; App.SetBadge(n).catch(() => {}); }
 }
@@ -7479,6 +7659,7 @@ EventsOn('ship:failed', (name, why) => { toast(`${helperName(name)} didn’t get
 async function reloadTargets() {
   state.targets = (await App.Targets()) || [];
   state.health = {};
+  readGardens();
   refresh();
 }
 $('#add-garden').onclick = stepWhere;
@@ -7515,10 +7696,12 @@ async function checkUpdate() {
 /* Start */
 
 async function start() {
-  $('#rail-mark').append(mark(18));
-  $('#rail-mark').title = `Tiny Systems ${await App.Version()}`;
+  App.Version().then((v) => { appVersion = v; }).catch((e) => console.warn('reading the version:', e));
   setView('helpers');
   state.targets = (await App.Targets()) || [];
+  targetsKnown = true;
+  renderTop();
+  readGardens();
   if (!state.targets.length) { renderPane(); stepWhere(); return; }
   await refresh();
   const pick = await App.DemoSelect();

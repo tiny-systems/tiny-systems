@@ -49,25 +49,77 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: #FFFFFF1A; border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
 
-.app { display: grid; grid-template-columns: 56px var(--list-w, 300px) 1fr; height: 100vh; }
-.app.gardens { grid-template-columns: 56px 1fr; }
-.app.gardens .list, .app.gardens .pane { display: none; }
+.app { display: grid; grid-template-rows: 44px 1fr; grid-template-columns: 1fr; height: 100vh; }
+/* Under the top bar, one thing at a time: the helpers (list and pane
+   side by side) or one of the pages. */
+.app > :not(.top) { grid-row: 2; grid-column: 1; min-height: 0; min-width: 0; }
+.body { display: grid; grid-template-columns: var(--list-w, 300px) 1fr; min-height: 0; }
+.app.gardens .body { display: none; }
 
-/* Rail */
-.rail { background: var(--bg); display: flex; flex-direction: column; align-items: center; gap: 4px; padding-bottom: 12px; border-right: 1px solid var(--line); }
-.rail-drag { height: 46px; width: 100%; flex: none; --wails-draggable: drag; }
-.rail-btn {
-  position: relative; width: 38px; height: 38px; border: 0; border-radius: 10px; background: none;
-  color: var(--text-3); display: grid; place-items: center; cursor: pointer;
+/* Top bar: the window's title bar too. It drags the window; its
+   controls don't. 84 px on the left clears the traffic lights. */
+.top {
+  display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 10px 0 84px; overflow: hidden;
+  background: var(--bg); border-bottom: 1px solid var(--line); --wails-draggable: drag;
 }
-.rail-btn:hover { background: var(--hover); color: var(--text-2); }
-.rail-btn[aria-current="true"] { background: var(--active); color: var(--text); }
-.rail-badge {
-  position: absolute; top: 3px; right: 2px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px;
+.top > *, .top-sections > * { --wails-draggable: no-drag; }
+.top .top-fill { flex: 1 1 0; min-width: 8px; align-self: stretch; --wails-draggable: drag; }
+.top-sections { display: flex; gap: 2px; flex: none; }
+.top-btn {
+  position: relative; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; flex: none;
+  border: 0; border-radius: 8px; background: none; color: var(--text-2); font-weight: 500; cursor: pointer; white-space: nowrap;
+}
+.top-btn:hover { background: var(--hover); color: var(--text); }
+.top-btn[aria-current="true"] { background: var(--active); color: var(--text); }
+.top-badge {
+  min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px;
   background: var(--amber); color: #2A1C00; font-size: var(--fs-1); font-weight: 700; display: grid; place-items: center;
 }
-.rail-fill { flex: 1; }
-.rail-mark { width: 30px; height: 30px; border-radius: 9px; background: var(--leaf-bg); display: grid; place-items: center; margin-top: 6px; }
+.top-icon {
+  position: relative; flex: none; width: 30px; height: 30px; border: 0; border-radius: 8px; background: none;
+  color: var(--text-2); display: grid; place-items: center; cursor: pointer; font-weight: 600;
+}
+.top-icon:hover { background: var(--hover); color: var(--text); }
+.top-icon[aria-current="true"] { background: var(--active); color: var(--text); }
+.top-dot { position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--amber); border: 1.5px solid var(--bg); box-sizing: content-box; }
+.top .search { flex: 0 1 220px; min-width: 110px; height: 30px; }
+.top .icon-btn, .top .new-btn { height: 30px; }
+.top .icon-btn { width: 30px; }
+
+/* The greenhouse switcher: status dot, full name, where, chevron. */
+.gh-switch {
+  flex: 0 1 auto; min-width: 120px; max-width: 280px; height: 32px; display: flex; align-items: center; gap: 8px;
+  padding: 0 8px 0 10px; border: 0; border-radius: 8px; background: var(--raised); color: var(--text); cursor: pointer; text-align: left;
+}
+.gh-switch:hover, .gh-switch[aria-expanded="true"] { background: var(--hover); }
+.gh-sw-name { min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gh-sw-where { flex: 0 1000 auto; min-width: 0; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gh-switch .gh-chev { flex: none; color: var(--text-3); margin-left: auto; }
+.gh-others { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--amber); }
+/* A greenhouse's state as a dot: read (leaf), can't be reached (red),
+   asleep (hollow), not answered yet (dim). */
+.gh-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--leaf); }
+.gh-dot.bad { background: var(--red); }
+.gh-dot.asleep { background: none; border: 1.5px solid var(--text-3); box-sizing: border-box; }
+.gh-dot.wait { background: var(--text-3); opacity: .5; }
+
+.gh-menu {
+  position: fixed; z-index: 20; width: 400px; max-width: calc(100vw - 16px); max-height: calc(100vh - 60px); overflow-y: auto;
+  background: var(--raised); border: 1px solid var(--line-2); border-radius: 10px; padding: 4px; box-shadow: 0 16px 40px -12px #000C;
+}
+.gh-row {
+  display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 10px; border-radius: 7px; cursor: pointer;
+  border: 0; background: none; width: 100%; text-align: left; color: var(--text);
+}
+.gh-row:hover, .gh-row:focus-visible { background: var(--hover); outline: none; }
+.gh-row .gh-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.gh-row .gh-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gh-row .gh-sub { color: var(--text-3); font-size: var(--fs-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gh-row .gh-need { flex: none; color: var(--amber); font-size: var(--fs-2); font-weight: 600; }
+.gh-row .gh-check { flex: none; width: 16px; color: var(--leaf); display: grid; place-items: center; }
+.gh-row.foot { min-height: 36px; color: var(--text-2); }
+.gh-row.foot:hover { color: var(--text); }
+.gh-sep { height: 1px; background: var(--line); margin: 4px 6px; }
 
 /* List */
 .list { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; min-width: 0; position: relative; }
@@ -75,8 +127,6 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 .list-resize { position: absolute; top: 0; bottom: 0; right: -4px; width: 8px; cursor: col-resize; z-index: 5; }
 .list-resize:hover, .list-resize:focus-visible, .list-resize.drag { background: linear-gradient(90deg, transparent 3px, var(--leaf-2) 3px, var(--leaf-2) 5px, transparent 5px); outline: none; }
 body.resizing { cursor: col-resize; user-select: none; }
-.list-drag { height: 46px; flex: none; --wails-draggable: drag; }
-.list-head { display: flex; gap: 8px; padding: 0 12px 10px; border-bottom: 1px solid var(--line); }
 .search {
   flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; background: var(--raised); border-radius: 8px;
   padding: 0 10px; color: var(--text-3); height: 32px;
@@ -242,7 +292,6 @@ body.resizing { cursor: col-resize; user-select: none; }
 
 /* Pane */
 .pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg); }
-.pane-drag { height: 46px; flex: none; position: absolute; left: 356px; right: 0; top: 0; --wails-draggable: drag; }
 .pane-body { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .tabbar { height: 46px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-bottom: 1px solid var(--line); flex: none; position: relative; z-index: 2; }
 .tabbar .who { display: flex; align-items: center; gap: 8px; background: var(--raised); border-radius: 8px; padding: 4px 10px 4px 6px; font-weight: 600; }
@@ -529,12 +578,12 @@ select { -webkit-appearance: none; appearance: none; cursor: pointer; padding-ri
    softly, work in progress shimmers. Nothing moves with reduced motion. */
 @media (prefers-reduced-motion: no-preference) {
   :root { --ease: cubic-bezier(.2, .8, .2, 1); --spring: cubic-bezier(.34, 1.56, .64, 1); }
-  .rail-btn, .icon-btn, .btn, .row, .seg button, .filters button, .menu button, .place, .send, .chipbtn, .linkish,
+  .top-btn, .top-icon, .gh-switch, .icon-btn, .btn, .row, .seg button, .filters button, .menu button, .place, .send, .chipbtn, .linkish,
   .search, .composer-inner, .field input, .field select, .field textarea, .gv-row {
     transition: background-color .16s var(--ease), color .16s var(--ease), border-color .16s var(--ease),
       box-shadow .2s var(--ease), transform .18s var(--spring), opacity .16s var(--ease);
   }
-  .btn:active:not(:disabled), .icon-btn:active, .rail-btn:active, .seg button:active:not(:disabled),
+  .btn:active:not(:disabled), .icon-btn:active, .top-btn:active, .seg button:active:not(:disabled),
   .menu button:active, .place:active { transform: scale(.97); }
   .row:active { transform: scale(.985); }
 
@@ -1076,6 +1125,7 @@ button .caret { margin-left: 5px; vertical-align: -1px; opacity: .7; }
 
 /* Usage menu: the model and its effort, read first. */
 .menu-info.strong { color: var(--text); font-weight: 500; }
+.menu-info.menu-version { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 8px; }
 
 /* Size dialog: the machine's size (ticked) or yours on a slider. */
 .size-pick { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--raised); }
@@ -1348,18 +1398,6 @@ h1 .tip-btn { width: 18px; height: 18px; font-size: var(--fs-1); margin-left: 8p
 /* A folder on its way: the last one stays, dimmed. */
 .files[aria-busy=true] .fl-list { opacity: .45; transition: opacity .15s; pointer-events: none; }
 .term[aria-busy=true]::after { content: ''; position: absolute; right: 12px; top: 10px; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line-2); border-top-color: var(--leaf); animation: spin .9s linear infinite; z-index: 2; }
-
-/* Greenhouse tiles in the rail: one per greenhouse, its initial. */
-.rail-gardens { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 6px 0 4px; }
-.rail-tile { position: relative; width: 34px; height: 34px; border-radius: 10px; border: 2px solid transparent; background: var(--raised); color: var(--text-2); font-weight: 600; font-size: var(--fs-2); cursor: pointer; display: grid; place-items: center; }
-.rail-tile:hover { background: var(--active); color: var(--text); }
-.rail-tile[aria-current="true"] { color: var(--text); }
-.rail-tile.on { border-color: var(--text); background: var(--active); }
-.rail-tile.asleep { opacity: .55; }
-.rail-tile.add { background: transparent; border: 1px dashed var(--line-2); color: var(--text-3); font-weight: 400; }
-.rail-tile.add:hover { color: var(--text); border-color: var(--text-3); }
-.rail-tile-warn { position: absolute; bottom: -3px; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--amber); border: 2px solid var(--bg); }
-.rail-tile-badge { position: absolute; top: -7px; right: -9px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px; line-height: 14px !important; background: var(--amber); color: #1B1405; font-size: var(--fs-1); font-weight: 700; line-height: 16px; border: 2px solid var(--bg); box-sizing: content-box; }
 
 /* A system notice in the conversation (a restart): one quiet line. */
 .sys-note { align-self: center; text-align: center; color: var(--text-3); font-size: var(--fs-1); padding: 2px 0; }

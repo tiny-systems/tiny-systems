@@ -21,7 +21,7 @@ const TOGGLES = new Set(['StartDictation', 'StopDictation']);
 const BUSY = '[aria-busy=true], .busy, .spin, .spinner, .skel, [role=progressbar], progress';
 
 const openSettings = async (page, tab) => {
-  await page.locator('.rail-btn[data-view=settings]').click();
+  await page.locator('.top-btn[data-view=settings]').click();
   if (tab) await page.locator('#sv .sv-tabs').getByRole('tab', { name: tab }).click();
 };
 const openGarden = async (page, tab) => {
@@ -33,6 +33,9 @@ const openGarden = async (page, tab) => {
 
 const SCREENS = [
   { name: 'list', url: '/', scope: '.list' },
+  { name: 'top bar', url: '/', scope: '#top' },
+  { name: 'switcher', url: '/?second=1', open: (p) => p.locator('#gh-switch').click(), scope: '#gh-menu' },
+  { name: 'switcher asleep', url: '/?asleep=1', open: async (p) => { await p.locator('#gh-switch .gh-dot.asleep').waitFor(); await p.locator('#gh-switch').click(); }, scope: '#gh-menu' },
   { name: 'helper asking', url: '/?select=s-fern', scope: '#pane' },
   { name: 'helper waiting', url: '/?select=s-sorrel', scope: '#pane' },
   { name: 'helper changes', url: '/?select=s-sorrel', open: (p) => p.locator('.tabbar').getByText('Changes', { exact: true }).click(), scope: '#pane' },
@@ -48,9 +51,9 @@ const SCREENS = [
   { name: 'greenhouse internet', url: '/', open: (p) => openGarden(p, 'Internet'), scope: '#gp' },
   { name: 'greenhouse advanced', url: '/', open: (p) => openGarden(p, 'Advanced'), scope: '#gp' },
   { name: 'greenhouse runs', url: '/', open: (p) => openGarden(p, 'Runs'), scope: '#gp' },
-  { name: 'map', url: '/', open: (p) => p.locator('.rail-btn[data-view=map]').click(), scope: '#map-view' },
-  { name: 'requests', url: '/', open: (p) => p.locator('.rail-btn[data-view=requests]').click(), scope: '#requests-view' },
-  { name: 'request', url: '/', open: async (p) => { await p.locator('.rail-btn[data-view=requests]').click(); await p.locator('.rq-row').first().click(); await p.locator('.rq-thread .ask-card.draft').waitFor(); }, scope: '#requests-view' },
+  { name: 'map', url: '/', open: (p) => p.locator('.top-btn[data-view=map]').click(), scope: '#map-view' },
+  { name: 'requests', url: '/', open: (p) => p.locator('.top-btn[data-view=requests]').click(), scope: '#requests-view' },
+  { name: 'request', url: '/', open: async (p) => { await p.locator('.top-btn[data-view=requests]').click(); await p.locator('.rq-row').first().click(); await p.locator('.rq-thread .ask-card.draft').waitFor(); }, scope: '#requests-view' },
   { name: 'helper with a draft', url: '/?select=s-basil', open: (p) => p.locator('#pane-body .ask-card.draft').waitFor(), scope: '#pane' },
   { name: 'draft edit', url: '/?select=s-basil', open: async (p) => { await p.locator('#pane-body .ask-card.draft').getByRole('button', { name: 'Edit…' }).click(); }, scope: 'dialog[open]' },
   { name: 'channel', url: '/', open: (p) => p.locator('#rows .chan').first().click(), scope: '#pane' },
