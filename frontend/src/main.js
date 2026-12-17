@@ -2249,8 +2249,9 @@ async function loadStartup(r) {
 }
 
 /* What a starting helper is doing: four stages a person recognizes, then,
-   one click away, what Kubernetes recorded about its pod and the first
-   lines it printed. */
+   one click away, what the greenhouse recorded about it and the first
+   lines it printed. Its internal name (pod and node) stays as .tech, for
+   support. */
 function startupEl(r) {
   const su = state.startup;
   const d = su.for === `${r.key}/${r.name}` ? su.data : null;
@@ -2289,15 +2290,20 @@ function startupEl(r) {
       const ul = el('ul', 'su-events');
       for (const e of events) {
         const li = el('li', e.warning ? 'warn' : '');
-        li.append(el('time', '', new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })), el('span', '', e.text));
+        li.append(el('time', '', new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })), el('span', 'tech', e.text));
         ul.append(li);
       }
-      more.append(el('div', 'su-sub', 'From Kubernetes'), ul);
+      more.append(el('div', 'su-sub', 'From the greenhouse'), ul);
     }
     if (log.length) {
-      more.append(el('div', 'su-sub', `Output of ${d.logFrom || 'the helper'}`), el('pre', 'su-log', log.join('\n')));
+      more.append(el('div', 'su-sub', `Output of ${d.logFrom || 'the helper'}`), el('pre', 'su-log tech', log.join('\n')));
     }
-    if (d.pod) more.append(el('div', 'su-pod', `Pod ${d.pod}${d.node ? ` on ${d.node}` : ''}`));
+    if (d.pod) {
+      const at = el('div', 'su-pod', 'Where it runs: ');
+      at.append(el('span', 'tech', d.pod));
+      if (d.node) at.append(' on ', el('span', 'tech', d.node));
+      more.append(at);
+    }
     box.append(more);
   }
   return box;
@@ -4134,7 +4140,7 @@ async function deleteGarden(g, f, btn) {
 // place you see what you're authorizing. A custom container image or user
 // gets a warning; parameters the app doesn't know are shown as they are.
 const ACTION_LABELS = {
-  exposePort: { title: (p) => `Open port ${p.port || '?'}`, fields: { port: 'Port', name: 'Name', pod: 'Pod', session: 'Helper' } },
+  exposePort: { title: (p) => `Open port ${p.port || '?'}`, fields: { port: 'Port', name: 'Name', pod: 'Where it runs', session: 'Helper' } },
   createSession: { title: () => 'Start another helper', fields: { task: 'Task', repo: 'Project', image: 'Container image', cpu: 'CPUs', memory: 'Memory', user: 'Runs as user', name: 'Name' } },
   enableFeature: { title: (p) => `Turn on ${p.feature || 'a feature'}`, fields: { feature: 'Feature' } },
 };
@@ -6566,15 +6572,23 @@ async function fedSteps(t, box) {
   const copy = (label, value, what) => gsBtn(label, () => navigator.clipboard?.writeText(value).then(() => toast(`${what} copied`)));
   const row = (name, value) => {
     const r = el('div', 'gs-fed-val');
-    r.append(el('span', 'k', name), el('code', '', value), copy('Copy', value, name));
+    r.append(el('span', 'k', name), el('code', 'tech', value), copy('Copy', value, name));
     return r;
   };
-  const tile = f.public ? 'Kubernetes' : 'Custom OIDC';
+  // The Console's own tile names are kept as the Console shows them
+  // (.tech): the person has to find them there.
+  const tileName = (name) => el('b', 'tech', name);
+  const choose = el('p', '', 'In the Claude Console, open Settings → Workload identity → Connect workload, and choose ');
+  choose.append(tileName(f.public ? 'Kubernetes' : 'Custom OIDC'), '.');
+  let why = el('p', 'hint', 'This greenhouse’s issuer is on the internet, so the Console can fetch its keys itself.');
+  if (!f.public) {
+    why = el('p', 'hint', 'This greenhouse is only reachable on your network, and the ');
+    why.append(tileName('Kubernetes'), ' tile only takes public issuers. ', tileName('Custom OIDC'),
+      ' takes its keys pasted in instead: paste them, and tick the box about being reachable. Anthropic never fetches keys you paste.');
+  }
   box.replaceChildren(...[
-    el('p', '', `In the Claude Console, open Settings → Workload identity → Connect workload, and choose ${tile}.`),
-    el('p', 'hint', f.public
-      ? 'This greenhouse’s issuer is on the internet, so the Console can fetch its keys itself.'
-      : 'This greenhouse is only reachable on your network, and the Kubernetes tile only takes public issuers. Custom OIDC takes its keys pasted in instead: paste them, and tick the box about being reachable. Anthropic never fetches keys you paste.'),
+    choose,
+    why,
     row('Issuer URL', f.issuer),
     row('Subject', f.subject),
     row('Audience', f.audience),
@@ -7204,7 +7218,7 @@ function mapZone(t) {
   const top = el('button', 'mv-zone-head');
   top.onclick = () => { const t = targetOf(key); if (t) openGarden(t); };
   const live = runs.filter((r) => r.open).length;
-  top.append(el('b', '', gardenName(t)), el('span', '', `${t.namespace} · ${t.context}`),
+  top.append(el('b', '', gardenName(t)), el('span', '', ghState(t).where),
     el('span', 'mv-zone-count', f?.error ? 'unreachable' : `${(f?.rows || []).length} helpers${runs.length ? ` · ${live ? `${live} voting` : `${runs.length} run${runs.length === 1 ? '' : 's'}`}` : ''}`));
   zone.append(top);
   if (f?.error) return zone;
@@ -7289,12 +7303,12 @@ function mapFound() {
   again.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M19.5 4.5v4h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   again.onclick = () => findGreenhouses();
   const head = el('div', 'gp-sec-head');
-  head.append(el('h2', '', 'Also in your clusters'), again);
+  head.append(el('h2', '', 'Also on your computers'), again);
   sec.append(head);
   const fr = mapState.found;
-  if (!fr) { sec.append(pageLoading('Looking through your clusters for other greenhouses…')); return sec; }
+  if (!fr) { sec.append(pageLoading('Looking on your computers for other greenhouses…')); return sec; }
   const list = fr.found || [];
-  if (!list.length) sec.append(el('p', 'hint', 'No other greenhouses found in the clusters you reach.'));
+  if (!list.length) sec.append(el('p', 'hint', 'No other greenhouses found on the computers you reach.'));
   for (const f of list) {
     const row = el('div', 'mv-found-row');
     const who = el('div');
@@ -7311,7 +7325,14 @@ function mapFound() {
     }));
     sec.append(row);
   }
-  for (const [ctx, err] of Object.entries(fr.errors || {})) sec.append(el('p', 'hint warn', `${ctx ? `${ctx}: ` : ''}${err}`));
+  // A computer that didn't answer: its connection name and the raw
+  // reason, kept as they are for support (.tech).
+  for (const [ctx, err] of Object.entries(fr.errors || {})) {
+    const p = el('p', 'hint warn', ctx ? 'Couldn’t look on ' : 'Couldn’t look for other greenhouses');
+    if (ctx) p.append(el('span', 'tech', ctx));
+    p.append(': ', el('span', 'tech', String(err)));
+    sec.append(p);
+  }
   return sec;
 }
 
@@ -8009,7 +8030,8 @@ function buildAdd() {
   copy.title = 'Copy the log';
   copy.onclick = () => navigator.clipboard?.writeText(setup?.log || '').then(() => toast('Log copied'), (e) => toast(friendly(e), true));
   logHead.append(el('span', '', 'Log'), copy);
-  const log = el('pre', 'add-log');
+  // The installer's own output, as it printed it (.tech: support reads it).
+  const log = el('pre', 'add-log tech');
   log.id = 'add-log';
   runBox.append(steps, prog, trust, logHead, log);
   const acts = el('div', 'actions add-actions');
@@ -8034,6 +8056,14 @@ function chooseWhere(where) {
   pressWhere(where);
   $('#add-details').replaceChildren(el('h2', 'add-h', '2 · Details'), detailsForm(where));
   drawSetup();
+}
+
+// fromFile names the file the greenhouses came from; its name is the
+// person's own file, kept as it is (.tech), whatever it ends in.
+function fromFile(name) {
+  const p = el('p', 'hint', 'From ');
+  p.append(el('span', 'tech', name), '. The app keeps its own copy of this file; you can delete the one you were sent.');
+  return p;
 }
 
 /* A greenhouse from a file someone sent you: picked in Finder, its
@@ -8094,7 +8124,7 @@ async function chooseFile() {
     await reloadTargets();
   });
   d.replaceChildren(el('h2', 'add-h', '2 · Greenhouses in the file'),
-    el('p', 'hint', `From ${path.split('/').pop()}. The app keeps its own copy of this file; you can delete the one you were sent.`), list,
+    fromFile(path.split('/').pop()), list,
     el('p', 'hint', 'If the greenhouse is on someone’s Tailscale network, sign in under Settings → Tailscale first.'),
     actionsRow(add));
   drawSetup();

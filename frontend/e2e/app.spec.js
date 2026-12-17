@@ -3054,3 +3054,87 @@ test.describe('add greenhouse', () => {
     await expect(page.locator('#gh-menu [role=menuitem][data-key]', { hasText: 'Oracle' })).toHaveCount(1);
   });
 });
+
+test.describe('plain words', () => {
+  // Words a person shouldn't need to know. A genuine technical value a
+  // support person would ask for may stay, inside an element marked .tech.
+  const TECH = /kubernetes|kubeconfig|cluster|namespace|\bpods?\b|\bnodes?\b/i;
+  // The visible text of the app (and the hints in its empty fields), with
+  // every .tech element left out; each line that has a technical word.
+  async function hits(page) {
+    return page.evaluate((src) => {
+      const re = new RegExp(src, 'i');
+      const css = document.createElement('style');
+      css.textContent = '.tech { display: none !important; }';
+      document.head.append(css);
+      const app = document.querySelector('#app');
+      const lines = app.innerText.split('\n');
+      for (const i of app.querySelectorAll('input[placeholder], textarea[placeholder]')) {
+        if (i.offsetParent && !i.closest('.tech')) lines.push(`(placeholder) ${i.placeholder}`);
+      }
+      css.remove();
+      return lines.map((l) => l.trim()).filter((l) => re.test(l));
+    }, TECH.source);
+  }
+  async function noTechWords(page, where) {
+    expect.soft(await hits(page), where).toEqual([]);
+  }
+
+  test('no page says Kubernetes words', async ({ page }) => {
+    await page.goto('/?setup=ok');
+    await expect(page.locator('#rows .row').first()).toBeVisible();
+    await noTechWords(page, 'Helpers');
+
+    await page.locator('.top-btn[data-view="map"]').click();
+    await expect(page.locator('#mv .mv-found-row')).toHaveCount(1);
+    await noTechWords(page, 'Map');
+    // A zone says where its greenhouse runs, as the switcher does.
+    await page.locator('#gh-switch').click();
+    const where = (await page.locator('#gh-menu [role=menuitem][data-key] .gh-sub').first().textContent()).split(' · ')[0];
+    await page.keyboard.press('Escape');
+    expect(where).not.toBe('');
+    await expect(page.locator('#mv .mv-zone-head').first().locator('span').first()).toHaveText(where);
+
+    await openGreenhouses(page);
+    await expect(page.locator('#gv-list .page-loading')).toHaveCount(0);
+    await noTechWords(page, 'All greenhouses');
+
+    await page.locator('.top-btn[data-view=helpers]').click();
+    await page.locator('#gh-page').click();
+    await expect(page.locator('#gp .gp-bar')).toBeVisible();
+    for (const name of ['Overview', 'Runs', 'People', 'Sign-ins', 'Internet', 'Advanced']) {
+      await page.locator('#gp').getByRole('tab', { name }).click();
+      await expect(page.locator('#gp').getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true');
+      await expect(page.locator('#gp .page-loading')).toHaveCount(0);
+      // Fold-outs open, so what is inside them counts too.
+      await page.locator('#gp details:not([open]) > summary').evaluateAll((ss) => ss.forEach((s) => s.click()));
+      // Advanced's federation steps are read when they open; they name the
+      // Claude Console's own tiles, which stay as the Console shows them.
+      if (name === 'Advanced') await expect(page.locator('#gp .gs-fed-steps .gs-fed-val')).toHaveCount(3);
+      await expect(page.locator('#gp .page-loading')).toHaveCount(0);
+      await noTechWords(page, `greenhouse page, ${name}`);
+    }
+
+    await page.locator('#gh-switch').click();
+    await page.locator('#gh-menu').getByRole('menuitem', { name: 'Add greenhouse' }).click();
+    const add = page.locator('#add-view');
+    await expect(add).toBeVisible();
+    await noTechWords(page, 'Add greenhouse');
+    for (const where of [/This Mac/, /Another computer/, /A file someone sent you/]) {
+      await add.locator('#add-where').getByRole('button', { name: where }).click();
+      await add.locator('details:not([open]) > summary').evaluateAll((ss) => ss.forEach((s) => s.click()));
+      await expect(add.locator('#add-where').getByRole('button', { name: where })).toHaveAttribute('aria-pressed', 'true');
+      await noTechWords(page, `Add greenhouse, ${where.source}`);
+    }
+    // Setup's steps say what they do in plain words too.
+    await add.locator('#add-where').getByRole('button', { name: /This Mac/ }).click();
+    await add.locator('#add-details input[name=name]').fill('Studio');
+    await add.locator('#add-details').getByRole('button', { name: 'Create greenhouse' }).click();
+    await expect(add.locator('#add-actions').getByRole('button', { name: 'Start a helper' })).toBeVisible({ timeout: 15000 });
+    await noTechWords(page, 'Add greenhouse, setup');
+
+    await page.locator('#settings-btn').click();
+    await expect(page.locator('#settings-view')).toBeVisible();
+    await noTechWords(page, 'Settings');
+  });
+});

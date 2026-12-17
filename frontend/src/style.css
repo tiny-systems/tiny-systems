@@ -434,6 +434,9 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 .su-events span { overflow-wrap: anywhere; }
 .su-log { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--panel); font-family: var(--mono); font-size: var(--fs-1); line-height: 1.5; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; }
 .su-pod { color: var(--text-3); font-size: var(--fs-1); margin-top: 8px; font-family: var(--mono); }
+/* A genuine technical value a support person may ask for (an internal
+   name, an address, a vendor's own tile name): kept as it is, set apart. */
+.tech { font-family: var(--mono); }
 @keyframes pulse { 50% { box-shadow: 0 0 0 5px transparent; } }
 @media (prefers-reduced-motion: reduce) { .su-step.is-now .su-dot { animation: none; } }
 @keyframes spin { to { transform: rotate(360deg); } }

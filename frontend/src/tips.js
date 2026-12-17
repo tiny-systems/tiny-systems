@@ -39,7 +39,7 @@ export const TIPS = {
   },
   greenhouses: {
     title: 'All greenhouses',
-    text: 'A greenhouse is the computer your helpers live on, sealed off from the rest of your machine and network: a small one on this Mac, or another computer at home, in the office or online. Open one to update its runtime, pick its assistants or choose what it may reach on the internet.',
+    text: 'A greenhouse is the computer your helpers live on, sealed off from the rest of your machine and network: a small one on this Mac, or another computer at home, in the office or online. Open one for its page: what it holds and how its computer is doing, the assistants signed in, what it may reach on the internet, and its runtime.',
     doc: 'fleet-screen/#a-greenhouses-page-in-the-desktop-app',
   },
 };
