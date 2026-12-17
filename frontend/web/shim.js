@@ -103,6 +103,21 @@
       long.question = { name: `q-long-${long.name}`, session: long.name, text, options: ['The new checkout flow for returning customers', 'Faster search'], idle: false };
       ((d.conversations ||= {})[long.name] ||= []).push({ from: 'helper', question: long.question.name, open: true, options: long.question.options, text, at: new Date().toISOString() });
     }
+    // ?ivyhost=<host> (tests): Ivy's error names the site it couldn't
+    // reach, and the greenhouse turned that site away a minute after its
+    // newest refusal. ?stuck2=1: a second stuck helper, stuck for another
+    // reason.
+    const ivyHost = params.get('ivyhost');
+    const ivy = d.fleet.rows.find((r) => r.name === 's-ivy');
+    if (ivyHost && ivy) {
+      ivy.message = `It couldn't download the new version: ${ivyHost} isn't on this greenhouse's list of allowed sites.`;
+      const refused = d.gardenSettings.refused;
+      const newest = Math.max(...refused.map((x) => Date.parse(x.last)));
+      const at = new Date(newest + 60000).toISOString();
+      const had = refused.find((x) => x.host === ivyHost);
+      if (had) had.last = at; else refused.unshift({ host: ivyHost, count: 3, last: at, lookup: false });
+    }
+    if (params.get('stuck2')) d.fleet.rows.push({ name: 's-burdock', displayName: 'Nightly report', depth: 0, phase: 'Failed', glyph: '✗', title: 'Building the nightly report', activity: '', message: 'The tests ran out of memory and stopped.', task: '', cpu: '', mem: '', age: '4h', paused: false, command: false, agent: 'claude', attachable: false });
     // ?many=N (tests): the demo greenhouse has N helpers, the demo's and
     // more like them: long names, long latest lines, some asking a short
     // question, some resting.

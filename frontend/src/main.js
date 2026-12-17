@@ -1097,18 +1097,23 @@ function putRows(out) {
   if (!want) return;
   const back = [...box.querySelectorAll('.row[data-id]')].find((r) => r.dataset.id === want.id);
   if (!back) return;
-  const b = want.btn && [...back.querySelectorAll('button')].find((x) => what(x) === want.btn && !x.disabled);
+  // The same button, unless its work is running (it will be disabled, and
+  // a disabled button can't keep the keyboard): then the row keeps it.
+  const b = want.btn && [...back.querySelectorAll('button')].find((x) => what(x) === want.btn && !x.disabled && !running.has(actKey(x)));
   (b || back).focus({ preventScroll: true });
 }
 
 // readRefusals reads greenhouse t's settings, for the sites it turned
-// away, while one of its helpers shown is stuck (a stuck row offers to
-// allow the site). At most every 30 seconds, one read at a time.
+// away, while one of its helpers shown is stuck (a stuck row may offer to
+// allow the site). At most every 30 seconds, one read at a time, and not
+// at all while its internet is last known not to be on the allow-list
+// (no row could offer anything).
 const refusalsAsking = new Set();
 function readRefusals(t, rows) {
   const key = keyOf(t);
   const h = state.health[key];
-  if (!rows.some((r) => r.kind === 'fail') || refusalsAsking.has(key) || (h && Date.now() - h.at < 30000)) return;
+  const mode = h?.gs?.egress?.mode;
+  if (!rows.some((r) => r.kind === 'fail') || refusalsAsking.has(key) || (mode && mode !== 'allowlist') || (h && Date.now() - h.at < 30000)) return;
   refusalsAsking.add(key);
   gardenHealth({ target: t }).finally(() => { refusalsAsking.delete(key); renderList(); });
 }
@@ -1740,11 +1745,11 @@ function sortRows(rows) {
 // from me" that a row can give in place, as 0–4 buttons ({ label, run }):
 // a question's options when it has at most four, each at most 24
 // characters (a request draft, a permission card or anything longer
-// opens the helper instead); "Allow the site" for a helper stuck on the
-// one site its greenhouse turned away; Resume for a resting helper; Wake
-// up for a sleeping one; "Open pull request" for one that needs nothing
-// and has an open pull request. Each carries a key (act) that stays the
-// same across redraws, so a button pressed stays busy in the new row.
+// opens the helper instead); "Allow <site>" for a helper stuck on the one
+// site its greenhouse turned away that it names itself (rowRefusal);
+// Resume for a resting helper; Wake up for a sleeping one. Each carries a
+// key (act) that stays the same across redraws, so a button pressed stays
+// busy in the new row.
 const ROW_OPTIONS = 4, ROW_OPTION_LEN = 24;
 function rowAction(r) {
   const t = targetOf(r.key);
@@ -1758,20 +1763,32 @@ function rowAction(r) {
     return opts.map((o) => ({ label: o, act: `answer:${q.name}`, run: () => answer(r, m, o) }));
   }
   if (r.kind === 'fail') {
-    const hosts = freshRefusals(r.key);
-    if (hosts.length !== 1) return [];
-    const h = hosts[0];
+    const h = rowRefusal(r);
+    if (!h) return [];
     return [{
-      label: 'Allow the site', title: `Let ${gardenName(t)}’s helpers reach ${h}`, act: `allow:${r.key}|${h}`,
+      label: `Allow ${h}`, title: `Let ${gardenName(t)}’s helpers reach ${h}`, act: `allow:${r.key}|${h}`,
       run: () => run(`${h} allowed: helpers reach it within a minute or two`, async () => { await App.AllowHost(t, h); delete state.health[r.key]; }),
     }];
   }
   const wake = (label) => [{ label, act: `${label}:${id}`, run: () => run(`${who} is waking up`, () => App.Resume(t, r.name)) }];
   if (r.paused) return wake('Resume');
   if (r.asleep) return wake('Wake up');
-  const pr = prKnown.get(id);
-  if (pr && pr.state === 'OPEN' && pr.url) return [{ label: 'Open pull request', title: `#${pr.number} ${pr.title}`, act: `pr:${id}`, run: () => BrowserOpenURL(pr.url) }];
   return [];
+}
+
+// rowRefusal is the site a stuck helper's row may offer to allow, or ''.
+// The greenhouse's refusal records name only the host (no helper), so a
+// refusal is tied to this helper only when its own failure message names
+// that host; exactly one such host, and short enough (32 characters) to
+// be shown whole on the button. Anything less certain opens the helper,
+// whose card explains.
+const ROW_HOST_LEN = 32;
+function rowRefusal(r) {
+  const msg = (r.message || '').toLowerCase();
+  if (!msg) return '';
+  const esc = (h) => h.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const named = freshRefusals(r.key, true).filter((h) => new RegExp(`(^|[^a-z0-9.-])${esc(h.toLowerCase())}($|[^a-z0-9-])`).test(msg));
+  return named.length === 1 && named[0].length <= ROW_HOST_LEN ? named[0] : '';
 }
 
 // rowEl is one helper's row of the table: one focusable row (Enter or a
@@ -1830,7 +1847,9 @@ function rowEl(r, { kids = 0, project = '', gh = false } = {}) {
       btn.dataset.act = a.act;
       if (a.title) btn.title = a.title;
       else if (a.label.length > 12) btn.title = a.label;
-      btn.onclick = a.run;
+      // A busy button is disabled and can't keep the keyboard: it goes to
+      // the row, which stays where it is through redraws.
+      btn.onclick = () => { if (document.activeElement === btn) b.focus({ preventScroll: true }); return a.run(); };
       box.append(btn);
     }
     latest.append(box);
@@ -2097,16 +2116,11 @@ async function loadPR(r, force = false) {
   if (!force && state.pr?.for === id && Date.now() - state.pr.at < 60000) return;
   try {
     state.pr = { for: id, pr: (await App.HelperPR(targetOf(r.key), r.name)) || null, at: Date.now() };
-    knowPR();
   } catch {
     if (state.pr?.for !== id) state.pr = { for: id, pr: null, at: Date.now() };
   }
 }
 const prFor = (r) => (state.pr?.for === `${r.key}/${r.name}` ? state.pr.pr : null);
-// prKnown keeps each helper's pull request as last read (opening its page
-// reads it), so its row can offer to open it.
-const prKnown = new Map(); // `${key}/${name}` -> pull request
-function knowPR() { if (state.pr) { if (state.pr.pr) prKnown.set(state.pr.for, state.pr.pr); else prKnown.delete(state.pr.for); } }
 
 // Finished branches waiting in a helper's outbox, read every 30 seconds at
 // most, so the chat can offer to send them (helpers can't push).
@@ -2157,7 +2171,6 @@ async function openPR(r, bundle, btn) {
   try {
     const p = await App.OpenPR(targetOf(r.key), r.name, bundle);
     state.pr = { for: `${r.key}/${r.name}`, pr: p, at: Date.now() };
-    knowPR();
     toast(`Pull request #${p.number} is up`);
     if (state.outbox?.for === `${r.key}/${r.name}`) state.outbox.list = state.outbox.list.filter((n) => n !== bundle);
     loadChanges(r);
@@ -3669,14 +3682,16 @@ function stuckEl(r) {
 // put aside since, around the same time as the newest one (older refusals
 // are most likely some other helper's): at most three, once its settings
 // have been read and while it lets helpers reach only sites you allow.
-function freshRefusals(key) {
+// all: every one of them, not only three.
+function freshRefusals(key, all = false) {
   const t = targetOf(key);
   const gs = state.health[key]?.gs;
   const eg = gs?.egress;
   if (!t || eg?.mode !== 'allowlist') return [];
   const fresh = (gs.refused || []).filter((x) => !x.lookup && !allowedBy(eg.hosts, x.host) && !dismissedRefusal(t, x));
   const newest = Math.max(0, ...fresh.map((x) => Date.parse(x.last) || 0));
-  return fresh.filter((x) => newest - (Date.parse(x.last) || 0) < 10 * 60 * 1000).slice(0, 3).map((x) => x.host);
+  const recent = fresh.filter((x) => newest - (Date.parse(x.last) || 0) < 10 * 60 * 1000);
+  return (all ? recent : recent.slice(0, 3)).map((x) => x.host);
 }
 
 // Restart on demand: a fresh container on today's helper image, for a

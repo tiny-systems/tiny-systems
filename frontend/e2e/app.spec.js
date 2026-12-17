@@ -3428,12 +3428,24 @@ test.describe('helpers table', () => {
   test('an answer pressed across a redraw still answers', async ({ page }) => {
     await page.goto('/');
     const b = rowOf(page, 's-fern').locator('.row-act', { hasText: 'Pin to UTC' });
+    const pressed = await b.elementHandle();
     await b.hover();
     await page.mouse.down();
-    await page.waitForTimeout(3200); // past a list refresh
+    const down = await page.evaluate(() => performance.now());
+    // A read of the list lands while the button is held: the redraw it
+    // brings waits, and the pressed button is the same node still.
+    await expect.poll(() => page.evaluate((t) => window.__calls.some((c) => c.name === 'Fleet' && c.start > t && c.end), down), { timeout: 6000 }).toBe(true);
+    await page.waitForTimeout(100);
+    expect(await pressed.evaluate((e) => e.isConnected)).toBe(true);
+    await page.evaluate(() => { window.__slow = 1500; });
     await page.mouse.up();
-    await expect.poll(() => calls(page, 'Answer')).toBe(1);
+    // On release the held redraw goes in; the answer's button is busy in it
+    // until the answer lands.
+    await expect.poll(() => pressed.evaluate((e) => e.isConnected)).toBe(false);
+    await expect(rowOf(page, 's-fern').locator('.row-act', { hasText: 'Pin to UTC' })).toHaveAttribute('aria-busy', 'true');
+    expect(await calls(page, 'Answer')).toBe(1);
     await expect(rowOf(page, 's-fern')).not.toHaveClass(/needs/, { timeout: 6000 });
+    await page.evaluate(() => { window.__slow = 0; });
   });
 
   test('a long question has no row buttons', async ({ page }) => {
@@ -3449,17 +3461,40 @@ test.describe('helpers table', () => {
     await expect(page.locator('.tabbar')).toContainText('Settings dark mode');
   });
 
-  test('a refusal offers Allow the site in its row', async ({ page }) => {
-    await page.goto('/');
+  // The greenhouse's refusals name only a host: a row offers to allow it
+  // only when its helper's own error names that host, shown whole.
+  test('a refusal its helper names offers Allow <site> in its row', async ({ page }) => {
+    await page.goto('/?ivyhost=registry.yarnpkg.com&stuck2=1');
+    await page.evaluate(() => {
+      window.__allowed = [];
+      const app = window.go.main.App, f = app.AllowHost;
+      app.AllowHost = (t, h) => { window.__allowed.push(h); return f(t, h); };
+    });
     const allow = rowOf(page, 's-ivy').locator('.row-act');
-    await expect(allow).toHaveText('Allow the site');
+    await expect(allow).toHaveText('Allow registry.yarnpkg.com');
     await expect(allow).toHaveAttribute('title', /registry\.yarnpkg\.com/);
+    // Another stuck helper whose error doesn't name the site gets nothing.
+    await expect(rowOf(page, 's-burdock')).toHaveCount(1);
+    await expect(rowOf(page, 's-burdock').locator('.row-act')).toHaveCount(0);
     await page.evaluate(() => { window.__slow = 1500; });
     await allow.click();
     await expect(allow).toHaveAttribute('aria-busy', 'true');
     await page.evaluate(() => { window.__slow = 0; });
-    await expect.poll(() => calls(page, 'AllowHost')).toBe(1);
+    await expect.poll(() => page.evaluate(() => window.__allowed)).toEqual(['registry.yarnpkg.com']);
+    expect(await calls(page, 'AllowHost')).toBe(1);
     await expect(page.locator('#app')).not.toHaveClass(/focus-item/);
+  });
+
+  test('a refusal not tied to its helper, or too long to show whole, has no row button', async ({ page }) => {
+    // The demo's own error doesn't name the site it couldn't reach.
+    await page.goto('/');
+    await expect(page.locator('#rows .row[data-kind="fail"]')).toHaveCount(1);
+    await page.waitForTimeout(500); // the greenhouse's refusals are read
+    await expect(rowOf(page, 's-ivy').locator('.row-act')).toHaveCount(0);
+    await page.goto('/?ivyhost=downloads.a-very-long-mirror-name.example.org');
+    await expect(rowOf(page, 's-ivy')).toContainText('downloads.a-very-long-mirror-name.example.org');
+    await page.waitForTimeout(500);
+    await expect(rowOf(page, 's-ivy').locator('.row-act')).toHaveCount(0);
   });
 
   test('a paused helper offers Resume in its row', async ({ page }) => {
@@ -3488,6 +3523,9 @@ test.describe('helpers table', () => {
     await rowOf(page, 's-sage').locator('.row-act').focus();
     await page.keyboard.press('Enter');
     await expect.poll(() => calls(page, 'Resume')).toBe(2);
+    // The keyboard goes to the row while its button works (a busy button
+    // is disabled and can't keep it).
+    expect(await page.evaluate(() => document.activeElement?.dataset.id)).toMatch(/s-sage$/);
     await expect(page.locator('#app')).not.toHaveClass(/focus-item/);
     await rowOf(page, 's-mint').focus();
     await page.keyboard.press('Enter');
@@ -3511,6 +3549,7 @@ test.describe('helpers table', () => {
     await page.goto('/?many=60');
     const rows = page.locator('#rows .row[data-id]');
     await expect(rows).toHaveCount(60);
+    for (const h of await rows.evaluateAll((rs) => rs.map((r) => r.getBoundingClientRect().height))) expect(h).toBe(32);
     const m = await page.locator('#rows').evaluate((box) => ({ sw: box.scrollWidth, cw: box.clientWidth }));
     expect(m.sw).toBeLessThanOrEqual(m.cw);
     const clipped = await page.locator('#rows .row[data-id="__demo__/demo/s-many-14"]').evaluate((r) => ['.c-name .rn', '.c-latest .latest'].map((s) => {
