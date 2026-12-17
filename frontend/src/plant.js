@@ -19,7 +19,7 @@ GLYPHS.wake = GLYPHS.seed;
 
 
 // A request draft doesn't stop its helper: tiny tells it to carry on
-// while the card waits (the Requests rail counts the card). A helper
+// while the card waits (the Requests section counts the card). A helper
 // mid-turn with only a draft parked still shows as working, so it can be
 // stopped; once its turn ends it needs you like any question.
 const parkedDraft = (r) => r.question?.action?.type === 'sendRequest' && r.phase === 'Running' && !r.paused && !r.asleep && r.turn !== 'idle';

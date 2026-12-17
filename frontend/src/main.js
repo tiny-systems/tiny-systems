@@ -37,8 +37,6 @@ document.addEventListener('mouseover', (e) => {
   const w = tipEl.offsetWidth, h = tipEl.offsetHeight;
   let x = r.left + r.width / 2 - w / 2, y = r.bottom + 6;
   if (y + h > innerHeight - 4) y = r.top - h - 6;
-  // A narrow rail button: beside it reads better than under it.
-  if (r.width < 64 && r.left < 70) { x = r.right + 8; y = r.top + r.height / 2 - h / 2; }
   tipEl.style.left = `${Math.max(4, Math.min(x, innerWidth - w - 4))}px`;
   tipEl.style.top = `${Math.max(4, y)}px`;
 });
@@ -46,6 +44,11 @@ document.addEventListener('mouseout', (e) => { if (tipFor && !tipFor.contains(e.
 for (const ev of ['mousedown', 'keydown', 'scroll', 'blur']) window.addEventListener(ev, hideTip, true);
 // A redraw that replaces the hovered element takes its tooltip away.
 setInterval(() => { if (tipFor && !tipFor.isConnected) { tipFor = null; tipEl.hidden = true; } }, 250);
+// setTitle changes a title that a redraw keeps in place: while its
+// tooltip shows, the title is held aside, so the held one changes.
+function setTitle(e, text) {
+  if (e.dataset.heldTitle != null) { if (e.dataset.heldTitle !== text) { e.dataset.heldTitle = text; tipEl.textContent = text; } } else if (e.getAttribute('title') !== text) e.setAttribute('title', text);
+}
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -190,6 +193,7 @@ new MutationObserver((muts) => {
 
 const state = {
   view: 'helpers',
+  focus: 'list',       // helpers view: the list fills the window, or one item (helper, channel, conversation on this Mac) does
   macSel: null,        // a conversation on this Mac open in the pane: { dir, agent, name, recent }
   garden: null,        // key of the garden whose page is open, on the Gardens view
   gardenTab: 'overview', // that page's tab: overview | assistants | internet | advanced
@@ -232,19 +236,47 @@ const title = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const gardenName = (t) => (t ? title(t.name) : '');
 
 // activity shows work whose button has gone (a menu item, a dialog that
-// closed) in the tray until promise r settles, with how long it has run.
-// Quick work never shows. It returns r.
+// closed) in the footer line until promise r settles, with how long it has
+// run. Quick work never shows. It returns r.
+const work = []; // what the footer line shows under way, oldest first
+let workTick = 0;
 function activity(label, r) {
-  const item = el('div', 'activity-item');
+  const item = el('span', 'foot-item');
   item.setAttribute('aria-busy', 'true');
-  const secs = el('span', 'elapsed');
-  item.append(el('span', 'spinner'), el('span', '', label), secs);
-  const since = performance.now();
-  const show = setTimeout(() => $('#activity').append(item), 200);
-  const tick = setInterval(() => { const s = Math.floor((performance.now() - since) / 1000); if (s >= 3) secs.textContent = s < 60 ? `${s}s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }, 1000);
-  const done = () => { clearTimeout(show); clearInterval(tick); item.remove(); };
+  const w = { label, since: performance.now(), el: item, secs: el('span', 'elapsed') };
+  item.append(el('span', 'spinner'), el('span', 'foot-label', label), w.secs);
+  const show = setTimeout(() => { work.push(w); renderWork(); }, 200);
+  const done = () => {
+    clearTimeout(show);
+    const i = work.indexOf(w);
+    if (i >= 0) { work.splice(i, 1); renderWork(); }
+  };
   r.then(done, done);
   return r;
+}
+
+const elapsedOf = (w) => {
+  const s = Math.floor((performance.now() - w.since) / 1000);
+  return s < 3 ? '' : s < 60 ? `${s}s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+
+// renderWork draws the footer line's work: the oldest piece inline, the
+// rest behind "N more". A clock ticks while anything is under way.
+function renderWork() {
+  const box = $('#foot-work');
+  if (!work.length) { box.replaceChildren(); clearInterval(workTick); workTick = 0; return; }
+  const parts = [work[0].el];
+  if (work.length > 1) {
+    const more = el('button', 'foot-more', `${work.length - 1} more`);
+    more.type = 'button';
+    more.onclick = (e) => {
+      e.stopPropagation();
+      openMenu(more, work.slice(1).map((w) => [[w.label, elapsedOf(w)].filter(Boolean).join(' · '), 'foot-menu-item']));
+    };
+    parts.push(more);
+  }
+  box.replaceChildren(...parts);
+  if (!workTick) workTick = setInterval(() => { for (const w of work) w.secs.textContent = elapsedOf(w); }, 1000);
 }
 
 function toast(text, bad = false) {
@@ -294,7 +326,7 @@ function friendly(e) {
 // run does fn and says how it went. btn, if given, shows it's working
 // (disabled, with busy as its label) until then, so a click is never silent.
 // Without a button (after a confirm dialog has closed, say), busy names
-// the work in the activity tray while it runs.
+// the work in the footer line while it runs.
 async function run(done, fn, btn, busy) {
   const label = btn?.textContent;
   if (btn) { btn.disabled = true; if (busy) btn.textContent = busy; }
@@ -403,9 +435,17 @@ function refresh() {
   return Promise.all(state.targets.map((t) => askFleet(t)));
 }
 
-async function askFleet(t) {
+// askFleet reads greenhouse t; asked again while a read is under way, it
+// answers with that read (so a caller can wait for what it brings).
+const asking = new Map();
+function askFleet(t) {
   const key = keyOf(t);
-  if (inflight.has(key)) return;
+  if (inflight.has(key)) return asking.get(key);
+  const p = readFleet(t, key);
+  asking.set(key, p);
+  return p;
+}
+async function readFleet(t, key) {
   inflight.add(key);
   if (!state.fleets[key] || state.fleets[key].error) renderList(); // show it's being asked
   let f;
@@ -422,7 +462,11 @@ async function askFleet(t) {
     setTimeout(() => askFleet(t), 1000);
     return;
   }
+  // Answering or not changed: whether its computer is on may have too
+  // (stopped or started outside the switcher), so read that again.
+  const flipped = !!state.fleets[key]?.error !== !!f.error;
   state.fleets[key] = f;
+  if (flipped) readGardens();
   if (!f.error) {
     answered.add(key);
     rememberCount(key, (f.rows || []).length);
@@ -450,7 +494,7 @@ function workspaceTarget() {
 
 // needsRuntimeUpdate says a greenhouse's runtime predates something this
 // app uses (channels, requests) or is behind its release. It shows as a
-// small mark on the greenhouse's tile and its Advanced tab; the update
+// small mark on the greenhouse page button and its Advanced tab; the update
 // itself is there, under Greenhouse runtime.
 function needsRuntimeUpdate(key) {
   const h = state.health[key]?.h;
@@ -458,35 +502,329 @@ function needsRuntimeUpdate(key) {
     !!(h && (h.runtimeOutdated || (h.runtimeMissing || []).length));
 }
 
-// renderRail draws a tile per greenhouse in the left rail: its initial,
-// a count of helpers that need you, dimmed while asleep. A tile opens its
-// greenhouse's helpers; + adds one.
-function renderRail() {
-  const box = $('#rail-gardens');
-  if (!box) return;
-  const ws = keyOf(workspaceTarget() || {});
-  const tiles = state.targets.map((t) => {
-    const key = keyOf(t);
-    const f = state.fleets[key];
-    const n = (f?.rows || []).filter(needsYou).length;
-    const b = el('button', 'rail-tile' + (f?.error ? ' asleep' : '') + (key === ws && state.view === 'helpers' ? ' on' : ''));
-    b.dataset.key = key;
-    b.textContent = (gardenName(t).match(/[A-Za-z0-9]/)?.[0] || '?').toUpperCase();
-    const old = needsRuntimeUpdate(key);
-    const label = gardenName(t) + (f?.error ? ' (asleep)' : '') + (n ? `, ${n} need${n === 1 ? 's' : ''} you` : '') + (old ? '. Its runtime needs an update: Settings → Greenhouses → Advanced' : '');
-    b.setAttribute('aria-label', label);
-    b.title = label;
-    if (key === ws) b.setAttribute('aria-current', 'true');
-    if (n) b.append(el('span', 'rail-tile-badge', String(n)));
-    if (old) b.append(el('span', 'rail-tile-warn', ''));
-    b.onclick = () => { if (state.view !== 'helpers') { state.garden = null; setView('helpers'); } pickWorkspace(t); };
+// The top bar: which greenhouse the window shows (the switcher), its
+// page, and the sections. renderTop redraws what changes in it, in place,
+// so a button under the pointer or with focus stays the same element.
+let targetsKnown = false; // Targets has answered at least once
+let appVersion = '';
+const CHEVRON = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const CHECK = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+// ghState is how a greenhouse stands, as the switcher says it: its dot,
+// a word, and whether Wake or Try again can help.
+function ghState(t) {
+  const key = keyOf(t);
+  const f = state.fleets[key];
+  const g = state.gardens.find((x) => keyOf(x.target) === key);
+  const where = g?.where || '';
+  // A read that answered is the truth: the VM state is only read now and
+  // then (readGardens), and may be older.
+  if (f && !f.error) return { dot: '', word: 'awake', where, f };
+  if (g && vmStopped(g)) return { dot: 'asleep', word: 'asleep', where, wake: true, f };
+  if (f?.error) return { dot: 'bad', word: 'can’t be reached', where, retry: true, f };
+  return { dot: 'wait', word: 'connecting…', where, f };
+}
+
+const needCount = (key) => (state.fleets[key]?.rows || []).filter(needsYou).length;
+
+// pageHasNews says the greenhouse page has something to look at: a
+// runtime update, or notes not read yet (from what its page last read).
+function pageHasNews(t) {
+  const key = keyOf(t);
+  if (needsRuntimeUpdate(key)) return 'update';
+  const g = state.gardens.find((x) => keyOf(x.target) === key);
+  const c = state.health[key];
+  const f = state.fleets[key];
+  if (!g || !c || f?.error) return false;
+  return unreadNotes(t, gardenNotes(g, f, c.h, c.gs)).length > 0;
+}
+
+function renderTop() {
+  const sw = $('#gh-switch');
+  if (!sw) return;
+  const t = workspaceTarget();
+  sw.removeAttribute('aria-busy');
+  if (!t) {
+    sw.replaceChildren(el('span', 'gh-sw-name', targetsKnown ? 'Add greenhouse' : 'Reading greenhouses…'));
+    if (!targetsKnown) sw.setAttribute('aria-busy', 'true');
+    setTitle(sw, targetsKnown ? 'Add a greenhouse: where your helpers live' : '');
+    sw.setAttribute('aria-haspopup', targetsKnown ? 'dialog' : 'menu');
+  } else {
+    const st = ghState(t);
+    const others = state.targets.some((x) => keyOf(x) !== keyOf(t) && needCount(keyOf(x)) > 0);
+    const parts = [el('span', 'gh-dot' + (st.dot ? ` ${st.dot}` : '')), el('span', 'gh-sw-name', gardenName(t))];
+    if (st.where) parts.push(el('span', 'gh-sw-where', st.where));
+    if (others) parts.push(el('span', 'gh-others'));
+    const chev = el('span', 'gh-chev');
+    chev.innerHTML = CHEVRON;
+    parts.push(chev);
+    sw.replaceChildren(...parts);
+    sw.setAttribute('aria-haspopup', 'menu');
+    setTitle(sw, `${gardenName(t)}${st.where ? `, ${st.where}` : ''}, ${st.word}${others ? '. Another greenhouse needs you' : ''}. Switch greenhouse`);
+  }
+  sw.setAttribute('aria-label', sw.dataset.heldTitle || sw.title || 'Greenhouses');
+  const page = $('#gh-page');
+  page.hidden = !t;
+  if (t) {
+    const news = pageHasNews(t);
+    $('#gh-page-dot').hidden = !news;
+    const label = `${gardenName(t)}’s page${news === 'update' ? ': its runtime needs an update' : news ? ': something to look at' : ''}`;
+    setTitle(page, label);
+    page.setAttribute('aria-label', label);
+    page.setAttribute('aria-current', String(state.view === 'gardens' && state.garden === keyOf(t)));
+  }
+  renderBadge();
+  renderFoot();
+}
+
+// renderFoot draws the footer line's counts for the greenhouse on show,
+// and a button for each other greenhouse with helpers that need you.
+// It is drawn only when what it says changes, so a press on one of its
+// buttons is never lost to a redraw.
+function renderFoot() {
+  const t = workspaceTarget();
+  const f = t && state.fleets[keyOf(t)];
+  const rows = (f?.rows || []).map((r) => ({ ...r, kind: plantKind(r) }));
+  const need = rows.filter(needsYou).length;
+  const counts = !f ? '' : f.error ? `${gardenName(t)} can’t be reached`
+    : `${rows.length} here · ${need} need${need === 1 ? 's' : ''} you · ${rows.filter((r) => r.kind === 'grow').length} working`;
+  const others = state.targets.filter((x) => keyOf(x) !== keyOf(t || {}) && needCount(keyOf(x)) > 0)
+    .map((x) => { const n = needCount(keyOf(x)); return [x, `${gardenName(x)}: ${n} need${n === 1 ? 's' : ''} you`]; });
+  const sig = counts + '|' + others.map(([x, label]) => `${keyOf(x)}=${label}`).join('|');
+  if (renderFoot.sig === sig) return;
+  renderFoot.sig = sig;
+  $('#foot-counts').textContent = counts;
+  $('#foot-others').replaceChildren(...others.map(([x, label]) => {
+    const b = el('button', 'foot-other', label);
+    b.type = 'button';
+    b.title = `Switch to ${gardenName(x)}`;
+    b.onclick = () => goToList(x);
     return b;
+  }));
+}
+
+// goToList shows greenhouse t's helper list, from wherever you are.
+function goToList(t) {
+  state.from = null;
+  state.garden = null;
+  pickWorkspace(t);
+  if (state.view !== 'helpers') setView('helpers');
+  showList();
+  renderTop();
+}
+
+$('#gh-switch').onclick = (e) => {
+  // It keeps its click to itself, so a Help or New menu open beside it
+  // is closed here.
+  e.stopPropagation();
+  $('#menu').hidden = true;
+  if (!state.targets.length) { if (targetsKnown) return addGreenhouse(); return; }
+  if (!$('#gh-menu').hidden) { closeSwitcher(); return; }
+  switcherMenu(e.currentTarget);
+};
+$('#gh-page').onclick = () => { const t = workspaceTarget(); if (t) openGarden(t); };
+$('#gv-back').onclick = () => goBack();
+
+// addGreenhouse opens Add greenhouse over All greenhouses.
+function addGreenhouse() {
+  allGreenhouses();
+  return stepWhere();
+}
+
+// allGreenhouses opens the page that lists every greenhouse; its Back
+// returns to where it was opened from.
+function allGreenhouses() {
+  closeSwitcher();
+  if (state.view !== 'gardens' || state.garden) markFrom();
+  state.garden = null;
+  setView('gardens');
+}
+
+// markFrom records where you are (state.from) before a page opens over
+// it, so the page's Back returns there. The place before that is kept
+// inside it, so Back from a greenhouse opened from All greenhouses
+// returns to the list, and Back from the list to where that opened.
+function markFrom() {
+  state.from = {
+    view: state.view, garden: state.garden, tab: state.gardenTab, focus: state.focus, workspace: state.workspace,
+    sel: state.sel && { ...state.sel }, chanSel: state.chanSel, macSel: state.macSel, mode: state.mode, from: state.from,
+  };
+}
+
+// goBack returns from a page to where it was opened from: a helper (the
+// same one, open), the list, another page. A place that's gone since (its
+// helper removed, its greenhouse forgotten) gives the helpers list.
+function goBack() {
+  const f = state.from;
+  state.from = f?.from || null;
+  state.garden = null;
+  if (f?.view === 'gardens') {
+    if (!f.garden || targetOf(f.garden)) {
+      state.garden = f.garden;
+      state.gardenTab = f.tab || 'overview';
+      return setView('gardens');
+    }
+  } else if (f && f.view !== 'helpers') {
+    return setView(f.view);
+  } else if (f?.focus === 'item' && itemThere(f)) {
+    // Its greenhouse is the one on show again, as it was.
+    if (f.workspace !== state.workspace && targetOf(f.workspace)) pickWorkspace(targetOf(f.workspace));
+    const same = state.sel?.key === f.sel?.key && state.sel?.name === f.sel?.name;
+    if (f.chanSel || f.macSel || same) {
+      state.sel = f.sel;
+      state.chanSel = f.chanSel;
+      state.macSel = f.macSel;
+      showItem();
+      return setView('helpers');
+    }
+    setView('helpers');
+    return select(f.sel.key, f.sel.name, f.mode);
+  }
+  state.from = null;
+  setView('helpers');
+  showList();
+}
+
+// itemThere says the item a place had open is still there, as far as the
+// app knows: a channel or helper in a greenhouse still known, a helper
+// still in it (one whose greenhouse isn't answering is taken to be), a
+// conversation on this Mac.
+function itemThere(f) {
+  if (f.chanSel) return !!targetOf(f.chanSel.slice(0, f.chanSel.lastIndexOf('#')));
+  if (f.macSel) return true;
+  return !!f.sel && helperThere(f.sel);
+}
+
+// helperThere says helper sel is still in its greenhouse, as far as the
+// app knows: one whose greenhouse isn't answering is taken to be.
+function helperThere(sel) {
+  if (!targetOf(sel.key)) return false;
+  const f = state.fleets[sel.key];
+  return !f || !!f.error || (f.rows || []).some((r) => r.name === sel.name);
+}
+
+function closeSwitcher(focus = false) {
+  const m = $('#gh-menu');
+  if (m.hidden) return;
+  m.hidden = true;
+  $('#gh-switch').setAttribute('aria-expanded', 'false');
+  if (focus) $('#gh-switch').focus();
+}
+
+// switcherMenu drops the greenhouses down from the switcher: one row
+// each, with Wake or Try again inline where one helps, then Add
+// greenhouse and All greenhouses.
+function switcherMenu(anchor) {
+  const m = $('#gh-menu');
+  const draw = () => {
+    const ws = keyOf(workspaceTarget() || {});
+    const rows = state.targets.map((t) => {
+      const key = keyOf(t);
+      const st = ghState(t);
+      const row = el('div', 'gh-row');
+      row.dataset.key = key;
+      row.setAttribute('role', 'menuitem');
+      row.tabIndex = -1;
+      const check = el('span', 'gh-check');
+      if (key === ws) { check.innerHTML = CHECK; row.setAttribute('aria-current', 'true'); }
+      const text = el('span', 'gh-text');
+      const n = (st.f?.rows || []).length;
+      const sub = [st.where, st.word, st.f && !st.f.error ? `${n} helper${n === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ');
+      text.append(el('span', 'gh-name', gardenName(t)), el('span', 'gh-sub', sub));
+      row.append(check, el('span', 'gh-dot' + (st.dot ? ` ${st.dot}` : '')), text);
+      const need = needCount(key);
+      if (need) row.append(el('span', 'gh-need', `${need} need${need === 1 ? 's' : ''} you`));
+      // Wake and Try again keep the menu open until they're done, then
+      // it says how the greenhouse stands now.
+      if (st.wake) {
+        const b = el('button', 'btn small green', 'Wake');
+        b.type = 'button';
+        // The row says how it stands once the greenhouse has been read
+        // again (not "can't be reached" from the read before it woke),
+        // and focus goes back to it.
+        b.onclick = (e) => {
+          e.stopPropagation();
+          return run(`${gardenName(t)} is awake`, () => App.StartVM(t.context))
+            .then(() => askFleet(t)).then(readGardens).then(() => { redraw(); refocus(key); });
+        };
+        row.append(b);
+      } else if (st.retry) {
+        const b = el('button', 'btn small', 'Try again');
+        b.type = 'button';
+        b.onclick = (e) => { e.stopPropagation(); return tryAgain(t).then(() => { redraw(); refocus(key); }); };
+        row.append(b);
+      }
+      row.onclick = (e) => { if (!e.target.closest('button')) choose(t); };
+      return row;
+    });
+    const foot = (label, fn) => {
+      const b = el('button', 'gh-row foot', label);
+      b.type = 'button';
+      b.setAttribute('role', 'menuitem');
+      b.tabIndex = -1;
+      b.onclick = fn;
+      return b;
+    };
+    m.replaceChildren(...rows, el('div', 'gh-sep'),
+      foot('Add greenhouse', addGreenhouse),
+      foot('All greenhouses', allGreenhouses));
+  };
+  const redraw = () => { if (!m.hidden) draw(); };
+  const refocus = (key) => { if (!m.hidden) [...m.querySelectorAll('[role=menuitem][data-key]')].find((x) => x.dataset.key === key)?.focus(); };
+  const choose = (t) => {
+    closeSwitcher();
+    const onPage = state.view === 'gardens' && state.garden;
+    pickWorkspace(t);
+    if (onPage) openGarden(t, state.gardenTab);
+    else if (state.view === 'helpers') showList();
+    renderTop();
+  };
+  draw();
+  m.hidden = false;
+  anchor.setAttribute('aria-expanded', 'true');
+  const r = anchor.getBoundingClientRect();
+  m.style.top = `${r.bottom + 4}px`;
+  m.style.left = `${Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8))}px`;
+  (m.querySelector('[role=menuitem][aria-current=true]') || m.querySelector('[role=menuitem]'))?.focus();
+}
+
+// The switcher's menu closes on Esc, a click outside it, or a choice;
+// the arrow keys move between its rows, Enter chooses.
+$('#gh-menu').addEventListener('keydown', (e) => {
+  const items = [...$('#gh-menu').querySelectorAll('[role=menuitem]')];
+  const i = items.indexOf(document.activeElement);
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeSwitcher(true); }
+  else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    // Nothing focused yet: down goes to the first, up to the last.
+    const next = e.key === 'ArrowDown' ? (i + 1) % items.length : i < 0 ? items.length - 1 : (i - 1 + items.length) % items.length;
+    items[next]?.focus();
+  } else if ((e.key === 'Enter' || e.key === ' ') && document.activeElement?.matches('div[role=menuitem]')) {
+    e.preventDefault();
+    document.activeElement.click();
+  }
+});
+// Pressing anywhere else closes it, even on a button that keeps its
+// click to itself.
+document.addEventListener('pointerdown', (e) => {
+  if ($('#gh-menu').hidden || e.target.closest?.('#gh-menu, #gh-switch')) return;
+  closeSwitcher();
+}, true);
+
+// tryAgain asks a greenhouse that isn't answering again, at once, and
+// says how it went.
+function tryAgain(t) {
+  return run(null, async () => {
+    try { await App.Retry(t); toast(`${gardenName(t)} answers`); } catch (err) { toast(`Still can’t reach ${gardenName(t)}: ${friendly(err)}`, true); }
+    await askFleet(t);
   });
-  const add = el('button', 'rail-tile add', '+');
-  add.setAttribute('aria-label', 'Add a greenhouse');
-  add.title = 'Add a greenhouse';
-  add.onclick = () => { state.garden = null; setView('gardens'); $('#add-garden').click(); };
-  box.replaceChildren(...tiles, add);
+}
+
+// readGardens reads where each greenhouse lives and whether its computer
+// is on, for the switcher; the greenhouses page reads it too.
+function readGardens() {
+  return App.Gardens().then((gs) => { state.gardens = gs || []; renderTop(); })
+    .catch((e) => console.warn('reading greenhouses:', e));
 }
 
 function pickWorkspace(t) {
@@ -497,22 +835,6 @@ function pickWorkspace(t) {
   state.workspace = key;
   try { localStorage.setItem('workspace', state.workspace); } catch { /* private window */ }
   renderList();
-}
-
-// settingsTabs: Settings has the app's own settings and the greenhouses.
-function settingsTabs(active) {
-  const bar = el('div', 'gp-tabs sv-tabs');
-  bar.setAttribute('role', 'tablist');
-  bar.setAttribute('aria-label', 'Settings sections');
-  for (const [id, label] of [['settings', 'General'], ['gardens', 'Greenhouses']]) {
-    const b = el('button', 'gp-tab', label);
-    b.type = 'button';
-    b.setAttribute('role', 'tab');
-    b.setAttribute('aria-selected', String(active === id));
-    b.onclick = () => { state.garden = null; setView(id); };
-    bar.append(b);
-  }
-  return bar;
 }
 
 // Plan limits are read from the helpers themselves, so once a minute is
@@ -602,12 +924,13 @@ function planRing(p) {
 }
 
 async function shown(key) {
-  const looking = state.view === 'helpers' && state.sel?.key === key && document.hasFocus();
+  const looking = state.view === 'helpers' && state.focus === 'item' && state.sel?.key === key && document.hasFocus();
   if (looking) markSeen(key, state.sel.name);
   nameHelpers(allRows().map((r) => r.name));
   labelHelpers(allRows());
   renderList();
   renderBadge();
+  renderFoot();
   notify();
   if (state.view === 'helpers') {
     if (!state.sel || state.sel.key === key) {
@@ -659,7 +982,7 @@ function skeletonRows(key, t) {
 
 function renderList() {
   syncPhase();
-  renderRail();
+  renderTop();
   listTips = new Set();
   const rows = allRows();
   const q = state.query.toLowerCase();
@@ -722,8 +1045,13 @@ function renderList() {
     out.push(...channelSections(t, mine, helperRows));
   }
   const found = searchEls();
-  if (!out.length && !found.length) out.push(el('div', 'list-empty', q ? 'No helpers match.' : 'No helpers yet. Press + to start one.'));
+  // The first helper starts here, on the list's own page.
+  const wsf = ws && state.fleets[keyOf(ws)];
+  if (!q && !rows.length && (!ws || (wsf && !wsf.error))) out.push(firstRunEl());
+  else if (!out.length && !found.length) out.push(el('div', 'list-empty', q ? 'No helpers match.' : 'No helpers yet. Press + to start one.'));
   out.push(...found);
+  // Previous, next and Next that needs you walk the helpers as listed here.
+  listOrder = out.filter((b) => b.classList?.contains('row') && b.dataset.id).map((b) => b.dataset.id);
   const first = seen.rows === null;
   const now = new Set();
   for (const b of out) {
@@ -742,6 +1070,141 @@ function renderList() {
   box.replaceChildren(...out);
 }
 let listPressed = false, listPending = null;
+// The pane holds the same way (renderPane): its bar carries Back, the tabs
+// and the stepper.
+let paneDrawn = ''; // `${key}/${name}` of the helper the pane last drew
+let panePressed = false, panePending = false;
+
+function firstRunEl() {
+  const e = el('div', 'list-first');
+  e.append(mark(34), el('h2', '', 'Start your first helper'), el('p', '', 'A helper is an AI that works on one task until it’s done.'), newButton('btn primary', null));
+  return e;
+}
+
+/* One thing at a time: the list fills the window, or one item does (a
+   helper, a channel, a conversation on this Mac). Back returns to the list
+   where it was scrolled to. */
+let listOrder = []; // `${key}/${name}` of each helper row the list shows, in order
+let listScroll = 0;
+let paneScroll = null; // { for, top, end }: where the open item was scrolled to
+const idParts = (id) => { const i = id.lastIndexOf('/'); return [id.slice(0, i), id.slice(i + 1)]; };
+
+function showItem() {
+  if (state.focus === 'item') return;
+  listScroll = $('#rows').scrollTop;
+  state.focus = 'item';
+  $('#app').classList.add('focus-item');
+  const body = $('#pane-body');
+  const chat = body.querySelector('.chat');
+  if (chat && paneScroll && paneScroll.for === body.dataset.for) chat.scrollTop = paneScroll.end ? chat.scrollHeight : paneScroll.top;
+}
+
+function showList() {
+  closeTerminal();
+  if (state.focus === 'list') return;
+  const body = $('#pane-body');
+  const chat = body.querySelector('.chat');
+  paneScroll = chat ? { for: body.dataset.for, top: chat.scrollTop, end: chat.scrollHeight - chat.scrollTop - chat.clientHeight < 60 } : null;
+  state.focus = 'list';
+  $('#app').classList.remove('focus-item');
+  const rows = $('#rows');
+  rows.scrollTop = listScroll;
+  // The helper you were on stays in sight, after stepping far from it.
+  const cur = rows.querySelector('.row[aria-current="true"]');
+  if (cur) {
+    const a = cur.getBoundingClientRect(), b = rows.getBoundingClientRect();
+    if (a.bottom <= b.top || a.top >= b.bottom) cur.scrollIntoView({ block: 'nearest' });
+  }
+}
+
+// listPlace is where the open helper is in the list, or -1.
+function listPlace() {
+  return state.sel ? listOrder.indexOf(`${state.sel.key}/${state.sel.name}`) : -1;
+}
+
+// stepHelper opens the previous (-1) or next (1) helper in the list.
+function stepHelper(dir) {
+  if (!listOrder.length) return;
+  const at = listPlace();
+  const i = at < 0 ? (dir > 0 ? 0 : listOrder.length - 1) : at + dir;
+  if (i < 0 || i >= listOrder.length) return;
+  select(...idParts(listOrder[i]));
+}
+
+// othersNeedingYou are the helpers in the list, other than the open one,
+// waiting on you.
+function othersNeedingYou() {
+  const byId = new Map(allRows().map((r) => [`${r.key}/${r.name}`, r]));
+  const cur = state.sel ? `${state.sel.key}/${state.sel.name}` : '';
+  return listOrder.filter((id) => id !== cur && byId.has(id) && needsYou(byId.get(id)));
+}
+
+// nextNeedsYou opens the next helper in the list that needs you.
+function nextNeedsYou() {
+  const asks = othersNeedingYou();
+  if (!asks.length) { toast('No helper needs you right now'); return; }
+  const at = listPlace();
+  select(...idParts(asks.find((id) => listOrder.indexOf(id) > at) || asks[0]));
+}
+
+// Esc and ⌘[ go back to the list, unless something else has them: a
+// dialog, a menu, or a field or terminal you're typing in.
+function canGoBack() {
+  if (state.view !== 'helpers' || state.focus !== 'item') return false;
+  if (modals.some((d) => d.open) || !$('#menu').hidden || !$('#gh-menu').hidden) return false;
+  if ($('#notif-pop') && !$('#notif-pop').hidden) return false;
+  return !document.activeElement?.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], .term-wrap');
+}
+
+const SVG_BACK = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="m14.5 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const SVG_UP = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="m6 14.5 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const SVG_DOWN = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="m6 9.5 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+// All greenhouses' Back wears the same arrow as every other Back.
+$('#gv-back').innerHTML = SVG_BACK;
+$('#gv-back').append('Back');
+
+// backBtn is "‹ Helpers": back to the list, at the same scroll.
+function backBtn() {
+  const b = el('button', 'back-btn');
+  b.id = 'back';
+  b.type = 'button';
+  b.innerHTML = SVG_BACK;
+  b.append('Helpers');
+  b.title = 'Back to the list (Esc)';
+  b.onclick = showList;
+  return b;
+}
+
+// stepper is the open helper's place in the list, previous and next, and
+// Next that needs you.
+function stepper() {
+  const n = listOrder.length;
+  const at = listPlace();
+  const pos = el('span', 'pos', at >= 0 ? `${at + 1} of ${n}` : '');
+  pos.id = 'pos';
+  pos.hidden = at < 0;
+  const arrow = (id, svg, label, dir, off) => {
+    const b = el('button', 'icon-btn');
+    b.id = id;
+    b.type = 'button';
+    b.innerHTML = svg;
+    b.setAttribute('aria-label', label);
+    b.title = label;
+    b.disabled = off;
+    b.onclick = () => stepHelper(dir);
+    return b;
+  };
+  const prev = arrow('prev', SVG_UP, 'Previous helper (⌥⌘↑)', -1, !n || at === 0);
+  const next = arrow('next', SVG_DOWN, 'Next helper (⌥⌘↓)', 1, !n || at === n - 1);
+  const asks = othersNeedingYou().length;
+  const needs = el('button', 'btn small next-needs', `Next that needs you · ${asks}`);
+  needs.id = 'next-needs';
+  needs.type = 'button';
+  needs.title = 'Open the next helper waiting on you (⌘J)';
+  needs.hidden = !asks;
+  needs.onclick = nextNeedsYou;
+  return [pos, prev, next, needs];
+}
 $('#rows').addEventListener('pointerdown', () => { listPressed = true; });
 const releaseList = () => {
   if (!listPressed) return;
@@ -751,6 +1214,15 @@ const releaseList = () => {
 };
 window.addEventListener('pointerup', releaseList, true);
 window.addEventListener('pointercancel', releaseList, true);
+$('#pane-body').addEventListener('pointerdown', () => { panePressed = true; });
+const releasePane = () => {
+  if (!panePressed) return;
+  panePressed = false;
+  setTimeout(() => { if (panePending && !panePressed) { panePending = false; renderPane(); } }, 0);
+};
+window.addEventListener('pointerup', releasePane, true);
+window.addEventListener('pointercancel', releasePane, true);
+window.addEventListener('blur', releasePane);
 
 // channelSections is a greenhouse's list: its channels, each with its
 // helpers under it, then Direct, the helpers with no channel. A helper
@@ -762,8 +1234,8 @@ function channelSections(t, mine, helperRows) {
   const byName = Object.fromEntries(mine.map((r) => [r.name, r]));
   const home = (r, seen = 0) => r.channel || (r.parent && byName[r.parent] && seen < 8 ? home(byName[r.parent], seen + 1) : '');
   const out = [];
-  // A runtime too old for channels is marked on the greenhouse's tile and
-  // Advanced tab (needsRuntimeUpdate), never in the list.
+  // A runtime too old for channels is marked on the greenhouse page button
+  // and Advanced tab (needsRuntimeUpdate), never in the list.
   if (ch?.reason) {
     // nothing here
   } else if (ch?.channels?.length) {
@@ -835,6 +1307,7 @@ function openChannel(t, name) {
   state.chanSel = `${keyOf(t)}#${name}`;
   state.macSel = null;
   setView('helpers');
+  showItem();
   renderList();
   renderPane();
 }
@@ -847,7 +1320,7 @@ function renderChannelPane(body) {
   body.dataset.kind = 'chan';
   if (!t || !c) {
     const e = el('div', 'pane-empty');
-    e.append(el('p', '', 'This channel is gone.'));
+    e.append(el('p', '', 'This channel is gone.'), backBtn());
     body.replaceChildren(e);
     return;
   }
@@ -856,7 +1329,7 @@ function renderChannelPane(body) {
   const pane = el('div', 'chan-pane');
   const head = el('header', 'chan-top');
   const [q, slot] = tip('channel');
-  head.append(el('h2', '', '#' + c.name), el('span', 'hint', c.title || ''));
+  head.append(backBtn(), el('h2', '', '#' + c.name), el('span', 'hint', c.title || ''));
   if (c.archived) head.append(el('span', 'chan-tag', 'archived'));
   head.append(el('span', 'chan-fill'));
   pane.append(head, slot);
@@ -1172,14 +1645,19 @@ function select(key, name, mode = 'chat') {
   // The helper already open, in the same tab: nothing to load again (the
   // refresh keeps it current), and a second click mustn't start a second
   // read on top of the first.
-  if (state.sel?.key === key && state.sel?.name === name && state.mode === mode && !state.macSel && !state.chanSel && state.view === 'helpers') return;
+  if (state.sel?.key === key && state.sel?.name === name && state.mode === mode && !state.macSel && !state.chanSel && state.view === 'helpers') {
+    if (state.focus !== 'item') { showItem(); renderPane(); }
+    return;
+  }
+  showItem();
   if (state.term && (state.term.key !== key || state.term.name !== name || state.term.kind !== mode)) closeTerminal();
   state.sel = { key, name };
   state.macSel = null;
   state.chanSel = null;
   // The list shows one greenhouse: opening a helper elsewhere (a question,
-  // the map, a new helper) switches to its greenhouse so its row is there.
-  if (!state.query && key !== keyOf(workspaceTarget() || {})) pickWorkspace(targetOf(key) || workspaceTarget());
+  // the map, a new helper, a search) switches to its greenhouse so its row
+  // is there when you go back.
+  if (key !== keyOf(workspaceTarget() || {})) pickWorkspace(targetOf(key) || workspaceTarget());
   state.mode = mode;
   // Switch at once: the new helper's pane shows straight away, loading,
   // never the previous helper's conversation while this one's arrives.
@@ -1238,6 +1716,7 @@ function openMac(m) {
   state.chanSel = null;
   state.macSel = { dir: m.dir, agent: m.agent || 'claude', name: m.name || m.dir.split('/').pop(), recent: !!m.recent };
   if (macView.for !== macKey(state.macSel)) macView = { for: '', v: null, err: '' };
+  showItem();
   renderList();
   renderPane();
   loadMac();
@@ -1274,7 +1753,7 @@ function renderMacPane(body) {
   who.append(el('span', 'who-name', m.name), agentMark(m.agent, 13));
   const path = el('span', 'mac-path', `This Mac · ${m.dir}`);
   path.title = m.dir;
-  bar.append(who, path, el('div', 'fill'));
+  bar.append(backBtn(), who, path, el('div', 'fill'));
   const chat = el('div', 'chat mac-chat enter');
   const inner = el('div', 'chat-inner');
   chat.append(inner, toEndEl(chat));
@@ -1826,20 +2305,37 @@ async function loadTranscript(r) {
 
 function renderPane() {
   syncPhase();
+  // The list is showing: the pane is out of sight and stays as it is (a
+  // terminal closed by Back is not opened again behind the list). Every
+  // way of opening an item calls showItem first.
+  if (state.view === 'helpers' && state.focus !== 'item') return;
+  // A press under way in the pane (on Back, a tab, the stepper) would land
+  // on a button a redraw has replaced: the redraw waits for the release.
+  if (panePressed) { panePending = true; return; }
   const body = $('#pane-body');
-  if (state.macSel) { renderMacPane(body); return; }
-  if (state.chanSel) { renderChannelPane(body); return; }
+  if (state.macSel) { paneDrawn = ''; renderMacPane(body); return; }
+  if (state.chanSel) { paneDrawn = ''; renderChannelPane(body); return; }
   const r = selectedRow();
-  if (!r) {
-    const e = el('div', 'pane-empty');
-    const inner = el('div');
-    inner.append(mark(34), el('h2', '', allRows().length ? 'Pick a helper' : 'Start your first helper'),
-      el('p', '', allRows().length ? 'Its conversation and work show here.' : 'A helper is an AI that works on one task until it’s done.'));
-    if (!allRows().length) inner.append(newButton('btn primary', null));
-    e.append(inner);
-    body.replaceChildren(e);
+  // The open helper's greenhouse isn't answering (or is still connecting):
+  // the helper stays as it is, chat, typing and terminal untouched, with
+  // a note to try again. Only a read that answered can say it's gone. What
+  // was last drawn decides, not dataset.for: a tab click or a redraw asked
+  // for clears that, and must not drop you on the list.
+  const f = state.sel && state.fleets[state.sel.key];
+  if (!r && state.sel && state.focus === 'item' && (!f || f.error) && paneDrawn === `${state.sel.key}/${state.sel.name}`) {
+    quietNote(body, targetOf(state.sel.key));
     return;
   }
+  body.querySelector('.quiet-note')?.remove();
+  if (!r) {
+    // Nothing open (or it has gone): the list is the page.
+    paneDrawn = '';
+    body.dataset.for = '';
+    body.replaceChildren();
+    if (state.focus === 'item') showList();
+    return;
+  }
+  paneDrawn = `${r.key}/${r.name}`;
   // Opened from a search while already open: rebuild, so the find bar comes up.
   const switched = body.dataset.for !== `${r.key}/${r.name}` || state.findNext?.for === `${r.key}/${r.name}`;
   // While you type, the composer stays as it is (only the conversation is
@@ -2015,6 +2511,20 @@ function youEl(raw) {
   return b;
 }
 
+// quietNote says at the top of an open helper that its greenhouse isn't
+// answering, with Try again. Drawn once; the next answer takes it away.
+function quietNote(body, t) {
+  if (!t || body.querySelector('.quiet-note')) return;
+  const n = el('div', 'quiet-note');
+  n.setAttribute('role', 'status');
+  const again = el('button', 'btn small', 'Try again');
+  again.type = 'button';
+  again.onclick = () => tryAgain(t);
+  n.append(el('span', '', `${gardenName(t)} is not answering.`), again);
+  const bar = body.querySelector('.tabbar');
+  if (bar) bar.after(n); else body.prepend(n);
+}
+
 // redrawHelper rebuilds the open helper's pane, after its help card
 // comes or goes.
 function redrawHelper() {
@@ -2083,7 +2593,7 @@ function tabbar(r) {
   q.classList.add('in-bar');
   // Resources live in Monitoring; the bar keeps only a warning when its
   // model's memory is nearly full, since that needs acting on.
-  bar.append(who, st, el('div', 'fill'), ...(use?.classList.contains('full') ? [use] : []), find, q, seg, more);
+  bar.append(backBtn(), who, st, el('div', 'fill'), ...(use?.classList.contains('full') ? [use] : []), find, q, seg, more, ...stepper());
   return bar;
 }
 
@@ -3056,6 +3566,7 @@ const SHORTCUTS = [
   { id: 'prev', keys: '⌥⌘↑', what: 'Previous helper', match: (e) => e.altKey && e.key === 'ArrowUp' },
   { id: 'next', keys: '⌥⌘↓', what: 'Next helper', match: (e) => e.altKey && e.key === 'ArrowDown' },
   { id: 'needs', keys: '⌘J', what: 'Next helper that needs you', match: (e) => e.key.toLowerCase() === 'j' },
+  { id: 'back', keys: '⌘[ or Esc', what: 'Back to the list', match: (e) => e.key === '[' && !e.shiftKey && !e.altKey },
   { id: 'tab', keys: '⌘1–⌘6', what: 'Chat, Changes, Files, Assistant, Shell, Monitoring', match: (e) => /^Digit[1-6]$/.test(e.code) && !e.altKey && !e.shiftKey },
   { id: 'message', keys: '⌘L', what: 'Go to the message box', match: (e) => e.key.toLowerCase() === 'l' },
   { id: 'stop', keys: '⌘.', what: 'Stop what the helper is doing', match: (e) => e.key === '.' },
@@ -3075,30 +3586,29 @@ function runShortcut(id, arg, from) {
   lastShortcut = { id: key, from, at: now };
   if (modals.some((d) => d.open) && id !== 'keys') return;
   const helpersView = () => { if (state.view !== 'helpers') { state.garden = null; setView('helpers'); } };
-  const rows = () => [...document.querySelectorAll('#rows .row')];
-  const step = (list, dir) => {
-    if (!list.length) return;
-    const at = list.findIndex((b) => b.getAttribute('aria-current') === 'true');
-    const i = at < 0 ? (dir > 0 ? 0 : list.length - 1) : (at + dir + list.length) % list.length;
-    list[i].click();
-    list[i].scrollIntoView({ block: 'nearest' });
+  // A key for the open helper (find, a tab, the message box) acts where it
+  // can be seen: from the list it brings the helper back first, and with
+  // no helper to bring back it does nothing.
+  const onHelper = () => {
+    if (state.view !== 'helpers' || !selectedRow()) return false;
+    if (state.focus === 'item') return true;
+    if (state.chanSel || state.macSel) return false;
+    showItem();
+    renderPane();
+    return true;
   };
   switch (id) {
     case 'new': openNew(); break;
     case 'settings': state.garden = null; setView('settings'); break;
     case 'search': helpersView(); $('#search').focus(); $('#search').select(); break;
-    case 'find': if (state.view === 'helpers' && selectedRow()) { if (state.mode !== 'chat') tabTo(0); openFind(); } break;
-    case 'prev': helpersView(); step(rows(), -1); break;
-    case 'next': helpersView(); step(rows(), 1); break;
-    case 'needs': {
-      helpersView();
-      const asks = rows().filter((b) => b.querySelector('.badge'));
-      if (asks.length) step(asks, 1); else toast('No helper needs you right now');
-      break;
-    }
-    case 'tab': if (state.view === 'helpers') tabTo(Number(arg) - 1); break;
+    case 'find': if (onHelper()) { if (state.mode !== 'chat') tabTo(0); openFind(); } break;
+    case 'prev': helpersView(); stepHelper(-1); break;
+    case 'next': helpersView(); stepHelper(1); break;
+    case 'needs': helpersView(); nextNeedsYou(); break;
+    case 'back': if (canGoBack()) showList(); break;
+    case 'tab': if (onHelper()) tabTo(Number(arg) - 1); break;
     case 'message': {
-      if (state.view !== 'helpers' || !selectedRow()) break;
+      if (!onHelper()) break;
       if (state.mode !== 'chat') tabTo(0);
       $('#pane-body .composer textarea')?.focus();
       break;
@@ -3130,6 +3640,13 @@ document.addEventListener('keydown', (e) => {
   runShortcut(s.id, s.id === 'tab' ? e.code.slice(5) : undefined, 'key');
 });
 EventsOn('shortcut', (id, arg) => runShortcut(id, arg, 'menu'));
+// Esc on an open item goes back to the list. Dialogs, menus, the find
+// bar and the composer take their Esc first.
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || !canGoBack()) return;
+  e.preventDefault();
+  showList();
+});
 
 /* Files a helper showed you (show_user). They stay in the helper's pod;
    each is read once per session of the app and kept as a data URL, so the
@@ -3681,11 +4198,11 @@ const RQ_OLD = /predates requests|no matches for kind|could not find the request
 function isDraft(m) { return m?.action?.type === 'sendRequest'; }
 // needsYou: a helper with a card waiting on you. A parked request draft
 // counts though its helper still shows as working (plantKind), so every
-// count (Dock, rail, tiles, title, notifications) agrees with its row.
+// count (Dock, top bar, title, notifications) agrees with its row.
 function needsYou(r) { return (r.kind || plantKind(r)) === 'ask' || isDraft(r.question); }
 
 // loadRequests reads a greenhouse's requests: at most every 10 s in the
-// background (for the rail's count), on every refresh while the Requests
+// background (for the top bar's count), on every refresh while the Requests
 // page is open, and at once when forced (after an answer). A forced read
 // while one is under way reads again after it: the one under way started
 // before the answer and can't show it.
@@ -3715,14 +4232,14 @@ const requestByName = (key, name) => (name ? requestsOf(key).find((v) => v.Name 
 
 function renderRequestsBadge() {
   const n = state.targets.reduce((sum, t) => sum + requestsOf(keyOf(t)).filter((v) => v.WaitsForMe).length, 0);
-  const btn = $('.rail-btn[data-view=requests]');
+  const btn = $('.top-btn[data-view=requests]');
   if (!btn) return;
   const b = $('#rq-badge');
   b.hidden = !n;
   b.textContent = String(n);
   const label = n ? `Requests, ${n} wait${n === 1 ? 's' : ''} for you` : 'Requests';
   btn.setAttribute('aria-label', label);
-  btn.title = label;
+  setTitle(btn, label);
 }
 
 // partyName is a side of a request as people say it: whose helper, which.
@@ -4699,8 +5216,7 @@ function openMenu(anchor, items) {
   }));
   const r = anchor.getBoundingClientRect();
   m.hidden = false;
-  // Below the button, or above it when there's no room (the ? button sits
-  // at the bottom of the rail).
+  // Below the button, or above it when there's no room.
   const below = r.bottom + 6;
   m.style.top = `${below + m.offsetHeight > innerHeight - 8 ? Math.max(8, r.top - 6 - m.offsetHeight) : below}px`;
   m.style.left = `${Math.max(8, r.right - m.offsetWidth)}px`;
@@ -4823,7 +5339,7 @@ async function renderGardens() {
   if (!box.children.length) box.replaceChildren(pageLoading('Reading your greenhouses…'));
   state.gardens = (await App.Gardens()) || [];
   const page = state.garden && state.gardens.find((g) => keyOf(g.target) === state.garden);
-  if (!page) state.garden = null;
+  if (!page && state.garden) { state.garden = null; renderTop(); }
   $('#gv-list').hidden = !!page;
   $('#gp').hidden = !page;
   if (page) { await renderGardenPage(page); return; }
@@ -4864,7 +5380,10 @@ async function gardenHealth(g) {
   return h;
 }
 
+// openGarden opens greenhouse t's page on one of its tabs. From anywhere
+// but another greenhouse's page it records where you were, for its Back.
 function openGarden(t, tab = 'overview') {
+  if (state.view !== 'gardens' || !state.garden) markFrom();
   state.garden = keyOf(t);
   state.gardenTab = tab;
   setView('gardens');
@@ -5063,6 +5582,17 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeNotes
 
 /* A garden's own page: its machine, what's wrong, and its helpers. */
 
+// pageBack is a page's "‹ Back": to where the page was opened from.
+function pageBack() {
+  const b = el('button', 'back-btn back');
+  b.type = 'button';
+  b.innerHTML = SVG_BACK;
+  b.append('Back');
+  b.title = 'Back to where you were';
+  b.onclick = () => goBack();
+  return b;
+}
+
 async function renderGardenPage(g) {
   const t = g.target;
   const key = keyOf(t);
@@ -5072,10 +5602,8 @@ async function renderGardenPage(g) {
   // it's reading, rather than leave the click looking ignored.
   const shownFor = $('#gp').dataset.key;
   if (shownFor !== key && (!state.health[key] || (!asleep && !state.monitor[key]))) {
-    const back = el('button', 'gp-back', 'Greenhouses');
-    back.onclick = () => { state.garden = null; renderGardens(); };
     const h1 = el('h1', '', gardenName(t));
-    $('#gp').replaceChildren(back, h1, pageLoading('Reading this greenhouse…'));
+    $('#gp').replaceChildren(pageBack(), h1, pageLoading('Reading this greenhouse…'));
   }
   $('#gp').dataset.key = key;
   const hh = await gardenHealth(g);
@@ -5089,11 +5617,7 @@ async function renderGardenPage(g) {
   const rows = (f?.rows || []).map((r) => ({ ...r, key, kind: plantKind(r) }));
   const out = [];
 
-  const back = el('button', 'gp-back');
-  back.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M15 6l-6 6 6 6" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  back.append('Greenhouses');
-  back.onclick = () => { state.garden = null; renderGardens(); };
-  out.push(back);
+  out.push(pageBack());
 
   // One left edge: the name with its glyph, the facts under it, one
   // primary action on the right. What needs a look is a list at the top
@@ -5915,66 +6439,25 @@ async function fedSteps(t, box) {
   ].filter(Boolean));
 }
 
-/* The list's width: drag its right edge, or use the arrow keys on it.
-   Kept on this Mac; double-click puts it back. */
-
-const LIST_W = { min: 260, max: 560, usual: 300 };
-function setListWidth(w, keep = true) {
-  const v = Math.round(Math.min(LIST_W.max, Math.max(LIST_W.min, w)));
-  document.documentElement.style.setProperty('--list-w', `${v}px`);
-  const edge = $('.list-resize');
-  edge.setAttribute('aria-valuenow', String(v));
-  edge.setAttribute('aria-valuemin', String(LIST_W.min));
-  edge.setAttribute('aria-valuemax', String(LIST_W.max));
-  if (keep) { try { localStorage.setItem('listWidth', String(v)); } catch { /* private window */ } }
-  return v;
-}
-(() => {
-  let w = LIST_W.usual;
-  try { w = Number(localStorage.getItem('listWidth')) || LIST_W.usual; } catch { /* none */ }
-  setListWidth(w, false);
-  const edge = $('.list-resize');
-  const list = $('#list');
-  edge.onpointerdown = (e) => {
-    e.preventDefault();
-    const x0 = e.clientX;
-    const w0 = list.getBoundingClientRect().width;
-    edge.setPointerCapture(e.pointerId);
-    edge.classList.add('drag');
-    document.body.classList.add('resizing');
-    edge.onpointermove = (m) => setListWidth(w0 + m.clientX - x0);
-    edge.onpointerup = edge.onpointercancel = () => {
-      edge.onpointermove = edge.onpointerup = edge.onpointercancel = null;
-      edge.classList.remove('drag');
-      document.body.classList.remove('resizing');
-    };
-  };
-  edge.ondblclick = () => setListWidth(LIST_W.usual);
-  edge.onkeydown = (e) => {
-    const step = e.key === 'ArrowRight' ? 16 : e.key === 'ArrowLeft' ? -16 : 0;
-    if (!step) return;
-    e.preventDefault();
-    setListWidth(list.getBoundingClientRect().width + step);
-  };
-})();
-
 /* Views */
 
 function setView(v) {
   state.view = v;
-  renderRail();
+  renderTop();
   // Gardens and Settings are whole pages: no helper list beside them.
   $('#app').classList.toggle('gardens', v === 'gardens' || v === 'settings' || v === 'map' || v === 'requests');
   $('#gardens-view').hidden = v !== 'gardens';
   $('#map-view').hidden = v !== 'map';
   $('#requests-view').hidden = v !== 'requests';
   $('#settings-view').hidden = v !== 'settings';
-  // Greenhouses are managed under Settings.
-  for (const b of document.querySelectorAll('.rail-btn[data-view]')) b.setAttribute('aria-current', String(b.dataset.view === (v === 'gardens' ? 'settings' : v)));
-  if (v === 'gardens') $('#gv-tabs').replaceChildren(settingsTabs('gardens'));
+  // Each section button marks its own view; a greenhouse's page marks
+  // the sliders button beside the switcher (renderTop), nothing here.
+  for (const b of document.querySelectorAll('.top-btn[data-view]')) b.setAttribute('aria-current', String(b.dataset.view === v));
   if (v === 'gardens') { closeTerminal(); renderGardens(); } else if (v === 'map') { closeTerminal(); renderMap(); } else if (v === 'requests') { closeTerminal(); renderRequests(); for (const t of state.targets) loadRequests(t, true); } else if (v === 'settings') { closeTerminal(); renderSettings(); } else { renderPane(); }
 }
-for (const b of document.querySelectorAll('.rail-btn[data-view]')) b.onclick = () => { state.garden = null; setView(b.dataset.view); };
+for (const b of document.querySelectorAll('.top-btn[data-view]')) {
+  b.onclick = () => { state.from = null; state.garden = null; setView(b.dataset.view); if (b.dataset.view === 'helpers') showList(); };
+}
 $('#help').onclick = (e) => {
   e.stopPropagation();
   openMenu($('#help'), [
@@ -5982,6 +6465,7 @@ $('#help').onclick = (e) => {
     ['Keyboard shortcuts  ⌘/', '', () => runShortcut('keys', undefined, 'click')],
     ['Check for updates…', '', checkNow],
     ['Copy diagnostics', '', () => App.CopyDiagnostics().then(() => toast('Diagnostics copied: paste them into your message to support')).catch((err) => toast(friendly(err), true))],
+    [`Tiny Systems ${appVersion}`.trim(), 'menu-version'],
   ]);
 };
 
@@ -6147,7 +6631,7 @@ async function renderSettings() {
     sc.append(el('h2', '', title), ...body);
     return sc;
   };
-  page.replaceChildren(settingsTabs('settings'), head,
+  page.replaceChildren(head,
     section('This Mac',
       check('openAtLogin', 'Open Tiny Systems when you log in'),
       check('startVMs', 'Start this Mac’s greenhouses when the app opens'),
@@ -6162,11 +6646,18 @@ async function renderSettings() {
       gsRow(gsBtn('Show tips again', () => { tipsReset(); toast('Tips will show again in each part of the app'); }))));
 }
 
+// renderBadge counts what needs you: the Helpers button for the
+// greenhouse on show, the Dock and the window title for all of them.
 function renderBadge() {
   const n = allRows().filter(needsYou).length;
-  const b = $('#rail-badge');
-  b.hidden = !n;
-  b.textContent = String(n);
+  const here = needCount(keyOf(workspaceTarget() || {}));
+  const b = $('#helpers-badge');
+  b.hidden = !here;
+  b.textContent = String(here);
+  const btn = b.closest('.top-btn');
+  const label = here ? `Helpers, ${here} need${here === 1 ? 's' : ''} you` : 'Helpers';
+  btn.setAttribute('aria-label', label);
+  setTitle(btn, label);
   document.title = n ? `Tiny Systems (${n})` : 'Tiny Systems';
   if (renderBadge.n !== n) { renderBadge.n = n; App.SetBadge(n).catch(() => {}); }
 }
@@ -6177,6 +6668,9 @@ let searchTimer = 0;
 $('#search').oninput = (e) => {
   state.query = e.target.value;
   $('#search-clear').hidden = !state.query;
+  // What a search finds is in the list, whatever page it was typed on.
+  if (state.view !== 'helpers' && state.query) { state.from = null; state.garden = null; setView('helpers'); }
+  if (state.view === 'helpers') showList();
   renderList();
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => searchConversations(state.query.trim()), 400);
@@ -6562,7 +7056,7 @@ function mapZone(t) {
   const runs = state.runs[key]?.list || [];
   const zone = el('section', 'mv-zone' + (f?.error ? ' off' : ''));
   const top = el('button', 'mv-zone-head');
-  top.onclick = () => { state.garden = key; state.gardenTab = 'overview'; setView('gardens'); };
+  top.onclick = () => { const t = targetOf(key); if (t) openGarden(t); };
   const live = runs.filter((r) => r.open).length;
   top.append(el('b', '', gardenName(t)), el('span', '', `${t.namespace} · ${t.context}`),
     el('span', 'mv-zone-count', f?.error ? 'unreachable' : `${(f?.rows || []).length} helpers${runs.length ? ` · ${live ? `${live} voting` : `${runs.length} run${runs.length === 1 ? '' : 's'}`}` : ''}`));
@@ -6602,7 +7096,7 @@ function runStar(key, run) {
   const W = 220, H = 196, cx = W / 2, cy = 92, R = 64;
   const wrap = el('button', 'mv-star');
   wrap.title = `${run.title || run.playbook}: ${run.input}`;
-  wrap.onclick = () => { state.garden = key; state.gardenTab = 'runs'; setView('gardens'); };
+  wrap.onclick = () => { const t = targetOf(key); if (t) openGarden(t, 'runs'); };
   const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img', 'aria-label': `${run.title || run.playbook}, ${run.decided ? `decided ${run.decision}` : run.open ? 'voting' : 'no decision'}` });
   const opts = run.options?.length ? run.options : Object.keys(run.votes || {});
   const seats = run.seats || [];
@@ -7093,7 +7587,7 @@ $('#new-form').onsubmit = async (e) => {
   $('#new-dialog').close();
   const t = targetOf(d.garden);
   rememberAgent(d.garden, d.agent || '');
-  // The dialog is gone: the tray says a helper is on its way until the
+  // The dialog is gone: the footer line says a helper is on its way until the
   // greenhouse has it.
   let ended;
   activity(`Starting a helper in ${gardenName(t)}`, new Promise((ok) => { ended = ok; }));
@@ -7285,7 +7779,7 @@ async function stepFile() {
     }
   });
   wizard(el('h2', '', 'Add from a file'), el('p', 'lead', `From ${path.split('/').pop()}. The app keeps its own copy of this file; you can delete the one you were sent.`), list,
-    el('p', 'hint', 'If the greenhouse is on someone’s Tailscale network, sign in under Settings → General → Tailscale first.'),
+    el('p', 'hint', 'If the greenhouse is on someone’s Tailscale network, sign in under Settings → Tailscale first.'),
     actionsRow(wbtn('Back', 'ghost', stepWhere), add));
 }
 
@@ -7479,6 +7973,7 @@ EventsOn('ship:failed', (name, why) => { toast(`${helperName(name)} didn’t get
 async function reloadTargets() {
   state.targets = (await App.Targets()) || [];
   state.health = {};
+  readGardens();
   refresh();
 }
 $('#add-garden').onclick = stepWhere;
@@ -7515,16 +8010,18 @@ async function checkUpdate() {
 /* Start */
 
 async function start() {
-  $('#rail-mark').append(mark(18));
-  $('#rail-mark').title = `Tiny Systems ${await App.Version()}`;
+  App.Version().then((v) => { appVersion = v; }).catch((e) => console.warn('reading the version:', e));
   setView('helpers');
   state.targets = (await App.Targets()) || [];
-  if (!state.targets.length) { renderPane(); stepWhere(); return; }
+  targetsKnown = true;
+  renderTop();
+  readGardens();
+  if (!state.targets.length) { renderList(); renderPane(); stepWhere(); return; }
   await refresh();
   const pick = await App.DemoSelect();
   if (pick === 'gardens') { setView('gardens'); setInterval(refresh, REFRESH_MS); return; }
-  // A question that holds its helper up opens first, then a parked draft.
-  const first = (pick ? allRows().find((r) => r.name === pick) : allRows().find((r) => r.kind === 'ask') || allRows().find(needsYou)) || allRows()[0];
+  // The list fills the window; a helper opens first only when asked for.
+  const first = pick && allRows().find((r) => r.name === pick);
   if (first) select(first.key, first.name);
   setInterval(refresh, REFRESH_MS);
   loadMacSessions();

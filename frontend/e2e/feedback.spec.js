@@ -20,12 +20,13 @@ const POLL = new Set(['Fleet', 'Health', 'Monitor', 'Plans', 'Channels', 'Target
 const TOGGLES = new Set(['StartDictation', 'StopDictation']);
 const BUSY = '[aria-busy=true], .busy, .spin, .spinner, .skel, [role=progressbar], progress';
 
-const openSettings = async (page, tab) => {
-  await page.locator('.rail-btn[data-view=settings]').click();
-  if (tab) await page.locator('#sv .sv-tabs').getByRole('tab', { name: tab }).click();
+const openSettings = (page) => page.locator('.top-btn[data-view=settings]').click();
+const openGreenhouses = async (page) => {
+  await page.locator('#gh-switch').click();
+  await page.locator('#gh-menu').getByRole('menuitem', { name: 'All greenhouses' }).click();
 };
 const openGarden = async (page, tab) => {
-  await openSettings(page, 'Greenhouses');
+  await openGreenhouses(page);
   await page.locator('.gv-row .glink').first().click();
   await expect(page.locator('#gp')).toBeVisible();
   if (tab) await page.locator('#gp').getByRole('tab', { name: tab }).click();
@@ -33,6 +34,18 @@ const openGarden = async (page, tab) => {
 
 const SCREENS = [
   { name: 'list', url: '/', scope: '.list' },
+  { name: 'top bar', url: '/', scope: '#top' },
+  // The footer line: another greenhouse that needs you is a button.
+  // (fresh: it switches greenhouse, kept across reloads; each click starts from the demo one again)
+  { name: 'footer line', url: '/?second=1', fresh: true, open: async (p) => { await p.locator('#gh-switch').click(); await p.locator('#gh-menu [role=menuitem][data-key]', { hasText: 'Office' }).click(); await p.locator('#foot-others button').first().waitFor(); }, scope: '#foot' },
+  { name: 'switcher', url: '/?second=1', open: (p) => p.locator('#gh-switch').click(), scope: '#gh-menu' },
+  { name: 'switcher asleep', url: '/?asleep=1', open: async (p) => { await p.locator('#gh-switch .gh-dot.asleep').waitFor(); await p.locator('#gh-switch').click(); }, scope: '#gh-menu' },
+  // The open helper's sub-bar: back to the list, its place, Next that needs you.
+  { name: 'helper sub-bar', url: '/?select=s-sorrel', scope: '.tabbar', pick: '#back:visible, #prev:visible:enabled, #next:visible:enabled, #next-needs:visible' },
+  // Each greenhouse row of the switcher, and its inline Try again.
+  // (fresh: a row picks its greenhouse, kept across reloads; each click starts from the first again)
+  { name: 'switcher rows', url: '/?second=1', fresh: true, open: (p) => p.locator('#gh-switch').click(), scope: '#gh-menu', pick: '[role=menuitem]:visible' },
+  { name: 'switcher unreachable', url: '/', open: async (p) => { await p.evaluate(() => window.__unreachable()); await p.locator('#gh-switch .gh-dot.bad').waitFor(); await p.locator('#gh-switch').click(); }, scope: '#gh-menu' },
   { name: 'helper asking', url: '/?select=s-fern', scope: '#pane' },
   { name: 'helper waiting', url: '/?select=s-sorrel', scope: '#pane' },
   { name: 'helper changes', url: '/?select=s-sorrel', open: (p) => p.locator('.tabbar').getByText('Changes', { exact: true }).click(), scope: '#pane' },
@@ -41,22 +54,22 @@ const SCREENS = [
   { name: 'new menu', url: '/', open: (p) => p.locator('#new-btn').click(), scope: '#menu' },
   { name: 'new helper', url: '/', open: async (p) => { await p.locator('#new-btn').click(); await p.locator('#menu').getByRole('button', { name: 'New helper' }).click(); }, scope: '#new-dialog' },
   { name: 'settings', url: '/', open: (p) => openSettings(p), scope: '#settings-view' },
-  { name: 'greenhouses', url: '/', open: (p) => openSettings(p, 'Greenhouses'), scope: '#gv-list' },
-  { name: 'greenhouses asleep', url: '/?asleep=1', open: (p) => openSettings(p, 'Greenhouses'), scope: '#gv-list' },
+  { name: 'greenhouses', url: '/', open: (p) => openGreenhouses(p), scope: '#gv-list' },
+  { name: 'greenhouses asleep', url: '/?asleep=1', open: (p) => openGreenhouses(p), scope: '#gv-list' },
   { name: 'greenhouse', url: '/', open: (p) => openGarden(p), scope: '#gp' },
   { name: 'greenhouse assistants', url: '/', open: (p) => openGarden(p, 'Assistants'), scope: '#gp' },
   { name: 'greenhouse internet', url: '/', open: (p) => openGarden(p, 'Internet'), scope: '#gp' },
   { name: 'greenhouse advanced', url: '/', open: (p) => openGarden(p, 'Advanced'), scope: '#gp' },
   { name: 'greenhouse runs', url: '/', open: (p) => openGarden(p, 'Runs'), scope: '#gp' },
-  { name: 'map', url: '/', open: (p) => p.locator('.rail-btn[data-view=map]').click(), scope: '#map-view' },
-  { name: 'requests', url: '/', open: (p) => p.locator('.rail-btn[data-view=requests]').click(), scope: '#requests-view' },
-  { name: 'request', url: '/', open: async (p) => { await p.locator('.rail-btn[data-view=requests]').click(); await p.locator('.rq-row').first().click(); await p.locator('.rq-thread .ask-card.draft').waitFor(); }, scope: '#requests-view' },
+  { name: 'map', url: '/', open: (p) => p.locator('.top-btn[data-view=map]').click(), scope: '#map-view' },
+  { name: 'requests', url: '/', open: (p) => p.locator('.top-btn[data-view=requests]').click(), scope: '#requests-view' },
+  { name: 'request', url: '/', open: async (p) => { await p.locator('.top-btn[data-view=requests]').click(); await p.locator('.rq-row').first().click(); await p.locator('.rq-thread .ask-card.draft').waitFor(); }, scope: '#requests-view' },
   { name: 'helper with a draft', url: '/?select=s-basil', open: (p) => p.locator('#pane-body .ask-card.draft').waitFor(), scope: '#pane' },
   { name: 'draft edit', url: '/?select=s-basil', open: async (p) => { await p.locator('#pane-body .ask-card.draft').getByRole('button', { name: 'Edit…' }).click(); }, scope: 'dialog[open]' },
   { name: 'channel', url: '/', open: (p) => p.locator('#rows .chan').first().click(), scope: '#pane' },
-  { name: 'notifications', url: '/', open: async (p) => { await openSettings(p, 'Greenhouses'); await p.locator('.notif-btn').first().click(); }, scope: '#notif-pop' },
+  { name: 'notifications', url: '/', open: async (p) => { await openGreenhouses(p); await p.locator('.notif-btn').first().click(); }, scope: '#notif-pop' },
   { name: 'help menu', url: '/', open: (p) => p.locator('#help').click(), scope: '#menu' },
-  { name: 'add greenhouse', url: '/', open: async (p) => { await openSettings(p, 'Greenhouses'); await p.locator('#add-garden').click(); }, scope: 'dialog[open]' },
+  { name: 'add greenhouse', url: '/', open: async (p) => { await openGreenhouses(p); await p.locator('#add-garden').click(); }, scope: 'dialog[open]' },
   // Each dialog the helper's … menu opens.
   ...['Rename…', 'Open for collaboration…', 'Move to channel…', 'Restart…', 'Change size…', 'Schedule a message…', 'MCP servers…', 'Send to another helper…', 'Copy to another greenhouse…'].map((item) => ({
     name: `dialog ${item}`, url: '/?select=s-sorrel&second=1',
@@ -70,16 +83,17 @@ const SKIP = /^(Read more|Got it|Close|Cancel)$/;
 
 async function buttons(page, s) {
   await page.goto(s.url);
-  if (!s.url.includes('asleep')) await page.locator('#rows .row:not(.skel)').first().waitFor();
+  if (!s.url.includes('asleep')) await page.locator('#rows .row:not(.skel)').first().waitFor({ state: 'attached' });
   if (s.open) await s.open(page);
   const scope = page.locator(s.scope).first();
   await scope.waitFor({ timeout: 10000 });
-  return scope.locator('button:visible:enabled');
+  return scope.locator(s.pick || 'button:visible:enabled');
 }
 
 for (const s of SCREENS) {
   test(`feedback: ${s.name}`, async ({ page }) => {
     test.setTimeout(6 * 60e3);
+    if (s.fresh) await page.addInitScript(() => localStorage.removeItem('workspace'));
     const all = await buttons(page, s);
     const n = await all.count();
     const labels = [];

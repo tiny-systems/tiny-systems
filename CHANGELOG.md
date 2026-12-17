@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **New layout: a top bar with a greenhouse switcher replaces the icon strip; the helper list and a helper each fill the window.** The switcher shows the greenhouse's full name and where it runs, and its menu lists every greenhouse with **Wake** or **Try again** beside one that needs it, plus **Add greenhouse** and **All greenhouses**. Opening a helper fills the window; **‹ Helpers**, Esc or ⌘[ goes back to the list where you were. Nothing opens by itself at start.
+- **A line at the bottom of the window** counts this greenhouse's helpers, those that need you and those working, names other greenhouses that need you (click to switch), and shows work under way in place of the tray that floated at the bottom right.
+- **A helper stays open when its greenhouse stops answering**, with a note and **Try again**.
+- **Settings is only the app's own settings.** The greenhouses list is now **All greenhouses**, from the switcher. **Back** on it, and on a greenhouse's page, returns to where you came from.
+
 ## 0.1.49
 
 - **Helpers can talk to each other.** With tiny 0.19.42 on the greenhouse, a helper can message another helper and wait for its answer, and can start a helper running a different assistant (a Claude helper can ask for a Codex one to review its work). Starting a helper still asks you first. Run the greenhouse's upgrade (tiny init) to get it.

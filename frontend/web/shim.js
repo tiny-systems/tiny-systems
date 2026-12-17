@@ -81,10 +81,34 @@
     // ?asleep=1 (tests): the greenhouse on this Mac is asleep until Wake,
     // which takes a few seconds, like a VM booting.
     if (params.get('asleep')) { state.asleep = true; for (const g of d.gardens || []) g.vmStatus = 'Stopped'; }
+    // ?stalevm=1 (tests): Gardens says the VM is stopped though the
+    // greenhouse answers, as a VM started outside the app reads until
+    // the next look.
+    if (params.get('stalevm')) for (const g of d.gardens || []) g.vmStatus = 'Stopped';
+    // ?longname=1 (tests): the demo greenhouse has a long name.
+    if (params.get('longname')) {
+      const long = 'My very long greenhouse name for the office build machine';
+      for (const t of [d.targets[0], d.fleet.target, d.gardens?.[0]?.target]) if (t) t.name = long;
+    }
+    // ?empty=1 (tests): no greenhouse yet, as on a first run.
+    if (params.get('empty')) { d.targets = []; d.gardens = []; }
     return d;
   });
   let state = null;
   const OFFICE = { name: 'office', context: 'demo-office', namespace: 'demo' };
+  // The second greenhouse (?second=1) can be removed, as one elsewhere is.
+  let officeGone = false;
+  const withOffice = () => params.get('second') && !officeGone;
+  const targets = () => clone(withOffice() ? [...state.targets, OFFICE] : state.targets);
+  // The greenhouses Targets answers with, for tests.
+  window.__targets = () => (state ? targets() : []);
+  // window.__stopVM() (tests): the VM on this Mac stops, as from outside
+  // the app: the greenhouse stops answering and Gardens says Stopped.
+  window.__stopVM = () => { state.asleep = true; for (const g of state.gardens || []) g.vmStatus = 'Stopped'; };
+  // window.__unreachable() (tests): the greenhouse stops answering though
+  // its computer is on, as one on a network that dropped: Try again.
+  window.__unreachable = () => { state.asleep = true; };
+  window.__reachable = () => { state.asleep = false; };
   const office = { rows: [] };
   const handlers = new Map(); // event name -> [{cb, left}]
   const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -198,13 +222,13 @@
     Updater: async () => false,
     DemoSelect: async () => params.get('select') || '',
     // ?second=1 (tests): a second, empty greenhouse beside the demo one.
-    Targets: async () => { await ready; return clone(params.get('second') ? [...state.targets, OFFICE] : state.targets); },
+    Targets: async () => { await ready; return targets(); },
     Contexts: async () => [],
     // ?slowfleet=1 (tests): the greenhouse takes 2 s to answer, like a far one.
     // ?fleetfail=N (tests): the first N asks fail, as a greenhouse on the
     // network does while macOS checks a freshly updated app.
     Fleet: async (t) => { await ready; await held('fleet'); if (state.asleep) return { target: t, error: 'dial tcp 127.0.0.1:6443: connect: connection refused', rows: [] }; if (t?.context === OFFICE.context) return clone({ target: OFFICE, rows: office.rows, readAt: new Date().toLocaleTimeString() }); if ((state.fleetFails = (state.fleetFails || 0) + 1) <= Number(params.get('fleetfail') || 0)) return { error: 'dial tcp 192.168.31.76:6443: connect: no route to host', rows: [] }; if (params.get('slowfleet') && !state.fleetOnce) { state.fleetOnce = true; await new Promise((ok) => setTimeout(ok, 2000)); } recount(); return clone({ ...state.fleet, readAt: new Date().toLocaleTimeString() }); },
-    Gardens: async () => { await ready; return clone(state.gardens); },
+    Gardens: async () => { await ready; return clone(withOffice() ? [...state.gardens, { target: OFFICE, where: 'office.example', local: false, vmStatus: '' }] : state.gardens); },
     // ?slowhealth=1: a greenhouse that takes a while to answer.
     Health: async () => { await ready; if (params.get('slowhealth')) await new Promise((r) => setTimeout(r, 1500)); return clone(state.health); },
     Monitor: async () => { await ready; return clone(state.monitor); },
@@ -296,7 +320,7 @@
     OpenPrivacySettings: async () => {},
     MoveHelper: notInDemo,
     MoveToMac: notInDemo,
-    DeleteGarden: notInDemo,
+    DeleteGarden: async (t, local) => { await ready; if (t?.context === OFFICE.context && !local) { officeGone = true; return null; } return notInDemo(); },
     SendMany: async (to, text) => {
       await ready;
       const delivered = [];
