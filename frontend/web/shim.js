@@ -747,6 +747,8 @@
     const f = api[name];
     api[name] = async (...args) => {
       const c = { name, start: performance.now(), end: 0 };
+      // A setup call keeps where it went (never its keys or passwords).
+      if (name === 'Install' || name === 'InstallLocal') c.req = { name: args[0]?.name, host: args[0]?.host, user: args[0]?.user };
       window.__calls.push(c);
       try {
         const ms = window.__slow ?? slow;

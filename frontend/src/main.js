@@ -280,7 +280,7 @@ function renderWork() {
     parts.push(more);
   }
   box.replaceChildren(...parts);
-  if (!workTick) workTick = setInterval(() => { for (const w of work) w.secs.textContent = elapsedOf(w); }, 1000);
+  if (!workTick) workTick = setInterval(() => { for (const w of work) w.secs.textContent = w.busy === false ? '' : elapsedOf(w); }, 1000);
 }
 
 function toast(text, bad = false) {
@@ -7894,7 +7894,55 @@ function renderAdd() {
 // leaveAdd runs as another view opens: a setup that finished well, or a
 // file's greenhouses added, are done with; the next visit starts over.
 function leaveAdd() {
-  if (setup?.ok || addPage.filed) { setup = null; addPage.built = false; }
+  if ((setup?.ok && setup.seen) || addPage.filed) { setup = null; addPage.built = false; }
+  setupFoot();
+}
+
+// setupWord says in a sentence how setup s stands once it isn't running:
+// the footer line and the toast use the same words.
+function setupWord(s) {
+  const name = title(s.req.name);
+  return s.trust ? `${name} needs you: trust its computer` : s.ok ? `${name} is ready` : `Setup of ${name} stopped`;
+}
+
+// setupNews says setup s ended, or stopped to ask, when the page isn't
+// on show to say it.
+function setupNews(s) {
+  if (state.view !== 'add') toast(setupWord(s), !s.ok && !s.trust);
+}
+
+// setupFoot keeps one footer item for the setup from its start until its
+// outcome has been seen on the page: working (spinner, clock), waiting to
+// trust the computer, ready, or stopped. Each opens the page.
+let setupWork = null;
+function setupFoot() {
+  const s = setup;
+  const label = !s ? '' : s.running ? `Setting up ${title(s.req.name)}` : s.trust || !s.seen ? setupWord(s) : '';
+  if (!label) {
+    const i = setupWork ? work.indexOf(setupWork) : -1;
+    if (i >= 0) { work.splice(i, 1); renderWork(); }
+    setupWork = null;
+    return;
+  }
+  if (!setupWork) {
+    const item = el('button', 'foot-item foot-open');
+    item.type = 'button';
+    item.onclick = () => addGreenhouse();
+    setupWork = { label: '', since: performance.now(), el: item, secs: el('span', 'elapsed'), open: addGreenhouse, busy: true, spin: el('span', 'spinner'), text: el('span', 'foot-label') };
+    item.append(setupWork.spin, setupWork.text, setupWork.secs);
+    work.push(setupWork);
+  }
+  const w = setupWork;
+  const busy = !!s.running;
+  w.label = label;
+  w.busy = busy;
+  if (w.text.textContent !== label) w.text.textContent = label;
+  w.el.title = `${label}: show it`;
+  w.el.classList.toggle('bad', !busy && !s.ok && !s.trust);
+  w.el.classList.toggle('ask', !busy && !!s.trust);
+  w.spin.hidden = !busy;
+  if (busy) { w.spin.setAttribute('aria-busy', 'true'); w.since = performance.now() - (Date.now() - s.startedAt); } else { w.spin.removeAttribute('aria-busy'); w.secs.textContent = ''; }
+  renderWork();
 }
 
 function buildAdd() {
@@ -7959,7 +8007,7 @@ function buildAdd() {
   copy.id = 'add-copy';
   copy.type = 'button';
   copy.title = 'Copy the log';
-  copy.onclick = () => navigator.clipboard?.writeText(setup?.log || '').then(() => toast('Log copied'));
+  copy.onclick = () => navigator.clipboard?.writeText(setup?.log || '').then(() => toast('Log copied'), (e) => toast(friendly(e), true));
   logHead.append(el('span', '', 'Log'), copy);
   const log = el('pre', 'add-log');
   log.id = 'add-log';
@@ -8113,36 +8161,42 @@ function detailsForm(where) {
   form.onsubmit = async (e) => {
     e.preventDefault();
     if (setup?.running) return;
-    const d = Object.fromEntries(new FormData(form));
-    const copyFrom = ['', 'paste', 'account'].includes(d.copyFrom) ? null : state.targets[Number(d.copyFrom)];
-    const account = d.copyFrom === 'account';
-    const token = d.copyFrom === 'paste' ? (d.token || '').trim() : '';
-    if (where === 'mac') {
-      const l = await App.Local();
-      if (!l.lima) { toast(l.hint || 'This Mac can’t run greenhouses yet.', true); return; }
-      return grow({ local: true, name: slug(d.name), gvisor: !!d.gvisor, cpus: Number(d.cpus), memoryGB: Number(d.memoryGB), diskGB: Number(d.diskGB), copyFrom, token, account });
-    }
-    return grow({ name: slug(d.name), host: d.host.trim(), user: d.user.trim(), port: Number(d.port) || 22, keyFile: (d.keyFile || '').trim(), sudoPassword: d.sudoPassword || '',
-      namespace: (d.namespace || '').trim() || 'tiny', gvisor: !!d.gvisor, trustFingerprint: '', copyFrom, token, account,
-      tailscaleAuthKey: (d.tailscaleAuthKey || '').trim() });
+    const req = await formRequest(form, where);
+    if (req) return grow(req);
   };
   return form;
 }
 
+// formRequest makes the setup request from what form holds now, or says
+// what's missing and gives null.
+async function formRequest(form, where) {
+  if (!form.reportValidity()) return null;
+  const d = Object.fromEntries(new FormData(form));
+  const copyFrom = ['', 'paste', 'account'].includes(d.copyFrom) ? null : state.targets[Number(d.copyFrom)];
+  const account = d.copyFrom === 'account';
+  const token = d.copyFrom === 'paste' ? (d.token || '').trim() : '';
+  if (where === 'mac') {
+    const l = await App.Local();
+    if (!l.lima) { toast(l.hint || 'This Mac can’t run greenhouses yet.', true); return null; }
+    return { local: true, name: slug(d.name), gvisor: !!d.gvisor, cpus: Number(d.cpus), memoryGB: Number(d.memoryGB), diskGB: Number(d.diskGB), copyFrom, token, account };
+  }
+  return { name: slug(d.name), host: d.host.trim(), user: d.user.trim(), port: Number(d.port) || 22, keyFile: (d.keyFile || '').trim(), sudoPassword: d.sudoPassword || '',
+    namespace: (d.namespace || '').trim() || 'tiny', gvisor: !!d.gvisor, trustFingerprint: '', copyFrom, token, account,
+    tailscaleAuthKey: (d.tailscaleAuthKey || '').trim() };
+}
+
 // grow starts setup with request req: one at a time. It settles once the
-// setup has started; how it goes arrives as "install:event".
+// setup has started; how it goes arrives as "install:event", and the
+// footer line follows it (setupFoot).
 function grow(req) {
   if (setup?.running) return Promise.resolve();
   const prev = setup;
   const steps = STEPS.filter(([id]) => (id !== 'gvisor' || req.gvisor) && (id !== 'vm' || req.local) && (!['tailnet', 'ports'].includes(id) || req.tailscaleAuthKey))
     .map(([id, label]) => ({ id, label, state: '', detail: '', startedAt: 0, endedAt: 0 }));
-  let settle;
-  const ended = new Promise((ok) => { settle = ok; });
   // Trusting the computer carries on the same setup: its log goes on.
   const log = req.trustFingerprint && prev?.req.name === req.name ? prev.log : '';
-  const s = { req, where: req.local ? 'mac' : 'remote', steps, log, startedAt: Date.now(), endedAt: 0, ok: false, error: '', trust: '', target: null, running: true, settle };
+  const s = { req, where: req.local ? 'mac' : 'remote', steps, log, startedAt: Date.now(), endedAt: 0, ok: false, error: '', trust: '', target: null, running: true, seen: false };
   setup = s;
-  activity(`Setting up ${title(req.name)}`, ended, { open: addGreenhouse });
   drawSetup();
   const call = req.local
     ? App.InstallLocal({ name: req.name, cpus: req.cpus, memoryGB: req.memoryGB, diskGB: req.diskGB, gvisor: req.gvisor, copyFrom: req.copyFrom, token: req.token })
@@ -8170,8 +8224,8 @@ function endSetup(ok, text, target) {
     const st = s.steps.find((x) => x.state === 'active') || s.steps.find((x) => !/ok|warn/.test(x.state));
     if (st) { finishStep(s, st, 'error', now); st.detail = text; }
   }
-  s.settle();
   drawSetup();
+  setupNews(s);
 }
 
 // Progress is written to setup even while the page is away.
@@ -8184,8 +8238,8 @@ EventsOn('install:event', (e) => {
     Object.assign(s, { running: false, endedAt: Date.now(), trust: e.data?.fingerprint || '' });
     const st = s.steps.find((x) => x.id === 'connect');
     if (st) { st.state = 'ask'; st.detail = 'Waiting for you to trust this computer'; }
-    s.settle();
     drawSetup();
+    setupNews(s);
     return;
   }
   if (e.step === 'done') {
@@ -8218,6 +8272,9 @@ const SETUP_WILL = {
 function drawSetup() {
   if (!addPage.built) return;
   const s = setup;
+  // An ended setup on show has been seen: the footer lets it go.
+  if (s && !s.running && state.view === 'add') s.seen = true;
+  setupFoot();
   // The log follows its end, unless scrolled up to read, once the column
   // has its new size.
   const log = $('#add-log');
@@ -8331,7 +8388,12 @@ function drawSetupActions(phase, s) {
       }));
     } else out.push(wbtn('Start a helper', 'primary', plant));
   } else if (phase === 'error') {
-    out.push(wbtn('Try again', 'primary', () => grow(setup.req)));
+    // What the form holds now: a corrected address is what's tried.
+    out.push(wbtn('Try again', 'primary', async () => {
+      const form = $('#add-details form');
+      const req = form ? await formRequest(form, setup.where) : setup.req;
+      if (req) return grow(req);
+    }));
   } else if (phase === 'filed') {
     out.push(wbtn('Done', 'primary', () => goBack()));
   }

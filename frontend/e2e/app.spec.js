@@ -2898,11 +2898,14 @@ test.describe('add greenhouse', () => {
     await page.evaluate(() => { window.__slow = 1500; });
     await create(page, /This Mac/, 'Studio');
     await expect(add(page).locator('#add-steps .step.active')).toHaveCount(1, { timeout: 10000 });
+    const okSteps = add(page).locator('#add-steps .step.ok');
+    const before = await okSteps.count();
     await page.locator('.top-btn[data-view=helpers]').click();
     await expect(add(page)).toBeHidden();
     const item = page.locator('#foot-work button', { hasText: 'Setting up Studio' });
     await expect(item).toBeVisible();
-    await page.waitForTimeout(600);
+    // Setup carries on while the page is away.
+    await expect.poll(() => okSteps.count(), { timeout: 15000 }).toBeGreaterThan(before);
     await item.click();
     await expect(add(page)).toBeVisible();
     await expect(add(page).locator('#add-steps .step.ok').first()).toBeVisible();
@@ -2938,6 +2941,81 @@ test.describe('add greenhouse', () => {
     await expect(d.locator('input[name=name]')).toBeDisabled();
     await expect(add(page).locator('#add-title')).toHaveText('Setup stopped', { timeout: 10000 });
     expect(await page.evaluate(() => window.__calls.filter((c) => c.name === 'Install').length)).toBe(2);
+  });
+
+  test('Try again runs what the form holds now', async ({ page }) => {
+    await page.goto('/?setup=fail');
+    await openAdd(page);
+    await create(page, /Another computer/, 'Office box', { host: '192.168.1.20', user: 'ubuntu' });
+    await expect(add(page).locator('#add-title')).toHaveText('Setup stopped', { timeout: 10000 });
+    await add(page).locator('#add-details input[name=host]').fill('10.0.0.9');
+    await add(page).locator('#add-actions').getByRole('button', { name: 'Try again' }).click();
+    await expect(add(page).locator('#add-details input[name=name]')).toBeDisabled();
+    const reqs = await page.evaluate(() => window.__calls.filter((c) => c.name === 'Install').map((c) => c.req));
+    expect(reqs.map((r) => r.host)).toEqual(['192.168.1.20', '10.0.0.9']);
+  });
+
+  test('a setup that ends while you are away says so in the footer until you look', async ({ page }) => {
+    await page.goto('/?setup=ok');
+    await openAdd(page);
+    await create(page, /This Mac/, 'Studio');
+    await page.locator('.top-btn[data-view=helpers]').click();
+    const ready = page.locator('#foot-work button', { hasText: 'Studio is ready' });
+    await expect(ready).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('#toast')).toContainText('Studio is ready');
+    // Another page meanwhile keeps it.
+    await page.locator('.top-btn[data-view=map]').click();
+    await expect(ready).toBeVisible();
+    await ready.click();
+    await expect(add(page).locator('#add-title')).toHaveText('Studio is ready');
+    await expect(add(page).locator('#add-actions').getByRole('button', { name: 'Sign in with Claude' })).toBeVisible();
+    await expect(add(page).locator('#add-actions').getByRole('button', { name: 'Start a helper' })).toBeVisible();
+    await expect(page.locator('#foot-work')).not.toContainText('Studio');
+    // Seen, it's done with: leaving starts the page over.
+    await page.locator('.top-btn[data-view=helpers]').click();
+    await openAdd(page);
+    await expect(add(page).locator('#add-run')).toBeHidden();
+    await expect(add(page).locator('#add-details input[name=name]')).toHaveCount(0);
+  });
+
+  test('a setup that stops while you are away says so in the footer and keeps why', async ({ page }) => {
+    await page.goto('/?setup=fail');
+    await openAdd(page);
+    await create(page, /Another computer/, 'Office box', { host: '192.168.1.20', user: 'ubuntu' });
+    await page.locator('.top-btn[data-view=helpers]').click();
+    const stopped = page.locator('#foot-work button', { hasText: 'Setup of Office-box stopped' });
+    await expect(stopped).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('#toast')).toContainText('Setup of Office-box stopped');
+    await expect(page.locator('#toast')).toHaveClass(/bad/);
+    await stopped.click();
+    await expect(add(page).locator('#add-title')).toHaveText('Setup stopped');
+    await expect(add(page).locator('#add-steps .step.error .sd')).not.toBeEmpty();
+    await expect(page.locator('#foot-work')).not.toContainText('Office');
+    // A stopped setup isn't cleared by leaving.
+    await page.locator('.top-btn[data-view=helpers]').click();
+    await openAdd(page);
+    await expect(add(page).locator('#add-title')).toHaveText('Setup stopped');
+    await expect(add(page).locator('#add-details input[name=host]')).toHaveValue('192.168.1.20');
+  });
+
+  test('the host-key question waits in the footer while you are away', async ({ page }) => {
+    await page.goto('/?setup=hostkey');
+    await openAdd(page);
+    await create(page, /Another computer/, 'Office', { host: '192.168.1.20', user: 'ubuntu' });
+    await page.locator('.top-btn[data-view=helpers]').click();
+    const ask = page.locator('#foot-work button', { hasText: 'Office needs you: trust its computer' });
+    await expect(ask).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('#toast')).toContainText('Office needs you: trust its computer');
+    await ask.click();
+    const trust = add(page).locator('#add-trust');
+    await expect(trust).toBeVisible();
+    await expect(trust).toContainText('SHA256:');
+    // Seen but not answered, it still waits there.
+    await page.locator('.top-btn[data-view=map]').click();
+    await expect(ask).toBeVisible();
+    await ask.click();
+    await trust.getByRole('button', { name: 'Trust and continue' }).click();
+    await expect(add(page).locator('#add-title')).toHaveText('Office is ready', { timeout: 10000 });
   });
 
   test('a first connection asks to trust the computer, in the page', async ({ page }) => {

@@ -626,6 +626,8 @@ select { -webkit-appearance: none; appearance: none; cursor: pointer; padding-ri
 }
 .foot-open { height: 22px; padding: 0 8px; border: 0; border-radius: 6px; background: none; cursor: pointer; font-size: var(--fs-1); }
 .foot-open:hover { background: var(--hover); }
+.foot-open.bad { color: var(--red); }
+.foot-open.ask { color: var(--amber); }
 
 .toast { position: fixed; bottom: 46px; left: 50%; transform: translateX(-50%); z-index: 30; background: var(--text); color: var(--bg); padding: 8px 14px; border-radius: 9px; font-weight: 600; max-width: 70vw; box-shadow: 0 12px 30px -10px #000C; }
 .toast.bad { background: var(--red); color: #2A0A05; }
