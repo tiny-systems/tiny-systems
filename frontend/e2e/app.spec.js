@@ -2887,7 +2887,7 @@ test.describe('add greenhouse', () => {
     await expect(add(page).locator('#add-steps')).toContainText('Install the engine');
     await add(page).locator('#add-copy').click();
     expect(await page.evaluate(() => window.__copied)).toContain('creating');
-    await expect(add(page).locator('#add-actions').getByRole('button', { name: 'Start a helper' })).toBeVisible();
+    await expect(add(page).locator('#add-actions').getByRole('button', { name: 'Sign in with Claude' })).toBeVisible();
     await page.locator('#gh-switch').click();
     await expect(page.locator('#gh-menu [role=menuitem][data-key]', { hasText: 'Studio' })).toHaveCount(1);
   });
@@ -2921,6 +2921,73 @@ test.describe('add greenhouse', () => {
     await expect(add(page).locator('#add-title')).toHaveText('Studio is ready', { timeout: 20000 });
     await expect(page.locator('#foot-work')).not.toContainText('Setting up');
     expect(await page.evaluate(() => window.__calls.filter((c) => c.name === 'InstallLocal').length)).toBe(1);
+  });
+
+  test('a sudo password and a Tailscale key go once setup has done well', async ({ page }) => {
+    const sudo = 'sudo-secret-9417', ts = 'tskey-auth-secret-5528';
+    await page.goto('/?setup=ok');
+    await openAdd(page);
+    await add(page).locator('#add-where').getByRole('button', { name: /Another computer/ }).click();
+    await add(page).locator('#add-details details.advanced summary').click();
+    await create(page, /Another computer/, 'Office', { host: '192.168.1.20', user: 'ubuntu', sudoPassword: sudo, tailscaleAuthKey: ts });
+    await expect(add(page).locator('#add-title')).toHaveText('Office is ready', { timeout: 15000 });
+    // Ready, no field on the page still holds either.
+    const held = () => page.evaluate(([a, b]) => [...document.querySelectorAll('#add-view input')].filter((i) => i.value === a || i.value === b).length, [sudo, ts]);
+    expect(await held()).toBe(0);
+    // Leaving, the page is gone, and neither is anywhere in the window.
+    await add(page).locator('#add-actions').getByRole('button', { name: 'Later' }).click();
+    await expect(add(page)).toBeHidden();
+    await expect(add(page).locator('input')).toHaveCount(0);
+    const html = await page.evaluate(() => document.body.innerHTML);
+    expect(html).not.toContain(sudo);
+    expect(html).not.toContain(ts);
+  });
+
+  test('with the Claude-account option, a new greenhouse offers signing in, not a helper', async ({ page }) => {
+    await page.goto('/?setup=ok');
+    await openAdd(page);
+    await add(page).locator('#add-where').getByRole('button', { name: /This Mac/ }).click();
+    await expect(add(page).locator('#add-details select[name=copyFrom]')).toHaveValue('account');
+    await create(page, /This Mac/, 'Studio');
+    await expect(add(page).locator('#add-title')).toHaveText('Studio is ready', { timeout: 15000 });
+    const acts = add(page).locator('#add-actions');
+    await expect(acts.getByRole('button', { name: 'Sign in with Claude' })).toBeVisible();
+    await expect(acts.getByRole('button', { name: 'Start a helper' })).toHaveCount(0);
+    // Signed in later, it offers the helper straight away.
+    await acts.getByRole('button', { name: 'Add another' }).click();
+    await add(page).locator('#add-where').getByRole('button', { name: /This Mac/ }).click();
+    await add(page).locator('#add-details select[name=copyFrom]').selectOption('');
+    await create(page, /This Mac/, 'Studio two');
+    await expect(add(page).locator('#add-title')).toHaveText('Studio-two is ready', { timeout: 15000 });
+    await expect(acts.getByRole('button', { name: 'Start a helper' })).toBeVisible();
+    await expect(acts.getByRole('button', { name: 'Sign in with Claude' })).toHaveCount(0);
+  });
+
+  test('a setup behind "N more": the button holds still while it runs, and has no clock once done', async ({ page }) => {
+    await page.goto('/?setup=ok&select=s-sorrel');
+    await expect(page.locator('#pane-body .tabbar')).toBeVisible();
+    // Slow work first, so the setup is the one behind "1 more".
+    await page.evaluate(() => { window.__slow = 20000; });
+    await page.locator('.tabbar .icon-btn[aria-label=More]').click();
+    await page.locator('#menu').getByRole('button', { name: 'Copy to this Mac…' }).click();
+    await page.evaluate(() => { window.__slow = 0; });
+    await expect(page.locator('#foot-work')).toContainText('Copy');
+    await openAdd(page);
+    await create(page, /This Mac/, 'Studio');
+    const more = page.locator('#foot-work .foot-more');
+    await expect(more).toHaveText('1 more');
+    // Steps and the page's clock change the item in place: the button
+    // under a press is the same one a second later.
+    await more.evaluate((b) => { b.dataset.mark = '1'; });
+    await page.waitForTimeout(1500);
+    await expect(add(page).locator('#add-title')).not.toHaveText('Studio is ready');
+    await expect(page.locator('#foot-work .foot-more[data-mark="1"]')).toHaveCount(1);
+    // Ready while away, its line in the menu says so with no time beside it.
+    await page.locator('.top-btn[data-view=helpers]').click();
+    await expect(page.locator('#toast')).toContainText('Studio is ready', { timeout: 15000 });
+    await expect(page.locator('#foot-work')).toContainText('Copy');
+    await page.locator('#foot-work .foot-more').click();
+    await expect(page.locator('#menu .foot-menu-item')).toHaveText('Studio is ready');
   });
 
   test('a failed setup says why and can be tried again', async ({ page }) => {
@@ -2969,7 +3036,6 @@ test.describe('add greenhouse', () => {
     await ready.click();
     await expect(add(page).locator('#add-title')).toHaveText('Studio is ready');
     await expect(add(page).locator('#add-actions').getByRole('button', { name: 'Sign in with Claude' })).toBeVisible();
-    await expect(add(page).locator('#add-actions').getByRole('button', { name: 'Start a helper' })).toBeVisible();
     await expect(page.locator('#foot-work')).not.toContainText('Studio');
     // Seen, it's done with: leaving starts the page over.
     await page.locator('.top-btn[data-view=helpers]').click();
@@ -3037,6 +3103,8 @@ test.describe('add greenhouse', () => {
     await expect(page.locator('dialog[open]')).toHaveCount(0);
     // Nowhere to go back to yet.
     await expect(add(page).locator('.back')).toBeHidden();
+    // This Mac's own conversations are read all the same.
+    await expect.poll(() => page.evaluate(() => window.__calls.filter((c) => c.name === 'MacSessions').length)).toBeGreaterThan(0);
   });
 
   test('a file someone sent you is added from the page', async ({ page }) => {
@@ -3046,6 +3114,9 @@ test.describe('add greenhouse', () => {
     const left = add(page).locator('.add-left');
     const row = left.locator('.kf-row', { hasText: 'oci' });
     await expect(row).toContainText('100.111.238.30');
+    // Its space tells two on one server apart: the value only, as .tech.
+    await expect(row.locator('.kf-info .tech')).toHaveText('tiny');
+    await expect(row).not.toContainText(/namespace/i);
     await expect(row.locator('input[type=checkbox]')).toBeChecked();
     await row.locator('input[type=text]').fill('Oracle');
     await left.getByRole('button', { name: 'Add greenhouse' }).click();
@@ -3087,6 +3158,8 @@ test.describe('plain words', () => {
 
     await page.locator('.top-btn[data-view="map"]').click();
     await expect(page.locator('#mv .mv-found-row')).toHaveCount(1);
+    // The connection a found one came through is its own name (.tech).
+    await expect(page.locator('#mv .mv-found-row .tech')).toHaveCount(1);
     await noTechWords(page, 'Map');
     // A zone says where its greenhouse runs, as the switcher does.
     await page.locator('#gh-switch').click();
@@ -3130,7 +3203,7 @@ test.describe('plain words', () => {
     await add.locator('#add-where').getByRole('button', { name: /This Mac/ }).click();
     await add.locator('#add-details input[name=name]').fill('Studio');
     await add.locator('#add-details').getByRole('button', { name: 'Create greenhouse' }).click();
-    await expect(add.locator('#add-actions').getByRole('button', { name: 'Start a helper' })).toBeVisible({ timeout: 15000 });
+    await expect(add.locator('#add-title')).toHaveText('Studio is ready', { timeout: 15000 });
     await noTechWords(page, 'Add greenhouse, setup');
 
     await page.locator('#settings-btn').click();

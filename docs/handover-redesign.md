@@ -123,7 +123,11 @@ approval card), Map, Settings (the app's own settings only), the phone page
   `clearBusy`, `activity`, `run(done, fn)`): busy state belongs to the
   *action*, keyed by host data-id/key + DOM path + label or `data-act`, so a
   rebuilt button stays busy; elapsed time after 3 s; the footer line covers
-  work whose button disappears (`activity(label, promise, { open })`). Handlers must **return their promise**.
+  work whose button disappears (`activity(label, promise)`, a plain item
+  gone once the promise settles). A setup's item is its own (`setupFoot`):
+  a button that opens Add greenhouse and stays, ready, stopped or asking to
+  trust the computer, until its outcome is seen on the page. Handlers must
+  **return their promise**.
   Every loader carries `aria-busy="true"`.
 - `frontend/src/style.css` (~1.6k lines), `frontend/index.html` (static
   shells: views, dialogs), `plant.js` (helper state glyphs), `agents.js`

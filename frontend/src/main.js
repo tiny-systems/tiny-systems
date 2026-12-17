@@ -237,18 +237,15 @@ const gardenName = (t) => (t ? title(t.name) : '');
 
 // activity shows work whose button has gone (a menu item, a dialog that
 // closed) in the footer line until promise r settles, with how long it has
-// run. Quick work never shows. With open, the item is a button that opens
-// where the work can be followed. It returns r.
+// run. Quick work never shows. It returns r. (Setup's own item, which
+// opens its page and outlives the work, is setupFoot's.)
 const work = []; // what the footer line shows under way, oldest first
 let workTick = 0;
-function activity(label, r, { open } = {}) {
-  const item = el(open ? 'button' : 'span', 'foot-item');
-  const spin = el('span', 'spinner');
-  // A busy button takes no clicks, so one that opens says busy inside.
-  (open ? spin : item).setAttribute('aria-busy', 'true');
-  if (open) { item.type = 'button'; item.classList.add('foot-open'); item.title = `${label}: show it`; item.onclick = () => open(); }
-  const w = { label, since: performance.now(), el: item, secs: el('span', 'elapsed'), open };
-  item.append(spin, el('span', 'foot-label', label), w.secs);
+function activity(label, r) {
+  const item = el('span', 'foot-item');
+  item.setAttribute('aria-busy', 'true');
+  const w = { label, since: performance.now(), el: item, secs: el('span', 'elapsed') };
+  item.append(el('span', 'spinner'), el('span', 'foot-label', label), w.secs);
   const show = setTimeout(() => { work.push(w); renderWork(); }, 200);
   const done = () => {
     clearTimeout(show);
@@ -275,7 +272,7 @@ function renderWork() {
     more.type = 'button';
     more.onclick = (e) => {
       e.stopPropagation();
-      openMenu(more, work.slice(1).map((w) => [[w.label, elapsedOf(w)].filter(Boolean).join(' · '), 'foot-menu-item', w.open]));
+      openMenu(more, work.slice(1).map((w) => [[w.label, w.busy === false ? '' : elapsedOf(w)].filter(Boolean).join(' · '), 'foot-menu-item', w.open]));
     };
     parts.push(more);
   }
@@ -5421,7 +5418,7 @@ function gardenRow(g, f, h, gs, checking = false) {
   const title = el('button', 'glink', gardenName(t));
   title.title = `Open ${gardenName(t)}`;
   title.onclick = () => openGarden(t);
-  name.append(title, el('span', '', g.where || t.context));
+  name.append(title, g.where ? el('span', '', g.where) : el('span', 'tech', t.context));
   const status = el('div', 'cell');
   const waking = [...running.keys()].some((k) => k.startsWith(`${keyOf(t)}|`) && k.endsWith('|Wake'));
   // No answer yet (just launched, still connecting): neither awake nor
@@ -5894,7 +5891,8 @@ function gpAbout(g, h, gs, rows) {
     r.append(el('dt', '', k), dd);
     facts.append(r);
   };
-  fact('Where', g.where || t.context);
+  // With no place known, the connection's own name says it (.tech).
+  fact('Where', g.where || el('span', 'tech', t.context));
   fact('Safety', h ? sandboxFact(h.sandbox ? 'fact on' : 'fact', h.sandbox) : '—');
   const mode = gs?.egress?.mode;
   fact('Internet', EGRESS[mode] ? EGRESS[mode][0] : '—');
@@ -7312,7 +7310,10 @@ function mapFound() {
   for (const f of list) {
     const row = el('div', 'mv-found-row');
     const who = el('div');
-    who.append(el('b', '', f.namespace), el('span', '', `${f.context}${f.version ? ` · tiny ${f.version.replace(/^v/, '')}` : ''}${f.helpers >= 0 ? ` · ${f.helpers} helper${f.helpers === 1 ? '' : 's'}` : ''}`));
+    // The connection it was found through is its own name (.tech).
+    const line = el('span');
+    line.append(el('span', 'tech', f.context), `${f.version ? ` · tiny ${f.version.replace(/^v/, '')}` : ''}${f.helpers >= 0 ? ` · ${f.helpers} helper${f.helpers === 1 ? '' : 's'}` : ''}`);
+    who.append(el('b', '', f.namespace), line);
     row.append(who, gsBtn('Add', async (e) => {
       e.target.disabled = true;
       try {
@@ -7913,9 +7914,10 @@ function renderAdd() {
 }
 
 // leaveAdd runs as another view opens: a setup that finished well, or a
-// file's greenhouses added, are done with; the next visit starts over.
+// file's greenhouses added, are done with; the next visit starts over,
+// and the page's DOM (what was typed in it) goes now.
 function leaveAdd() {
-  if ((setup?.ok && setup.seen) || addPage.filed) { setup = null; addPage.built = false; }
+  if ((setup?.ok && setup.seen) || addPage.filed) { setup = null; addPage.built = false; $('#add-view').replaceChildren(); }
   setupFoot();
 }
 
@@ -7945,6 +7947,10 @@ function setupFoot() {
     setupWork = null;
     return;
   }
+  // The footer line is drawn again only when the item comes or changes
+  // what it says: an install event or the page's clock alone changes it in
+  // place, so a press on "N more" is never lost to a redraw.
+  let changed = false;
   if (!setupWork) {
     const item = el('button', 'foot-item foot-open');
     item.type = 'button';
@@ -7952,9 +7958,11 @@ function setupFoot() {
     setupWork = { label: '', since: performance.now(), el: item, secs: el('span', 'elapsed'), open: addGreenhouse, busy: true, spin: el('span', 'spinner'), text: el('span', 'foot-label') };
     item.append(setupWork.spin, setupWork.text, setupWork.secs);
     work.push(setupWork);
+    changed = true;
   }
   const w = setupWork;
   const busy = !!s.running;
+  if (w.label !== label || w.busy !== busy) changed = true;
   w.label = label;
   w.busy = busy;
   if (w.text.textContent !== label) w.text.textContent = label;
@@ -7963,7 +7971,7 @@ function setupFoot() {
   w.el.classList.toggle('ask', !busy && !!s.trust);
   w.spin.hidden = !busy;
   if (busy) { w.spin.setAttribute('aria-busy', 'true'); w.since = performance.now() - (Date.now() - s.startedAt); } else { w.spin.removeAttribute('aria-busy'); w.secs.textContent = ''; }
-  renderWork();
+  if (changed) renderWork();
 }
 
 function buildAdd() {
@@ -8096,7 +8104,11 @@ async function chooseFile() {
     name.setAttribute('aria-label', `Name for ${c.context}`);
     name.spellcheck = false;
     const info = el('div', 'kf-info');
-    info.append(el('span', '', (c.server || '').replace(/^https?:\/\//, '')), el('span', '', `as ${c.user || 'unknown'}`));
+    // Its space (.tech, the value only) tells two on one server for one
+    // person apart.
+    const as = el('span', '', `as ${c.user || 'unknown'}`);
+    if (c.namespace) as.append(' · ', el('span', 'tech', c.namespace));
+    info.append(el('span', '', (c.server || '').replace(/^https?:\/\//, '')), as);
     if (c.known) info.append(el('span', 'warn', 'This Mac already has one by this name; the copy gets its own.'));
     if (c.refused) { pick.checked = false; pick.disabled = true; name.disabled = true; info.append(el('span', 'warn', `Can't be added: ${c.refused}.`)); }
     row.append(pick, name, info);
@@ -8242,6 +8254,18 @@ function finishStep(s, st, state, now) {
   st.endedAt = now;
 }
 
+// SECRET_FIELDS are what setup is given once and never keeps: a setup
+// that did well needs no retry, so they go from the form and the request
+// at once. A stopped setup, or one waiting to trust the computer, keeps
+// them for its Try again or Trust and continue.
+const SECRET_FIELDS = ['sudoPassword', 'tailscaleAuthKey', 'token'];
+function forgetSecrets(s) {
+  for (const k of SECRET_FIELDS) {
+    delete s.req[k];
+    for (const i of document.querySelectorAll(`#add-view input[name=${k}]`)) i.value = '';
+  }
+}
+
 function endSetup(ok, text, target) {
   const s = setup;
   if (!s || !s.running) return;
@@ -8249,6 +8273,7 @@ function endSetup(ok, text, target) {
   Object.assign(s, { running: false, endedAt: now, ok, target: target || null });
   if (ok) {
     for (const st of s.steps) if (!/ok|warn/.test(st.state)) finishStep(s, st, 'ok', now);
+    forgetSecrets(s);
   } else {
     s.error = text;
     const st = s.steps.find((x) => x.state === 'active') || s.steps.find((x) => !/ok|warn/.test(x.state));
@@ -8410,8 +8435,10 @@ function drawSetupActions(phase, s) {
       openNew(t);
     };
     out.push(wbtn('Later', 'ghost', () => goBack()), wbtn('Add another', 'ghost', () => { setup = null; addPage.built = false; renderAdd(); }));
+    // With the Claude-account option, signing in comes first: its end
+    // starts the first helper, so no helper is offered without it.
     if (s.req.account) {
-      out.push(wbtn('Start a helper', '', plant), wbtn('Sign in with Claude', 'primary', async () => {
+      out.push(wbtn('Sign in with Claude', 'primary', async () => {
         await reloadTargets();
         accountSignIn(target, 'claude', () => { toast(`Helpers in ${gardenName(target)} are signed in`); state.health = {}; plant(); },
           () => { $('#wizard').close(); gardenSettings(target, 'assistants'); });
@@ -8492,7 +8519,7 @@ async function start() {
   readGardens();
   // A first run opens on Add greenhouse; the greenhouse it adds is read
   // on the usual clock.
-  if (!state.targets.length) { renderList(); addGreenhouse(); setInterval(refresh, REFRESH_MS); return; }
+  if (!state.targets.length) { renderList(); addGreenhouse(); setInterval(refresh, REFRESH_MS); macSessionsClock(); return; }
   await refresh();
   const pick = await App.DemoSelect();
   if (pick === 'gardens') { setView('gardens'); setInterval(refresh, REFRESH_MS); return; }
@@ -8500,6 +8527,12 @@ async function start() {
   const first = pick && allRows().find((r) => r.name === pick);
   if (first) select(first.key, first.name);
   setInterval(refresh, REFRESH_MS);
+  macSessionsClock();
+}
+
+// This Mac's own conversations are read now and every minute, whatever
+// greenhouses there are (none yet, on a first run).
+function macSessionsClock() {
   loadMacSessions();
   setInterval(loadMacSessions, 60 * 1000);
 }
