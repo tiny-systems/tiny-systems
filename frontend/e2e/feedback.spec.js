@@ -70,7 +70,9 @@ const SCREENS = [
   { name: 'channel', url: '/', open: (p) => p.locator('#rows .chan').first().click(), scope: '#pane' },
   { name: 'notifications', url: '/', open: async (p) => { await openGreenhouses(p); await p.locator('.notif-btn').first().click(); }, scope: '#notif-pop' },
   { name: 'help menu', url: '/', open: (p) => p.locator('#help').click(), scope: '#menu' },
-  { name: 'add greenhouse', url: '/', open: async (p) => { await openGreenhouses(p); await p.locator('#add-garden').click(); }, scope: 'dialog[open]' },
+  { name: 'add greenhouse', url: '/', open: async (p) => { await openGreenhouses(p); await p.locator('#add-garden').click(); }, scope: '#add-view' },
+  // The page with This Mac chosen and a name typed: Create greenhouse starts a (pretend) setup.
+  { name: 'add greenhouse details', url: '/?setup=ok', open: async (p) => { await openGreenhouses(p); await p.locator('#add-garden').click(); await p.locator('#add-where .add-place').first().click(); await p.locator('#add-details input[name=name]').fill('Studio'); }, scope: '#add-view' },
   // Each dialog the helper's … menu opens.
   ...['Rename…', 'Open for collaboration…', 'Move to channel…', 'Restart…', 'Change size…', 'Schedule a message…', 'MCP servers…', 'Send to another helper…', 'Copy to another greenhouse…'].map((item) => ({
     name: `dialog ${item}`, url: '/?select=s-sorrel&second=1',

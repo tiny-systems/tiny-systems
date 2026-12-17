@@ -227,7 +227,7 @@
     // ?slowfleet=1 (tests): the greenhouse takes 2 s to answer, like a far one.
     // ?fleetfail=N (tests): the first N asks fail, as a greenhouse on the
     // network does while macOS checks a freshly updated app.
-    Fleet: async (t) => { await ready; await held('fleet'); if (state.asleep) return { target: t, error: 'dial tcp 127.0.0.1:6443: connect: connection refused', rows: [] }; if (t?.context === OFFICE.context) return clone({ target: OFFICE, rows: office.rows, readAt: new Date().toLocaleTimeString() }); if ((state.fleetFails = (state.fleetFails || 0) + 1) <= Number(params.get('fleetfail') || 0)) return { error: 'dial tcp 192.168.31.76:6443: connect: no route to host', rows: [] }; if (params.get('slowfleet') && !state.fleetOnce) { state.fleetOnce = true; await new Promise((ok) => setTimeout(ok, 2000)); } recount(); return clone({ ...state.fleet, readAt: new Date().toLocaleTimeString() }); },
+    Fleet: async (t) => { await ready; await held('fleet'); if (state.asleep) return { target: t, error: 'dial tcp 127.0.0.1:6443: connect: connection refused', rows: [] }; if (t?.context === OFFICE.context) return clone({ target: OFFICE, rows: office.rows, readAt: new Date().toLocaleTimeString() }); if (added.has(t?.context)) return clone({ target: t, rows: [], readAt: new Date().toLocaleTimeString() }); if ((state.fleetFails = (state.fleetFails || 0) + 1) <= Number(params.get('fleetfail') || 0)) return { error: 'dial tcp 192.168.31.76:6443: connect: no route to host', rows: [] }; if (params.get('slowfleet') && !state.fleetOnce) { state.fleetOnce = true; await new Promise((ok) => setTimeout(ok, 2000)); } recount(); return clone({ ...state.fleet, readAt: new Date().toLocaleTimeString() }); },
     Gardens: async () => { await ready; return clone(withOffice() ? [...state.gardens, { target: OFFICE, where: 'office.example', local: false, vmStatus: '' }] : state.gardens); },
     // ?slowhealth=1: a greenhouse that takes a while to answer.
     Health: async () => { await ready; if (params.get('slowhealth')) await new Promise((r) => setTimeout(r, 1500)); return clone(state.health); },
@@ -278,7 +278,7 @@
       return out.sort((a, b) => Date.parse(b.hits[0].at) - Date.parse(a.hits[0].at));
     },
     CleanUp: async () => { await ready; await new Promise((r) => setTimeout(r, 600)); const n = state.monitor.dead || 0; state.monitor.dead = 0; return n; },
-    Local: async () => ({ lima: false, vms: [], hint: 'Get the app to add greenhouses.' }),
+    Local: async () => (params.get('setup') ? { lima: true, vms: [] } : { lima: false, vms: [], hint: 'Get the app to add greenhouses.' }),
     // ?slow=1 (tests): a helper's conversation takes a moment to arrive,
     // as it does from a greenhouse far away.
     Conversation: async (t, name) => { await ready; if (params.get('slow')) await new Promise((ok) => setTimeout(ok, 1500)); return clone(convo(name)); },
@@ -688,9 +688,53 @@
     UpgradeRuntime: async () => { await new Promise((ok) => setTimeout(ok, 800)); },
     StartVM: async () => { if (!state.asleep) throw new Error('The VM runs on your Mac, not in this demo.'); await new Promise((ok) => setTimeout(ok, 4000)); state.asleep = false; for (const g of state.gardens || []) g.vmStatus = 'Running'; },
     StopVM: notInDemo,
-    Install: notInDemo,
-    InstallLocal: notInDemo,
+    // ?setup=ok|fail|hostkey (tests): setup plays a timed run of
+    // progress events, ending ready, stopping at "runtime", or asking to
+    // trust the computer first. Without it the demo refuses, as before.
+    Install: async (req) => fakeSetup(req, false),
+    InstallLocal: async (req) => fakeSetup(req, true),
   } } };
+
+  // fakeSetup plays Install's "install:event" progress, about 300 ms a
+  // step (longer while window.__slow is set), then the "done" event.
+  const added = new Set(); // contexts of greenhouses setup added
+  function fakeSetup(req, local) {
+    const mode = params.get('setup');
+    if (!mode) return notInDemo();
+    const ev = (step, level, text, data) => emit('install:event', { step, level, text, data });
+    const steps = [local && 'vm', 'connect', 'preflight', !local && req.tailscaleAuthKey && 'tailnet', 'k3s', req.gvisor && 'gvisor', 'kubeconfig', 'runtime', 'credentials',
+      !local && req.tailscaleAuthKey && 'ports'].filter(Boolean);
+    const say = { vm: 'creating the virtual machine', connect: `connecting to ${local ? 'the virtual machine' : req.host}`, preflight: 'checking the computer', tailnet: 'joining your tailnet',
+      k3s: 'installing the engine (a couple of minutes)', gvisor: 'installing the sandbox', kubeconfig: 'saving the connection', runtime: 'setting up the greenhouse', credentials: 'signing helpers in', ports: 'closing public ports' };
+    const tick = () => Math.max(300, window.__slow || 0);
+    const wait = () => new Promise((ok) => setTimeout(ok, tick()));
+    (async () => {
+      for (const step of steps) {
+        await wait();
+        ev(step, 'info', say[step]);
+        ev('log', 'log', 'working…');
+        if (step === 'connect' && mode === 'hostkey' && !local && !req.trustFingerprint) {
+          await wait();
+          ev('connect', 'hostkey', "this computer's SSH host key isn't known yet", { fingerprint: 'SHA256:q3nJ1x0dV4bWm8yRZ2fP6tKcLh9sE5uA7oGiNvXe1Qw' });
+          return;
+        }
+        if (step === 'runtime' && mode === 'fail') {
+          await wait();
+          ev('log', 'log', 'the greenhouse did not answer within 2 minutes');
+          ev('done', 'error', 'Setting up the greenhouse took too long: its computer may be short of memory.');
+          return;
+        }
+        await wait();
+        ev(step, 'ok', 'done');
+      }
+      const t = { name: req.name, context: req.name, namespace: 'tiny' };
+      added.add(t.context);
+      state.targets.push(t);
+      state.gardens.push({ target: t, where: local ? 'This Mac' : req.host, local, vmStatus: local ? 'Running' : '' });
+      ev('done', 'ok', `ready: ${t.name}`, t);
+    })();
+    return null;
+  }
 
   // ?slowall=MS (tests): every backend call takes MS longer, like a far
   // greenhouse; a test can also set window.__slow once the page is up.

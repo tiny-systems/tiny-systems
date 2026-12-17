@@ -237,14 +237,18 @@ const gardenName = (t) => (t ? title(t.name) : '');
 
 // activity shows work whose button has gone (a menu item, a dialog that
 // closed) in the footer line until promise r settles, with how long it has
-// run. Quick work never shows. It returns r.
+// run. Quick work never shows. With open, the item is a button that opens
+// where the work can be followed. It returns r.
 const work = []; // what the footer line shows under way, oldest first
 let workTick = 0;
-function activity(label, r) {
-  const item = el('span', 'foot-item');
-  item.setAttribute('aria-busy', 'true');
-  const w = { label, since: performance.now(), el: item, secs: el('span', 'elapsed') };
-  item.append(el('span', 'spinner'), el('span', 'foot-label', label), w.secs);
+function activity(label, r, { open } = {}) {
+  const item = el(open ? 'button' : 'span', 'foot-item');
+  const spin = el('span', 'spinner');
+  // A busy button takes no clicks, so one that opens says busy inside.
+  (open ? spin : item).setAttribute('aria-busy', 'true');
+  if (open) { item.type = 'button'; item.classList.add('foot-open'); item.title = `${label}: show it`; item.onclick = () => open(); }
+  const w = { label, since: performance.now(), el: item, secs: el('span', 'elapsed'), open };
+  item.append(spin, el('span', 'foot-label', label), w.secs);
   const show = setTimeout(() => { work.push(w); renderWork(); }, 200);
   const done = () => {
     clearTimeout(show);
@@ -271,7 +275,7 @@ function renderWork() {
     more.type = 'button';
     more.onclick = (e) => {
       e.stopPropagation();
-      openMenu(more, work.slice(1).map((w) => [[w.label, elapsedOf(w)].filter(Boolean).join(' · '), 'foot-menu-item']));
+      openMenu(more, work.slice(1).map((w) => [[w.label, elapsedOf(w)].filter(Boolean).join(' · '), 'foot-menu-item', w.open]));
     };
     parts.push(more);
   }
@@ -625,10 +629,14 @@ $('#gh-switch').onclick = (e) => {
 $('#gh-page').onclick = () => { const t = workspaceTarget(); if (t) openGarden(t); };
 $('#gv-back').onclick = () => goBack();
 
-// addGreenhouse opens Add greenhouse over All greenhouses.
+// addGreenhouse opens the Add greenhouse page; its Back returns to where
+// it was opened from. A setup under way shows there, not an empty form.
 function addGreenhouse() {
-  allGreenhouses();
-  return stepWhere();
+  closeSwitcher();
+  if (state.view === 'add') return;
+  markFrom();
+  state.garden = null;
+  setView('add');
 }
 
 // allGreenhouses opens the page that lists every greenhouse; its Back
@@ -5170,7 +5178,7 @@ function ask({ title, body, ok, keep = 'Keep', type = '' }) {
 
 async function dismiss(d) {
   const c = $('#confirm-dialog');
-  if (d.dataset.lock || (d !== c && c.open)) return;
+  if (d !== c && c.open) return;
   if (d._snap != null && fieldsOf(d) !== d._snap) {
     const yes = await ask({ title: 'Discard what you entered?', body: 'Closing this window loses it.', ok: 'Discard', keep: 'Keep editing' });
     if (!yes) return;
@@ -6581,15 +6589,17 @@ function setView(v) {
   state.view = v;
   renderTop();
   // Gardens and Settings are whole pages: no helper list beside them.
-  $('#app').classList.toggle('gardens', v === 'gardens' || v === 'settings' || v === 'map' || v === 'requests');
+  if (v !== 'add') leaveAdd();
+  $('#app').classList.toggle('gardens', v === 'gardens' || v === 'settings' || v === 'map' || v === 'requests' || v === 'add');
   $('#gardens-view').hidden = v !== 'gardens';
+  $('#add-view').hidden = v !== 'add';
   $('#map-view').hidden = v !== 'map';
   $('#requests-view').hidden = v !== 'requests';
   $('#settings-view').hidden = v !== 'settings';
   // Each section button marks its own view; a greenhouse's page marks
   // the sliders button beside the switcher (renderTop), nothing here.
   for (const b of document.querySelectorAll('.top-btn[data-view]')) b.setAttribute('aria-current', String(b.dataset.view === v));
-  if (v === 'gardens') { closeTerminal(); renderGardens(); } else if (v === 'map') { closeTerminal(); renderMap(); } else if (v === 'requests') { closeTerminal(); renderRequests(); for (const t of state.targets) loadRequests(t, true); } else if (v === 'settings') { closeTerminal(); renderSettings(); } else { renderPane(); }
+  if (v === 'gardens') { closeTerminal(); renderGardens(); } else if (v === 'map') { closeTerminal(); renderMap(); } else if (v === 'requests') { closeTerminal(); renderRequests(); for (const t of state.targets) loadRequests(t, true); } else if (v === 'settings') { closeTerminal(); renderSettings(); } else if (v === 'add') { closeTerminal(); renderAdd(); } else { renderPane(); }
 }
 for (const b of document.querySelectorAll('.top-btn[data-view]')) {
   b.onclick = () => { state.from = null; state.garden = null; setView(b.dataset.view); if (b.dataset.view === 'helpers') showList(); };
@@ -7756,10 +7766,9 @@ $('#new-form').onsubmit = async (e) => {
   } catch (err) { toast(friendly(err), true); } finally { ended(); }
 };
 
-/* Add a garden: a short guided flow */
+/* The small dialog for sign-ins and other short questions. */
 
-const wz = { req: null };
-const wizard = (...c) => { const d = $('#wizard'); delete d.dataset.lock; $('#wz').replaceChildren(...c); openModal(d); };
+const wizard = (...c) => { $('#wz').replaceChildren(...c); openModal($('#wizard')); };
 const actionsRow = (...b) => { const a = el('div', 'actions'); a.append(...b); return a; };
 const wbtn = (label, cls, fn) => { const b = el('button', `btn ${cls}`, label); b.type = 'button'; b.onclick = fn; return b; };
 // slug turns whatever name was typed ("Home Garden") into the form
@@ -7850,33 +7859,151 @@ function allowForSignIn(t, agent, hosts, done, back) {
     })));
 }
 
-function stepWhere() {
-  const places = el('div', 'places');
-  const mac = el('button', 'place');
-  mac.type = 'button';
-  mac.append(glyph('grow', 22, { tile: true }), el('b', '', 'This Mac'), el('span', '', 'Quickest to start. Helpers work while the Mac is awake.'));
-  mac.onclick = () => stepDetails('mac');
-  const other = el('button', 'place');
-  other.type = 'button';
-  other.append(glyph('done', 22, { tile: true }), el('b', '', 'Another computer'), el('span', '', 'A computer at home or in the office that stays on. Helpers keep working while you’re away.'));
-  other.onclick = () => stepDetails('remote');
-  const file = el('button', 'place');
-  file.type = 'button';
-  file.append(glyph('ask', 22, { tile: true }), el('b', '', 'A file someone sent you'), el('span', '', 'Join a greenhouse someone else runs, with the file they sent. No Terminal needed.'));
-  file.onclick = () => stepFile();
-  places.append(mac, other, file);
-  wizard(el('h2', '', 'Add a greenhouse'), el('p', 'lead', 'Where should your helpers live?'), places, actionsRow(wbtn('Cancel', 'ghost', () => dismiss($('#wizard')))));
+/* Add a greenhouse: a page under the top bar. Left, where it lives and
+   its details; right, what setup will do, then its steps with their
+   times, progress, elapsed time and the log. Setup can't be stopped, but
+   the page can be left: it carries on in the footer line, which brings
+   the page back. */
+
+const STEPS = [
+  ['vm', 'Create a virtual machine'], ['connect', 'Connect'], ['preflight', 'Check the computer'], ['tailnet', 'Join your tailnet'], ['k3s', 'Install the engine'],
+  ['gvisor', 'Install the sandbox'], ['kubeconfig', 'Save the connection'], ['runtime', 'Set up the greenhouse'], ['credentials', 'Sign helpers in'],
+  ['ports', 'Close public ports'],
+];
+
+// setup is the one setup under way, waiting for a host key, or last
+// finished; null when there is none. Progress is written here first and
+// the page is drawn from it, so leaving the page loses nothing.
+let setup = null;
+// The page's own state: built (its DOM is kept while it's away), where
+// (the place chosen) and filed (a file's greenhouses were added).
+const addPage = { built: false, where: '', filed: false };
+
+// dur says a span of milliseconds as 7s or 2:05.
+function dur(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-/* A greenhouse from a file someone sent you (a kubeconfig): picked in
-   Finder, its greenhouses listed to choose and name, then added and
-   checked: who the file logs in as. The app keeps its own copy. */
-async function stepFile() {
+// renderAdd shows the page: as it was left, or a fresh one.
+function renderAdd() {
+  if (!addPage.built) buildAdd();
+  drawSetup();
+}
+
+// leaveAdd runs as another view opens: a setup that finished well, or a
+// file's greenhouses added, are done with; the next visit starts over.
+function leaveAdd() {
+  if (setup?.ok || addPage.filed) { setup = null; addPage.built = false; }
+}
+
+function buildAdd() {
+  Object.assign(addPage, { built: true, where: '', filed: false });
+  const bar = el('header', 'add-bar');
+  bar.append(pageBack(), el('h1', 'add-name', 'Add a greenhouse'));
+
+  const left = el('fieldset', 'add-left');
+  left.id = 'add-left';
+  const where = el('section', 'add-sec');
+  const places = el('div', 'add-places');
+  places.id = 'add-where';
+  places.setAttribute('role', 'group');
+  places.setAttribute('aria-label', 'Where it lives');
+  const place = (id, icon, name, text, fn) => {
+    const b = el('button', 'add-place');
+    b.type = 'button';
+    b.dataset.where = id;
+    b.setAttribute('aria-pressed', 'false');
+    const words = el('span', 'add-place-words');
+    words.append(el('b', '', name), el('span', '', text));
+    b.append(glyph(icon, 22, { tile: true }), words);
+    b.onclick = fn;
+    return b;
+  };
+  places.append(
+    place('mac', 'grow', 'This Mac', 'Quickest to start. Helpers work while the Mac is awake.', () => chooseWhere('mac')),
+    place('remote', 'done', 'Another computer', 'A computer at home or in the office that stays on. Helpers keep working while you’re away.', () => chooseWhere('remote')),
+    place('file', 'ask', 'A file someone sent you', 'Join a greenhouse someone else runs, with the file they sent. No Terminal needed.', chooseFile));
+  where.append(el('h2', 'add-h', '1 · Where it lives'), places);
+  const details = el('section', 'add-sec');
+  details.id = 'add-details';
+  details.append(el('h2', 'add-h', '2 · Details'), el('p', 'hint', 'Choose where it lives first.'));
+  left.append(where, details);
+
+  const right = el('div', 'add-right');
+  const h = el('h2', 'add-title');
+  h.id = 'add-title';
+  const lead = el('p', 'add-lead');
+  lead.id = 'add-lead';
+  const before = el('div', 'add-before');
+  before.id = 'add-before';
+  const runBox = el('div', 'add-run');
+  runBox.id = 'add-run';
+  const steps = el('div', 'add-steps');
+  steps.id = 'add-steps';
+  const prog = el('div', 'add-prog');
+  const bar2 = el('div', 'add-progress');
+  bar2.id = 'add-progress';
+  bar2.setAttribute('role', 'progressbar');
+  bar2.setAttribute('aria-label', 'Setup progress');
+  bar2.setAttribute('aria-valuemin', '0');
+  bar2.append(el('i'));
+  const elapsed = el('span', 'add-elapsed');
+  elapsed.id = 'add-elapsed';
+  prog.append(bar2, elapsed);
+  const trust = el('div', 'add-trust');
+  trust.id = 'add-trust';
+  trust.hidden = true;
+  const logHead = el('div', 'add-log-head');
+  const copy = el('button', 'btn small ghost', 'Copy');
+  copy.id = 'add-copy';
+  copy.type = 'button';
+  copy.title = 'Copy the log';
+  copy.onclick = () => navigator.clipboard?.writeText(setup?.log || '').then(() => toast('Log copied'));
+  logHead.append(el('span', '', 'Log'), copy);
+  const log = el('pre', 'add-log');
+  log.id = 'add-log';
+  runBox.append(steps, prog, trust, logHead, log);
+  const acts = el('div', 'actions add-actions');
+  acts.id = 'add-actions';
+  right.append(h, lead, before, runBox, acts);
+
+  const cols = el('div', 'add-cols');
+  cols.append(left, right);
+  $('#add-view').replaceChildren(bar, cols);
+}
+
+// pressWhere marks the place chosen. A setup that stopped or waits for
+// a host key is put aside once another place is chosen.
+function pressWhere(where) {
+  if (setup && !setup.running && addPage.where !== where) setup = null;
+  addPage.where = where;
+  for (const b of document.querySelectorAll('#add-where .add-place')) b.setAttribute('aria-pressed', String(b.dataset.where === where));
+}
+
+function chooseWhere(where) {
+  if (addPage.where === where) return; // what's typed stays
+  pressWhere(where);
+  $('#add-details').replaceChildren(el('h2', 'add-h', '2 · Details'), detailsForm(where));
+  drawSetup();
+}
+
+/* A greenhouse from a file someone sent you: picked in Finder, its
+   greenhouses listed to choose and name, then added and checked: who the
+   file signs in as. The app keeps its own copy. */
+async function chooseFile() {
   let path;
   try { path = await App.PickKubeconfig(); } catch (e) { toast(friendly(e), true); return; }
   if (!path) return;
+  const d = $('#add-details');
   let f;
-  try { f = await App.ReadKubeconfig(path); } catch (e) { wizard(el('h2', '', 'Add from a file'), el('p', 'hint warn', friendly(e)), actionsRow(wbtn('Back', 'ghost', stepWhere), wbtn('Choose another file', 'primary', stepFile))); return; }
+  try { f = await App.ReadKubeconfig(path); } catch (e) {
+    pressWhere('file');
+    d.replaceChildren(el('h2', 'add-h', '2 · The file'), el('p', 'hint warn', friendly(e)), actionsRow(wbtn('Choose another file', 'primary', chooseFile)));
+    drawSetup();
+    return;
+  }
+  pressWhere('file');
   const list = el('div', 'kf-list');
   for (const c of f.contexts || []) {
     const row = el('div', 'kf-row');
@@ -7891,7 +8018,7 @@ async function stepFile() {
     name.setAttribute('aria-label', `Name for ${c.context}`);
     name.spellcheck = false;
     const info = el('div', 'kf-info');
-    info.append(el('span', '', (c.server || '').replace(/^https?:\/\//, '')), el('span', '', `as ${c.user || 'unknown'} · ${c.namespace}`));
+    info.append(el('span', '', (c.server || '').replace(/^https?:\/\//, '')), el('span', '', `as ${c.user || 'unknown'}`));
     if (c.known) info.append(el('span', 'warn', 'This Mac already has one by this name; the copy gets its own.'));
     if (c.refused) { pick.checked = false; pick.disabled = true; name.disabled = true; info.append(el('span', 'warn', `Can't be added: ${c.refused}.`)); }
     row.append(pick, name, info);
@@ -7903,8 +8030,9 @@ async function stepFile() {
     if (!picks.length) { toast('Pick at least one greenhouse', true); return; }
     let added;
     try { added = await App.AddKubeconfig(f.path, picks); } catch (e) { toast(friendly(e), true); return; }
+    addPage.filed = true;
+    $('#add-left').disabled = true;
     const done = el('div', 'kf-done');
-    wizard(el('h2', '', 'Add from a file'), done, actionsRow(wbtn('Done', 'primary', async () => { dismiss($('#wizard')); await reloadTargets(); if (state.view === 'gardens') renderGardens(); })));
     for (const t of added) {
       const line = el('p', '', `Checking ${t.name}…`);
       line.setAttribute('aria-busy', 'true');
@@ -7913,15 +8041,21 @@ async function stepFile() {
         (e) => { line.textContent = `${t.name} was added, but doesn’t answer yet: ${friendly(e)}`; line.className = 'warn'; })
         .finally(() => line.removeAttribute('aria-busy'));
     }
+    $('#add-before').replaceChildren(done);
+    drawSetup();
+    await reloadTargets();
   });
-  wizard(el('h2', '', 'Add from a file'), el('p', 'lead', `From ${path.split('/').pop()}. The app keeps its own copy of this file; you can delete the one you were sent.`), list,
+  d.replaceChildren(el('h2', 'add-h', '2 · Greenhouses in the file'),
+    el('p', 'hint', `From ${path.split('/').pop()}. The app keeps its own copy of this file; you can delete the one you were sent.`), list,
     el('p', 'hint', 'If the greenhouse is on someone’s Tailscale network, sign in under Settings → Tailscale first.'),
-    actionsRow(wbtn('Back', 'ghost', stepWhere), add));
+    actionsRow(add));
+  drawSetup();
 }
 
-function stepDetails(where) {
-  const form = el('form');
-  form.style.cssText = 'padding:0;display:flex;flex-direction:column;gap:13px';
+// detailsForm is the form for a greenhouse on this Mac or another
+// computer; it makes the same request setup has always had.
+function detailsForm(where) {
+  const form = el('form', 'add-form');
   form.append(field('Name', 'name', { required: true, placeholder: where === 'mac' ? 'My Mac' : 'Office' }));
   if (where === 'remote') {
     const r = el('div', 'row2');
@@ -7936,7 +8070,7 @@ function stepDetails(where) {
   sel.append(new Option('With my Claude account, once it’s ready', 'account'));
   sel.append(new Option('Paste a Claude key', 'paste'));
   sel.append(new Option('Later', ''));
-  if (sel.options.length === 3) sel.value = 'account'; // no garden to copy from
+  if (sel.options.length === 3) sel.value = 'account'; // no greenhouse to copy from
   creds.append(sel);
   const key = keyBlock();
   const showKey = () => { key.hidden = sel.value !== 'paste'; };
@@ -7969,129 +8103,241 @@ function stepDetails(where) {
     tsHint.append('Joins the computer to your tailnet: the greenhouse is reached there, and public SSH is closed where that can be done safely. Used once, never stored. ', keys, ' (one-off, not reusable, is best).');
     adv.append(field('Tailscale auth key', 'tailscaleAuthKey', { type: 'password', autocomplete: 'off', placeholder: 'tskey-auth-…' }, 'optional'), tsHint);
   }
-  adv.append(field('Namespace', 'namespace', { placeholder: 'tiny' }, 'optional'));
+  adv.append(field('Space name', 'namespace', { placeholder: 'tiny' }, 'optional'), el('p', 'hint', 'Leave empty unless someone told you a name.'));
   form.append(adv);
   const go = el('button', 'btn primary', 'Create greenhouse');
   go.type = 'submit';
-  form.append(actionsRow(wbtn('Back', 'ghost', stepWhere), go));
+  form.append(actionsRow(go));
+  // The right column names the greenhouse as it's typed.
+  form.querySelector('input[name=name]').addEventListener('input', drawSetup);
   form.onsubmit = async (e) => {
     e.preventDefault();
+    if (setup?.running) return;
     const d = Object.fromEntries(new FormData(form));
     const copyFrom = ['', 'paste', 'account'].includes(d.copyFrom) ? null : state.targets[Number(d.copyFrom)];
     const account = d.copyFrom === 'account';
     const token = d.copyFrom === 'paste' ? (d.token || '').trim() : '';
     if (where === 'mac') {
-      { const l = await App.Local(); if (!l.lima) { toast(l.hint || 'This Mac can’t run greenhouses yet.', true); return; } }
-      grow({ local: true, name: slug(d.name), gvisor: !!d.gvisor, cpus: Number(d.cpus), memoryGB: Number(d.memoryGB), diskGB: Number(d.diskGB), copyFrom, token, account });
-    } else {
-      grow({ name: slug(d.name), host: d.host.trim(), user: d.user.trim(), port: Number(d.port) || 22, keyFile: (d.keyFile || '').trim(), sudoPassword: d.sudoPassword || '',
-        namespace: (d.namespace || '').trim() || 'tiny', gvisor: !!d.gvisor, trustFingerprint: '', copyFrom, token, account,
-        tailscaleAuthKey: (d.tailscaleAuthKey || '').trim() });
+      const l = await App.Local();
+      if (!l.lima) { toast(l.hint || 'This Mac can’t run greenhouses yet.', true); return; }
+      return grow({ local: true, name: slug(d.name), gvisor: !!d.gvisor, cpus: Number(d.cpus), memoryGB: Number(d.memoryGB), diskGB: Number(d.diskGB), copyFrom, token, account });
     }
+    return grow({ name: slug(d.name), host: d.host.trim(), user: d.user.trim(), port: Number(d.port) || 22, keyFile: (d.keyFile || '').trim(), sudoPassword: d.sudoPassword || '',
+      namespace: (d.namespace || '').trim() || 'tiny', gvisor: !!d.gvisor, trustFingerprint: '', copyFrom, token, account,
+      tailscaleAuthKey: (d.tailscaleAuthKey || '').trim() });
   };
-  wizard(el('h2', '', where === 'mac' ? 'Greenhouse on this Mac' : 'Greenhouse on another computer'), form);
+  return form;
 }
 
-const STEPS = [
-  ['vm', 'Create a virtual machine'], ['connect', 'Connect'], ['preflight', 'Check the computer'], ['tailnet', 'Join your tailnet'], ['k3s', 'Install Kubernetes'],
-  ['gvisor', 'Install the sandbox'], ['kubeconfig', 'Save the connection'], ['runtime', 'Set up the greenhouse'], ['credentials', 'Sign helpers in'],
-  ['ports', 'Close public ports'],
-];
-
+// grow starts setup with request req: one at a time. It settles once the
+// setup has started; how it goes arrives as "install:event".
 function grow(req) {
-  wz.req = req;
-  const list = el('div', 'steps');
-  list.id = 'steps';
-  for (const [id, label] of STEPS.filter(([id]) => (id !== 'gvisor' || req.gvisor) && (id !== 'vm' || req.local) && (!['tailnet', 'ports'].includes(id) || req.tailscaleAuthKey))) {
-    const s = el('div', 'step');
-    s.dataset.step = id;
-    s.append(el('span', 'ic'), el('span', '', label), el('span', 'sd'));
-    list.append(s);
-  }
-  const trust = el('div', 'trust');
-  trust.id = 'trust';
-  trust.hidden = true;
-  const log = el('details', 'techlog');
-  const pre = el('pre');
-  pre.id = 'grow-log';
-  log.append(el('summary', '', 'Log'), pre);
-  const close = wbtn('Close', 'ghost', () => $('#wizard').close());
-  close.id = 'grow-close';
-  close.disabled = true;
-  const h = el('h2', '', `Creating ${req.name}`);
-  h.id = 'grow-title';
-  const lead = el('p', 'lead', 'Takes a few minutes. You can keep working.');
-  lead.id = 'grow-lead';
-  const acts = actionsRow(close);
-  acts.id = 'grow-actions';
-  wizard(h, lead, list, trust, log, acts);
-  $('#wizard').dataset.lock = '1'; // setup is running: Close unlocks when it ends
-  const p = req.local
+  if (setup?.running) return Promise.resolve();
+  const prev = setup;
+  const steps = STEPS.filter(([id]) => (id !== 'gvisor' || req.gvisor) && (id !== 'vm' || req.local) && (!['tailnet', 'ports'].includes(id) || req.tailscaleAuthKey))
+    .map(([id, label]) => ({ id, label, state: '', detail: '', startedAt: 0, endedAt: 0 }));
+  let settle;
+  const ended = new Promise((ok) => { settle = ok; });
+  // Trusting the computer carries on the same setup: its log goes on.
+  const log = req.trustFingerprint && prev?.req.name === req.name ? prev.log : '';
+  const s = { req, where: req.local ? 'mac' : 'remote', steps, log, startedAt: Date.now(), endedAt: 0, ok: false, error: '', trust: '', target: null, running: true, settle };
+  setup = s;
+  activity(`Setting up ${title(req.name)}`, ended, { open: addGreenhouse });
+  drawSetup();
+  const call = req.local
     ? App.InstallLocal({ name: req.name, cpus: req.cpus, memoryGB: req.memoryGB, diskGB: req.diskGB, gvisor: req.gvisor, copyFrom: req.copyFrom, token: req.token })
     : App.Install(req);
-  p.catch((e) => finish(false, friendly(e)));
+  return call.then(() => {}, (e) => { if (setup === s) endSetup(false, friendly(e)); });
 }
 
-function markStep(s, cls, detail) {
-  s.className = `step ${cls}`;
-  if (detail != null) s.querySelector('.sd').textContent = detail;
+// finishStep marks step st of setup s finished (ok, warn, error) at now.
+// A step that never said it began began when the one before it ended.
+function finishStep(s, st, state, now) {
+  if (!st.startedAt) { const i = s.steps.indexOf(st); st.startedAt = (i > 0 && s.steps[i - 1].endedAt) || s.startedAt; }
+  st.state = state;
+  st.endedAt = now;
 }
 
-function finish(ok, text, target) {
-  delete $('#wizard').dataset.lock;
-  $('#grow-close').disabled = false;
-  $('#grow-title').textContent = ok ? `${title(wz.req.name)} is ready` : 'Setup stopped';
-  const acts = $('#grow-actions');
+function endSetup(ok, text, target) {
+  const s = setup;
+  if (!s || !s.running) return;
+  const now = Date.now();
+  Object.assign(s, { running: false, endedAt: now, ok, target: target || null });
   if (ok) {
-    $('#grow-close').textContent = 'Later';
-    const plant = async () => { $('#wizard').close(); await reloadTargets(); openNew(target); };
-    if (wz.req.account) {
-      $('#grow-lead').textContent = 'Everything is set up. Sign helpers in with your Claude account, then give it its first helper.';
-      acts.append(wbtn('Sign in with Claude', 'primary', async () => {
-        await reloadTargets();
-        accountSignIn(target, 'claude', () => { toast(`Helpers in ${gardenName(target)} are signed in`); state.health = {}; plant(); }, () => { $('#wizard').close(); gardenSettings(target, 'assistants'); });
-      }));
-    } else {
-      $('#grow-lead').textContent = 'Everything is set up. Give it its first helper.';
-      acts.append(wbtn('Plant a helper', 'primary', plant));
-    }
+    for (const st of s.steps) if (!/ok|warn/.test(st.state)) finishStep(s, st, 'ok', now);
   } else {
-    $('#grow-lead').textContent = 'Nothing is lost: running setup again picks up where it stopped.';
-    acts.append(wbtn('Try again', 'primary', () => grow(wz.req)));
+    s.error = text;
+    const st = s.steps.find((x) => x.state === 'active') || s.steps.find((x) => !/ok|warn/.test(x.state));
+    if (st) { finishStep(s, st, 'error', now); st.detail = text; }
   }
-  if (!ok) {
-    const s = document.querySelector('#steps .step.active') || document.querySelector('#steps .step:not(.ok):not(.warn)');
-    if (s) markStep(s, 'error', text);
-  }
+  s.settle();
+  drawSetup();
 }
 
+// Progress is written to setup even while the page is away.
 EventsOn('install:event', (e) => {
-  const log = $('#grow-log');
-  if (log) { log.textContent += (e.level === 'log' ? '  ' : '• ') + e.text + '\n'; log.scrollTop = log.scrollHeight; }
-  if (!$('#steps')) return;
+  const s = setup;
+  if (!s || !s.running) return;
+  s.log += (e.level === 'log' ? '  ' : '• ') + e.text + '\n';
   if (e.level === 'hostkey') {
-    const t = $('#trust');
-    t.hidden = false;
-    t.replaceChildren(el('p', '', 'First connection to this computer. Check its key fingerprint matches, then continue:'), el('code', '', e.data.fingerprint),
-      actionsRow(wbtn('Cancel', 'ghost', () => $('#wizard').close()), wbtn('Trust and continue', 'primary', () => grow({ ...wz.req, trustFingerprint: e.data.fingerprint }))));
+    // Setup has stopped to ask; trusting the computer starts it again.
+    Object.assign(s, { running: false, endedAt: Date.now(), trust: e.data?.fingerprint || '' });
+    const st = s.steps.find((x) => x.id === 'connect');
+    if (st) { st.state = 'ask'; st.detail = 'Waiting for you to trust this computer'; }
+    s.settle();
+    drawSetup();
     return;
   }
   if (e.step === 'done') {
-    if (e.level === 'ok') {
-      for (const s of document.querySelectorAll('#steps .step')) if (!/ok|warn/.test(s.className)) markStep(s, 'ok');
-      finish(true, '', e.data);
-      reloadTargets();
-    } else finish(false, friendly(e.text));
+    if (e.level === 'ok') { endSetup(true, '', e.data); reloadTargets().then(drawSetup, (err) => console.warn('reading greenhouses:', err)); } else endSetup(false, friendly(e.text));
     return;
   }
-  if (e.step === 'log') return;
-  const s = document.querySelector(`#steps .step[data-step="${e.step}"]`);
-  if (!s) return;
-  let prev = s.previousElementSibling;
-  while (prev) { if (!/ok|warn|error/.test(prev.className)) markStep(prev, 'ok'); prev = prev.previousElementSibling; }
-  const cls = e.level === 'info' ? 'active' : e.level === 'ok' ? 'ok' : e.level;
-  markStep(s, cls, e.level === 'warn' ? e.text.replace(/`/g, '') : '');
+  const i = e.step === 'log' ? -1 : s.steps.findIndex((x) => x.id === e.step);
+  if (i >= 0) {
+    const now = Date.now();
+    for (const p of s.steps.slice(0, i)) if (!/ok|warn|error/.test(p.state)) finishStep(s, p, 'ok', now);
+    const st = s.steps[i];
+    if (e.level === 'info') { st.state = 'active'; st.startedAt ||= now; } else finishStep(s, st, e.level, now);
+    st.detail = e.level === 'warn' ? e.text.replace(/`/g, '') : '';
+  }
+  drawSetup();
 });
+
+// A running setup's clock ticks on the page.
+setInterval(() => { if (setup?.running && state.view === 'add') drawSetup(); }, 1000);
+
+const SETUP_WILL = {
+  '': ['Choose where it lives, then give it a name.'],
+  mac: ['Makes a small virtual computer on this Mac', 'Installs the engine and the sandbox in it', 'Sets up the greenhouse and signs helpers in'],
+  remote: ['Connects to the computer with the SSH keys on this Mac', 'Checks it, then installs the engine and the sandbox', 'Saves the connection on this Mac', 'Sets up the greenhouse and signs helpers in'],
+};
+
+// drawSetup draws the right column from setup, in place: text and
+// classes change, and buttons are made again only when what can be done
+// changes (setup ending, a host key to trust), never under a press.
+function drawSetup() {
+  if (!addPage.built) return;
+  const s = setup;
+  // The log follows its end, unless scrolled up to read, once the column
+  // has its new size.
+  const log = $('#add-log');
+  const follow = log.scrollHeight - log.scrollTop - log.clientHeight < 24;
+  // With no greenhouse yet there is nowhere to go back to.
+  $('#add-view .add-bar .back').hidden = !state.targets.length;
+  const typed = $('#add-details input[name=name]')?.value.trim();
+  const name = s ? title(s.req.name) : typed ? title(slug(typed)) : '';
+  const file = !s && addPage.where === 'file';
+  const phase = s ? (s.running ? 'running' : s.ok ? 'ok' : s.trust ? 'trust' : 'error') : addPage.filed ? 'filed' : file ? 'file' : addPage.where || 'none';
+  $('#add-title').textContent = phase === 'ok' ? `${name} is ready` : phase === 'error' ? 'Setup stopped'
+    : phase === 'filed' ? 'Added' : file ? '3 · Adding from the file' : `3 · Setting up${name ? ` ${name}` : ''}`;
+  const lead = {
+    running: 'You can leave this page: setup carries on, and the line at the bottom of the window brings you back.',
+    trust: 'Setup waits for you: this is the first connection to the computer.',
+    ok: s?.req.account ? 'Everything is set up. Sign helpers in with your Claude account, then give it its first helper.' : 'Everything is set up. Give it its first helper.',
+    error: 'Nothing is lost: running setup again picks up where it stopped.',
+  }[phase] || '';
+  $('#add-lead').textContent = lead;
+  $('#add-lead').hidden = !lead;
+  // The left column is locked while setup runs, and once it has done.
+  $('#add-left').disabled = phase === 'running' || phase === 'ok' || phase === 'filed';
+
+  const before = $('#add-before');
+  before.hidden = !!s;
+  if (!s && !addPage.filed && before.dataset.for !== phase) {
+    before.dataset.for = phase;
+    if (file) {
+      before.replaceChildren(el('p', '', 'The greenhouses you pick join this app. Nothing is installed: they already run on someone’s computer.'),
+        el('p', 'hint', 'Then the app checks who the file signs you in as.'));
+    } else {
+      const ul = el('ul', 'add-will');
+      for (const line of SETUP_WILL[addPage.where] || SETUP_WILL['']) ul.append(el('li', '', line));
+      before.replaceChildren(ul, el('p', 'hint', 'Takes a few minutes. You can keep working.'));
+    }
+  }
+  $('#add-run').hidden = !s;
+  if (s) drawSetupRun(s);
+  drawSetupActions(phase, s);
+  if (follow) log.scrollTop = log.scrollHeight;
+}
+
+function drawSetupRun(s) {
+  const now = Date.now();
+  const list = $('#add-steps');
+  // A new setup gets its own rows; the same one has them changed in place.
+  if (list.dataset.for !== String(s.startedAt)) {
+    list.dataset.for = String(s.startedAt);
+    list.replaceChildren(...s.steps.map((st) => {
+      const row = el('div', 'step');
+      row.dataset.step = st.id;
+      row.append(el('span', 'ic'), el('span', 'sl', st.label), el('span', 'st'), el('span', 'sd'));
+      return row;
+    }));
+    $('#add-log').textContent = '';
+  }
+  s.steps.forEach((st, i) => {
+    const row = list.children[i];
+    const cls = `step${st.state ? ` ${st.state}` : ''}`;
+    if (row.className !== cls) row.className = cls;
+    const time = st.endedAt ? dur(st.endedAt - st.startedAt) : st.state === 'active' ? dur(now - st.startedAt) : '';
+    if (row.querySelector('.st').textContent !== time) row.querySelector('.st').textContent = time;
+    if (row.querySelector('.sd').textContent !== st.detail) row.querySelector('.sd').textContent = st.detail;
+  });
+  const done = s.steps.filter((st) => /ok|warn/.test(st.state)).length;
+  const bar = $('#add-progress');
+  bar.setAttribute('aria-valuemax', String(s.steps.length));
+  bar.setAttribute('aria-valuenow', String(done));
+  bar.firstChild.style.width = `${(done / (s.steps.length || 1)) * 100}%`;
+  $('#add-elapsed').textContent = `${dur((s.endedAt || now) - s.startedAt)} elapsed`;
+  // The log grows by what's new.
+  const log = $('#add-log');
+  const have = log.textContent;
+  if (have !== s.log) {
+    if (s.log.startsWith(have)) log.append(s.log.slice(have.length)); else log.textContent = s.log;
+  }
+  const trust = $('#add-trust');
+  trust.hidden = !s.trust;
+  if (s.trust && trust.dataset.fp !== s.trust) {
+    trust.dataset.fp = s.trust;
+    const fp = s.trust;
+    trust.replaceChildren(el('p', '', 'First connection to this computer. Check its key fingerprint matches, then continue:'), el('code', '', fp),
+      actionsRow(wbtn('Trust and continue', 'primary', () => grow({ ...setup.req, trustFingerprint: fp }))));
+  }
+  if (!s.trust) delete trust.dataset.fp;
+}
+
+// drawSetupActions puts what can be done now under the right column, made
+// again only when that changes.
+function drawSetupActions(phase, s) {
+  const acts = $('#add-actions');
+  const sig = `${phase}|${s?.startedAt || ''}`;
+  if (acts.dataset.for === sig) return;
+  acts.dataset.for = sig;
+  const out = [];
+  if (phase === 'ok') {
+    const target = s.target;
+    // A new helper starts in the new greenhouse's list.
+    const plant = async () => {
+      await reloadTargets();
+      const t = targetOf(keyOf(target)) || target;
+      goToList(t);
+      openNew(t);
+    };
+    out.push(wbtn('Later', 'ghost', () => goBack()), wbtn('Add another', 'ghost', () => { setup = null; addPage.built = false; renderAdd(); }));
+    if (s.req.account) {
+      out.push(wbtn('Start a helper', '', plant), wbtn('Sign in with Claude', 'primary', async () => {
+        await reloadTargets();
+        accountSignIn(target, 'claude', () => { toast(`Helpers in ${gardenName(target)} are signed in`); state.health = {}; plant(); },
+          () => { $('#wizard').close(); gardenSettings(target, 'assistants'); });
+      }));
+    } else out.push(wbtn('Start a helper', 'primary', plant));
+  } else if (phase === 'error') {
+    out.push(wbtn('Try again', 'primary', () => grow(setup.req)));
+  } else if (phase === 'filed') {
+    out.push(wbtn('Done', 'primary', () => goBack()));
+  }
+  acts.replaceChildren(...out);
+  acts.hidden = !out.length;
+}
 
 EventsOn('vms:started', () => { state.health = {}; refresh(); });
 // A copy landed: remember what came, and redraw the pane if it's open.
@@ -8112,7 +8358,7 @@ async function reloadTargets() {
   readGardens();
   refresh();
 }
-$('#add-garden').onclick = stepWhere;
+$('#add-garden').onclick = addGreenhouse;
 
 /* Updates. A release build has Sparkle, which checks, shows what's new
    and installs (Settings decides whether it waits to be asked). Without
@@ -8152,7 +8398,9 @@ async function start() {
   targetsKnown = true;
   renderTop();
   readGardens();
-  if (!state.targets.length) { renderList(); renderPane(); stepWhere(); return; }
+  // A first run opens on Add greenhouse; the greenhouse it adds is read
+  // on the usual clock.
+  if (!state.targets.length) { renderList(); addGreenhouse(); setInterval(refresh, REFRESH_MS); return; }
   await refresh();
   const pick = await App.DemoSelect();
   if (pick === 'gardens') { setView('gardens'); setInterval(refresh, REFRESH_MS); return; }

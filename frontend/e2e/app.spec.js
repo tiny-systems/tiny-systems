@@ -165,7 +165,7 @@ test('adding a greenhouse signs in with the Claude account when there is none to
   await page.goto('/');
   await openGreenhouses(page);
   await page.locator('#add-garden').click();
-  await page.locator('.place').first().click();
+  await page.locator('#add-where .add-place').first().click();
   await expect(page.locator('select[name=copyFrom]')).toHaveValue('account');
   await expect(page.locator('input[name=token]')).toBeHidden();
   await page.locator('select[name=copyFrom]').selectOption('paste');
@@ -195,8 +195,8 @@ test('adding a greenhouse over SSH can join it to the tailnet', async ({ page })
   await page.goto('/');
   await openGreenhouses(page);
   await page.locator('#add-garden').click();
-  await page.locator('.place').nth(1).click();
-  await page.locator('dialog[open] details.advanced summary').click();
+  await page.locator('#add-where .add-place').nth(1).click();
+  await page.locator('#add-details details.advanced summary').click();
   const key = page.locator('input[name=tailscaleAuthKey]');
   await expect(key).toBeVisible();
   await expect(key).toHaveAttribute('type', 'password');
@@ -1622,9 +1622,8 @@ test('the list shows channels, each with its helpers, then direct helpers', asyn
   await expect(items.first().locator('.gh-name')).toHaveText('Greenhouse');
   await expect(items.first()).toHaveAttribute('aria-current', 'true');
   await page.locator('#gh-menu').getByRole('menuitem', { name: 'Add greenhouse' }).click();
-  await expect(page.locator('#gardens-view')).toBeVisible();
-  await expect(page.locator('#wizard')).toBeVisible();
-  // The greenhouses page is no section's: nothing in the top bar is marked.
+  await expect(page.locator('#add-view')).toBeVisible();
+  // The Add greenhouse page is no section's: nothing in the top bar is marked.
   await expect(page.locator('.top-btn[aria-current=true]')).toHaveCount(0);
 });
 
@@ -2084,10 +2083,10 @@ test('a greenhouse is added from a file someone sent, with no Terminal', async (
   await page.goto('/');
   await openGreenhouses(page);
   await page.locator('#add-garden').click();
-  const wz = page.locator('#wizard');
+  const wz = page.locator('#add-view');
   await wz.getByRole('button', { name: /A file someone sent you/ }).click();
   // The file is picked in Finder; what it holds is listed to choose from.
-  await expect(wz.getByRole('heading', { name: 'Add from a file' })).toBeVisible();
+  await expect(wz.getByRole('heading', { name: 'Greenhouses in the file' })).toBeVisible();
   const row = wz.locator('.kf-row', { hasText: 'oci' });
   await expect(row).toContainText('100.111.238.30');
   await expect(row.locator('input[type=checkbox]')).toBeChecked();
@@ -2271,14 +2270,14 @@ test.describe('top bar', () => {
   test('with no greenhouse the switcher starts adding one', async ({ page }) => {
     await page.goto('/?empty=1');
     await expect(page.locator('#gh-switch')).toHaveText(/Add greenhouse/);
-    // Add greenhouse opens on its own the first time; put away, the
-    // switcher opens it again.
-    const wz = page.locator('#wizard');
-    await expect(wz).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(wz).toBeHidden();
+    // Add greenhouse opens on its own the first time; left for the list,
+    // the switcher opens it again.
+    const add = page.locator('#add-view');
+    await expect(add).toBeVisible();
+    await page.locator('.top-btn[data-view=helpers]').click();
+    await expect(add).toBeHidden();
     await page.locator('#gh-switch').click();
-    await expect(wz).toBeVisible();
+    await expect(add).toBeVisible();
   });
 
   test('the switcher falls back to another greenhouse when the one on show is removed', async ({ page }) => {
@@ -2508,10 +2507,10 @@ test.describe('one thing at a time', () => {
 
   test('with no greenhouse, the list says how to start once Add greenhouse is put away', async ({ page }) => {
     await page.goto('/?empty=1');
-    const wz = page.locator('#wizard');
-    await expect(wz).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(wz).toBeHidden();
+    const add = page.locator('#add-view');
+    await expect(add).toBeVisible();
+    await page.locator('.top-btn[data-view=helpers]').click();
+    await expect(add).toBeHidden();
     await expect(page.locator('#list')).toBeVisible();
     await expect(page.locator('#rows .list-first')).toBeVisible();
     await expect(page.locator('#rows .list-first')).toContainText('Start your first helper');
@@ -2797,5 +2796,183 @@ test.describe('greenhouse page', () => {
     await again.click();
     await expect(page.locator('#gp').getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true', { timeout: 10000 });
     expect(errors).toEqual([]);
+  });
+});
+
+test.describe('add greenhouse', () => {
+  // Add greenhouse from the switcher.
+  async function openAdd(page) {
+    await page.locator('#gh-switch').click();
+    await page.locator('#gh-menu').getByRole('menuitem', { name: 'Add greenhouse' }).click();
+    await expect(page.locator('#add-view')).toBeVisible();
+  }
+  const add = (page) => page.locator('#add-view');
+  // Choose where, type a name, create.
+  async function create(page, where, name, more = {}) {
+    await add(page).locator('#add-where').getByRole('button', { name: where }).click();
+    const d = add(page).locator('#add-details');
+    await d.locator('input[name=name]').fill(name);
+    for (const [k, v] of Object.entries(more)) await d.locator(`input[name=${k}]`).fill(v);
+    await d.getByRole('button', { name: 'Create greenhouse' }).click();
+  }
+
+  test('Add greenhouse opens a page, not a dialog', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('#rows .row').first()).toBeVisible();
+    await openAdd(page);
+    await expect(page.locator('#wizard')).not.toHaveAttribute('open', '');
+    await expect(page.locator('#top')).toBeVisible();
+    await expect(page.locator('#list')).toBeHidden();
+    const bar = add(page).locator('.add-bar');
+    await expect(bar).toContainText('Add a greenhouse');
+    expect((await bar.boundingBox()).height).toBe(44);
+    await bar.locator('.back').click();
+    await expect(add(page)).toBeHidden();
+    await expect(page.locator('#list')).toBeVisible();
+  });
+
+  test('the three places and the details are on one page', async ({ page }) => {
+    await page.goto('/');
+    await openAdd(page);
+    const where = add(page).locator('#add-where');
+    await expect(where.getByRole('button')).toHaveCount(3);
+    await where.getByRole('button', { name: /This Mac/ }).click();
+    await expect(where.getByRole('button', { name: /This Mac/ })).toHaveAttribute('aria-pressed', 'true');
+    const d = add(page).locator('#add-details');
+    await expect(d.locator('input[name=name]')).toBeVisible();
+    await expect(d.getByText('Sign helpers in')).toBeVisible();
+    await expect(d.locator('details.advanced')).not.toHaveAttribute('open', '');
+    await where.getByRole('button', { name: /Another computer/ }).click();
+    await expect(where.getByRole('button', { name: /This Mac/ })).toHaveAttribute('aria-pressed', 'false');
+    await expect(d.locator('input[name=host]')).toBeVisible();
+    await expect(d.locator('input[name=user]')).toBeVisible();
+    // No words a person shouldn't need: the one technical field is a "space".
+    await d.locator('details.advanced summary').click();
+    await expect(d).toContainText('Space name');
+    await expect(d).not.toContainText(/namespace|kubernetes|cluster/i);
+    // Until setup starts the right column says what it will do.
+    await expect(add(page).locator('.add-right')).toContainText('Takes a few minutes. You can keep working.');
+    await expect(add(page).locator('#add-steps')).toBeHidden();
+  });
+
+  test('setup shows its steps, time and log', async ({ page }) => {
+    await page.goto('/?setup=ok');
+    await openAdd(page);
+    await page.evaluate(() => { navigator.clipboard.writeText = async (v) => { window.__copied = v; }; });
+    // Each step's states, as they come (a step is active for a moment only).
+    await page.evaluate(() => {
+      window.__seen = {};
+      new MutationObserver((ms) => { for (const m of ms) if (m.target.matches?.('#add-steps .step')) {
+        const l = (window.__seen[m.target.dataset.step] ||= []);
+        const c = m.target.className.replace('step', '').trim();
+        if (c && l[l.length - 1] !== c) l.push(c);
+      } }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    });
+    await create(page, /This Mac/, 'Studio');
+    await expect(add(page).locator('#add-details input[name=name]')).toBeDisabled();
+    const steps = add(page).locator('#add-steps .step');
+    await expect(steps.first()).toHaveClass(/ok/);
+    await expect(steps.first().locator('.st')).toHaveText(/^\d+s$/);
+    await expect(add(page).locator('#add-progress')).not.toHaveAttribute('aria-valuenow', '0');
+    await expect(add(page).locator('#add-log')).toContainText('creating');
+    await expect(add(page).locator('#add-elapsed')).toHaveText(/\d+s/);
+    await expect(add(page).locator('#add-title')).toHaveText('Studio is ready', { timeout: 10000 });
+    for (const s of await steps.all()) { await expect(s).toHaveClass(/ok/); await expect(s.locator('.st')).toHaveText(/^\d+s$/); }
+    // Every step went active, then ok.
+    const seen = await page.evaluate(() => window.__seen);
+    const ids = await steps.evaluateAll((rows) => rows.map((r) => r.dataset.step));
+    for (const id of ids) expect(seen[id], id).toEqual(['active', 'ok']);
+    const p = add(page).locator('#add-progress');
+    await expect(p).toHaveAttribute('aria-valuenow', await p.getAttribute('aria-valuemax'));
+    await expect(add(page).locator('#add-steps')).toContainText('Install the engine');
+    await add(page).locator('#add-copy').click();
+    expect(await page.evaluate(() => window.__copied)).toContain('creating');
+    await expect(add(page).locator('#add-actions').getByRole('button', { name: 'Start a helper' })).toBeVisible();
+    await page.locator('#gh-switch').click();
+    await expect(page.locator('#gh-menu [role=menuitem][data-key]', { hasText: 'Studio' })).toHaveCount(1);
+  });
+
+  test('setup can be left and found again', async ({ page }) => {
+    await page.goto('/?setup=ok');
+    await openAdd(page);
+    await page.evaluate(() => { window.__slow = 1500; });
+    await create(page, /This Mac/, 'Studio');
+    await expect(add(page).locator('#add-steps .step.active')).toHaveCount(1, { timeout: 10000 });
+    await page.locator('.top-btn[data-view=helpers]').click();
+    await expect(add(page)).toBeHidden();
+    const item = page.locator('#foot-work button', { hasText: 'Setting up Studio' });
+    await expect(item).toBeVisible();
+    await page.waitForTimeout(600);
+    await item.click();
+    await expect(add(page)).toBeVisible();
+    await expect(add(page).locator('#add-steps .step.ok').first()).toBeVisible();
+    await expect(add(page).locator('#add-log')).toContainText('creating');
+    await expect(add(page).locator('#add-details input[name=name]')).toHaveValue('Studio');
+    await expect(add(page).locator('#add-details input[name=name]')).toBeDisabled();
+    // Add greenhouse from the switcher shows the running setup too.
+    await page.locator('.top-btn[data-view=map]').click();
+    await openAdd(page);
+    await expect(add(page).locator('#add-title')).toContainText('Studio');
+    await expect(add(page).locator('#add-details input[name=name]')).toBeDisabled();
+    await page.evaluate(() => { window.__slow = 0; });
+    await expect(add(page).locator('#add-title')).toHaveText('Studio is ready', { timeout: 20000 });
+    await expect(page.locator('#foot-work')).not.toContainText('Setting up');
+    expect(await page.evaluate(() => window.__calls.filter((c) => c.name === 'InstallLocal').length)).toBe(1);
+  });
+
+  test('a failed setup says why and can be tried again', async ({ page }) => {
+    await page.goto('/?setup=fail');
+    await openAdd(page);
+    await create(page, /Another computer/, 'Office box', { host: '192.168.1.20', user: 'ubuntu' });
+    await expect(add(page).locator('#add-title')).toHaveText('Setup stopped', { timeout: 10000 });
+    const bad = add(page).locator('#add-steps .step.error');
+    await expect(bad).toHaveCount(1);
+    await expect(bad).toHaveAttribute('data-step', 'runtime');
+    await expect(bad.locator('.sd')).not.toBeEmpty();
+    const d = add(page).locator('#add-details');
+    await expect(d.locator('input[name=name]')).toBeEnabled();
+    await expect(d.locator('input[name=name]')).toHaveValue('Office box');
+    await expect(d.locator('input[name=host]')).toHaveValue('192.168.1.20');
+    await add(page).locator('#add-actions').getByRole('button', { name: 'Try again' }).click();
+    await expect(add(page).locator('#add-steps .step.error')).toHaveCount(0);
+    await expect(d.locator('input[name=name]')).toBeDisabled();
+    await expect(add(page).locator('#add-title')).toHaveText('Setup stopped', { timeout: 10000 });
+    expect(await page.evaluate(() => window.__calls.filter((c) => c.name === 'Install').length)).toBe(2);
+  });
+
+  test('a first connection asks to trust the computer, in the page', async ({ page }) => {
+    await page.goto('/?setup=hostkey');
+    await openAdd(page);
+    await create(page, /Another computer/, 'Office', { host: '192.168.1.20', user: 'ubuntu' });
+    const trust = add(page).locator('#add-trust');
+    await expect(trust).toBeVisible({ timeout: 10000 });
+    await expect(trust).toContainText('SHA256:');
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+    await trust.getByRole('button', { name: 'Trust and continue' }).click();
+    await expect(add(page).locator('#add-title')).toHaveText('Office is ready', { timeout: 10000 });
+    await expect(trust).toBeHidden();
+  });
+
+  test('with no greenhouse the app opens on Add greenhouse', async ({ page }) => {
+    await page.goto('/?empty=1');
+    await expect(add(page)).toBeVisible();
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+    // Nowhere to go back to yet.
+    await expect(add(page).locator('.back')).toBeHidden();
+  });
+
+  test('a file someone sent you is added from the page', async ({ page }) => {
+    await page.goto('/');
+    await openAdd(page);
+    await add(page).locator('#add-where').getByRole('button', { name: /A file someone sent you/ }).click();
+    const left = add(page).locator('.add-left');
+    const row = left.locator('.kf-row', { hasText: 'oci' });
+    await expect(row).toContainText('100.111.238.30');
+    await expect(row.locator('input[type=checkbox]')).toBeChecked();
+    await row.locator('input[type=text]').fill('Oracle');
+    await left.getByRole('button', { name: 'Add greenhouse' }).click();
+    await expect(add(page).locator('.add-right')).toContainText('Connected as yuliya to Oracle');
+    await page.locator('#gh-switch').click();
+    await expect(page.locator('#gh-menu [role=menuitem][data-key]', { hasText: 'Oracle' })).toHaveCount(1);
   });
 });
