@@ -240,3 +240,35 @@ Runs tab leaves the greenhouse page; "Assistants" → "Sign-ins"; Settings
 loses its Greenhouses tab; projects are chips plus a column (no folders);
 leaving the setup page keeps setup running; the helpers table on Overview
 becomes a count line; the floating tray becomes the footer line.
+
+## Carried forward from phase 1 (found in review, not fixed)
+
+Phase 1 (the shell) is on main as of 2026-12-17. Known small gaps, each
+with the phase that should close it:
+
+- While "<Greenhouse> is not answering." shows, a tab click keeps the helper
+  open but nothing visible changes until it answers; leaving the Shell tab
+  then shows a blank pane. Redraw the tab bar in place or disable tabs.
+  (Phase 4)
+- Opening a helper whose greenhouse is already failing returns to the list.
+  (Phase 4)
+- Typing in search on another page while the last helper was on a terminal
+  tab opens and closes one stray terminal session; ⌘F from the list in
+  terminal mode does the same. Call `showList()` before `setView('helpers')`.
+  (Phase 4)
+- A native drag of selected chat text that ends without pointerup can hold
+  the pane's redraw until the next click or window blur (`panePressed`;
+  `listPressed` has the same exposure). (Phase 4)
+- A failed read of the greenhouses' computers (`readGardens`) is only logged.
+  (Phase 4)
+- Footer line: no progress bar and no Stop (`activity()` has no size or stop
+  hook); the "N more" menu is a static snapshot without the inline item.
+  (Phase 4)
+- `state.from` is an unbounded chain; ⌘, does not clear it. Harmless today.
+  (Phase 5, when pages and sheets multiply)
+- ⌥⌘↓ from the list steps past the helper just left. (Phase 3, with the new
+  list order)
+- Map still says "Also in your clusters" and shows the namespace · context
+  line; README has older Kubernetes words. (Phase 2 copy pass)
+- Not verified in the real macOS window (traffic-light clearance, window
+  drag on the top bar): only the web build was exercised.
