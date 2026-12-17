@@ -272,3 +272,12 @@ with the phase that should close it:
   line; README has older Kubernetes words. (Phase 2 copy pass)
 - Not verified in the real macOS window (traffic-light clearance, window
   drag on the top bar): only the web build was exercised.
+
+## Phase 2 calls (made while planning, 2026-12-17)
+
+- The Runs tab stays on the greenhouse page until phase 3 gives runs a row
+  and a page; removing it earlier would leave runs with no home.
+- No "Stop setup": nothing in the app can cancel a setup once started. The
+  page locks its fields and can be left instead.
+- Overview drops the helpers table but keeps the per-helper processor,
+  memory and workspace numbers in a folded block; they exist nowhere else.
