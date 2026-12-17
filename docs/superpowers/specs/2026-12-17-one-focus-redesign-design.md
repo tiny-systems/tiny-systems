@@ -310,3 +310,14 @@ Phase 2 (greenhouse page, Add greenhouse page, plain words) is on main as of
   content under another tab. (Phase 4)
 - With the Claude-account option, closing the sign-in dialog outright
   leaves only Later / Add another on the finished page. (Phase 5)
+
+## Phase 3 calls (made while planning, 2026-12-17)
+
+- No "Stop the run" and no "Clean up" on the run page: the app has nothing
+  that stops or removes a run. Needs Go.
+- New run stays today's dialog until phase 5; it is reached from + New.
+- The per-greenhouse header in the list goes, with its "+"; the usage
+  rings it carried move to the filter row. Searching across greenhouses
+  adds a Greenhouse column instead.
+- An in-row answer is offered only for a question with at most four short
+  options; anything longer opens the helper.
