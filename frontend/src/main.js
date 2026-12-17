@@ -5,7 +5,7 @@ import * as App from '../wailsjs/go/main/App.js';
 import { EventsOn, EventsOff, BrowserOpenURL, OnFileDrop } from '../wailsjs/runtime/runtime.js';
 import { glyph, mark, plantKind, STATE, helperName, nameHelpers, labelHelpers } from './plant.js';
 import { agentMark, AGENT_NAME } from './agents.js';
-import { tipParts, tipsReset } from './tips.js';
+import { tipParts, tipsReset, tipShown } from './tips.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -58,7 +58,6 @@ const el = (tag, cls, text) => {
 const REFRESH_MS = 2500;
 // tip is a section's help ? and the slot its card shows in (see tips.js).
 const tip = (id, changed) => tipParts(el, BrowserOpenURL, id, changed);
-let listTips = new Set(); // cards already in this drawing of the list
 
 // A click is never silent. Any button's onclick that returns a promise
 // disables the button at once (no double sends) and, if the work takes
@@ -193,7 +192,7 @@ new MutationObserver((muts) => {
 
 const state = {
   view: 'helpers',
-  focus: 'list',       // helpers view: the list fills the window, or one item (helper, channel, conversation on this Mac) does
+  focus: 'list',       // helpers view: the list fills the window, or one item (helper, conversation on this Mac) does
   macSel: null,        // a conversation on this Mac open in the pane: { dir, agent, name, recent }
   garden: null,        // key of the garden whose page is open, on the Gardens view
   gardenTab: 'overview', // that page's tab: overview | runs | people | assistants (Sign-ins) | internet | advanced
@@ -201,7 +200,11 @@ const state = {
   targets: [],
   fleets: {},          // garden key -> Fleet
   plans: {},           // garden key -> { at, list }: plan limits used
-  channels: {},        // garden key -> { channels, reason }
+  channels: {},        // garden key -> { channels, reason }: its projects (channels to the backend)
+  project: null,       // the project chip on show in the list (null: All)
+  projectBy: {},       // garden key -> its project chip, kept while the app runs
+  projectSel: null,    // { key, name }: the project whose page is open
+  readAt: {},          // garden key -> when its helpers were last read (ms)
   workspace: (() => { try { return localStorage.getItem('workspace') || ''; } catch { return ''; } })(), // the greenhouse the list shows
   search: { q: '', res: {}, asking: new Set() }, // conversations holding the search
   keep: { for: '', on: false, at: 0 }, // the selected helper's keep going switch
@@ -470,6 +473,7 @@ async function readFleet(t, key) {
   if (flipped) readGardens();
   if (!f.error) {
     answered.add(key);
+    state.readAt[key] = Date.now();
     rememberCount(key, (f.rows || []).length);
     loadPlans(t);
     loadChannels(t);
@@ -478,7 +482,7 @@ async function readFleet(t, key) {
   await shown(key);
 }
 
-// loadChannels reads a greenhouse's channels alongside its helpers.
+// loadChannels reads a greenhouse's projects alongside its helpers.
 function loadChannels(t) {
   const key = keyOf(t);
   return App.Channels(t).then((res) => {
@@ -494,7 +498,7 @@ function workspaceTarget() {
 }
 
 // needsRuntimeUpdate says a greenhouse's runtime predates something this
-// app uses (channels, requests) or is behind its release. It shows as a
+// app uses (projects, requests) or is behind its release. It shows as a
 // small mark on the greenhouse page button and its Advanced tab; the update
 // itself is there, under Greenhouse runtime.
 function needsRuntimeUpdate(key) {
@@ -652,7 +656,7 @@ function allGreenhouses() {
 function markFrom() {
   state.from = {
     view: state.view, garden: state.garden, tab: state.gardenTab, focus: state.focus, workspace: state.workspace,
-    sel: state.sel && { ...state.sel }, chanSel: state.chanSel, macSel: state.macSel, mode: state.mode, from: state.from,
+    sel: state.sel && { ...state.sel }, projectSel: state.projectSel, macSel: state.macSel, mode: state.mode, from: state.from,
   };
 }
 
@@ -669,15 +673,17 @@ function goBack() {
       state.gardenTab = f.tab || 'overview';
       return setView('gardens');
     }
+  } else if (f?.view === 'project') {
+    state.projectSel = f.projectSel;
+    return setView('project');
   } else if (f && f.view !== 'helpers') {
     return setView(f.view);
   } else if (f?.focus === 'item' && itemThere(f)) {
     // Its greenhouse is the one on show again, as it was.
     if (f.workspace !== state.workspace && targetOf(f.workspace)) pickWorkspace(targetOf(f.workspace));
     const same = state.sel?.key === f.sel?.key && state.sel?.name === f.sel?.name;
-    if (f.chanSel || f.macSel || same) {
+    if (f.macSel || same) {
       state.sel = f.sel;
-      state.chanSel = f.chanSel;
       state.macSel = f.macSel;
       showItem();
       return setView('helpers');
@@ -691,11 +697,9 @@ function goBack() {
 }
 
 // itemThere says the item a place had open is still there, as far as the
-// app knows: a channel or helper in a greenhouse still known, a helper
-// still in it (one whose greenhouse isn't answering is taken to be), a
-// conversation on this Mac.
+// app knows: a helper still in its greenhouse (one whose greenhouse
+// isn't answering is taken to be), a conversation on this Mac.
 function itemThere(f) {
-  if (f.chanSel) return !!targetOf(f.chanSel.slice(0, f.chanSel.lastIndexOf('#')));
   if (f.macSel) return true;
   return !!f.sel && helperThere(f.sel);
 }
@@ -782,6 +786,7 @@ function switcherMenu(anchor) {
     pickWorkspace(t);
     if (onPage) openGarden(t, state.gardenTab);
     else if (state.view === 'helpers') showList();
+    else if (state.view === 'project') goToList(t); // its page belongs to the old greenhouse
     renderTop();
   };
   draw();
@@ -835,8 +840,12 @@ function readGardens() {
 function pickWorkspace(t) {
   if (!t) return;
   const key = keyOf(t);
-  // What the pane shows belongs to the old greenhouse; let it go.
-  if (state.chanSel && !state.chanSel.startsWith(key + '#')) { state.chanSel = null; renderPane(); }
+  // Each greenhouse keeps its own project chip while the app runs.
+  const was = keyOf(workspaceTarget() || {});
+  if (key !== was) {
+    state.projectBy[was] = state.project;
+    state.project = state.projectBy[key] || null;
+  }
   state.workspace = key;
   try { localStorage.setItem('workspace', state.workspace); } catch { /* private window */ }
   renderList();
@@ -992,72 +1001,46 @@ function skeletonRows(key, t) {
 function renderList() {
   syncPhase();
   renderTop();
-  listTips = new Set();
   const rows = allRows();
   const q = state.query.toLowerCase();
   const show = rows.filter((r) => (!q || `${helperName(r.name)} ${r.title} ${r.task} ${r.activity}`.toLowerCase().includes(q)));
   const box = $('#rows');
   const out = [];
-  // Without a search the list is one greenhouse, the workspace; a search
-  // looks through every greenhouse.
+  // Without a search the list is one greenhouse, the workspace, filtered
+  // by its project chip; a search looks through every greenhouse.
   const ws = workspaceTarget();
+  if (ws) dropGoneProject(keyOf(ws));
+  renderFilters();
+  let told = false; // the filter row says why the list is empty
   for (const t of state.targets) {
     const key = keyOf(t);
     if (!q && ws && key !== keyOf(ws)) continue;
     const f = state.fleets[key];
-    const mine = show.filter((r) => r.key === key);
+    let mine = show.filter((r) => r.key === key);
     if (!mine.length && q) continue;
-    // Every garden header says the same three things in the same places:
-    // reachable or not, its name with what's in it, and + on the right.
-    const n = (f?.rows || []).length;
-    const asleep = !!f?.error;
-    const empty = f && !asleep && !n;
-    const g = el('div', 'group' + (empty ? ' empty' : '') + (asleep ? ' asleep' : '') + (q ? '' : ' ws'));
-    // The dot breathes while the garden is being asked: connecting the
-    // first time, or trying again to reach one that was asleep.
-    const asking = inflight.has(key) && (!f || asleep);
-    const dot = el('span', 'gdot' + (asleep ? ' asleep' : !f ? ' wait' : '') + (asking ? ' asking' : ''));
-    const gn = el('span', 'gn');
-    // Only states that need saying: the rows already show how many.
-    const meta = !f ? (q ? 'connecting…' : '') : asleep ? (asking ? 'trying again…' : 'asleep') : empty ? 'empty' : '';
-    gn.append(el('b', '', gardenName(t)));
-    if (meta) gn.append(el('span', 'gm', meta));
-    gn.classList.add('golink');
-    gn.title = `Open ${gardenName(t)}`;
-    gn.onclick = () => openGarden(t);
-    g.append(dot, gn);
-    if (f && !asleep) {
-      for (const p of state.plans[key]?.list || []) { const ring = planRing(p); if (ring) g.append(ring); }
-      const add = el('button', 'gadd');
-      add.setAttribute('aria-label', `New in ${gardenName(t)}`);
-      add.setAttribute('aria-haspopup', 'menu');
-      add.title = `New helper or run in ${gardenName(t)}`;
-      add.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-      add.onclick = (e) => { e.stopPropagation(); newMenu(e.currentTarget, t); };
-      g.append(add);
-    }
-    out.push(g);
+    // A search spans greenhouses: each one's results under its name. The
+    // greenhouse on show needs no header; the top bar names it.
+    if (q) out.push(searchHead(t, f));
+    else if (!f || f.error) told = true;
     // Not heard from yet: placeholder rows, as many as it had last time,
     // so its helpers don't drop in out of nowhere seconds later.
     if (!f && !q) out.push(...skeletonRows(key, t));
+    if (!q && state.project) {
+      const byName = new Map((f?.rows || []).map((r) => [r.name, r]));
+      mine = mine.filter((r) => projectOf(r, byName) === state.project);
+    }
     const kids = {};
     for (const r of f?.rows || []) if (r.parent) kids[r.parent] = (kids[r.parent] || 0) + 1;
-    const helperRows = (list) => {
-      const els = [];
-      for (const r of needsYouFirst(list)) {
-        if (r.parent && !q && state.collapsed.has(`${key}/${r.parent}`) && list.some((p) => p.name === r.parent)) continue;
-        els.push(rowEl(r, kids[r.name] || 0));
-      }
-      return els;
-    };
-    if (q || !f || asleep) { out.push(...helperRows(mine)); continue; }
-    out.push(...channelSections(t, mine, helperRows));
+    for (const r of needsYouFirst(mine)) {
+      if (r.parent && !q && state.collapsed.has(`${key}/${r.parent}`) && mine.some((p) => p.name === r.parent)) continue;
+      out.push(rowEl(r, kids[r.name] || 0));
+    }
   }
   const found = searchEls();
   // The first helper starts here, on the list's own page.
   const wsf = ws && state.fleets[keyOf(ws)];
   if (!q && !rows.length && (!ws || (wsf && !wsf.error))) out.push(firstRunEl());
-  else if (!out.length && !found.length) out.push(el('div', 'list-empty', q ? 'No helpers match.' : 'No helpers yet. Press + to start one.'));
+  else if (!out.length && !found.length && !told) out.push(el('div', 'list-empty', q ? 'No helpers match.' : state.project ? `No helpers in ${state.project} yet.` : 'No helpers yet. Press New to start one.'));
   out.push(...found);
   // Previous, next and Next that needs you walk the helpers as listed here.
   listOrder = out.filter((b) => b.classList?.contains('row') && b.dataset.id).map((b) => b.dataset.id);
@@ -1091,7 +1074,7 @@ function firstRunEl() {
 }
 
 /* One thing at a time: the list fills the window, or one item does (a
-   helper, a channel, a conversation on this Mac). Back returns to the list
+   helper, a conversation on this Mac). Back returns to the list
    where it was scrolled to. */
 let listOrder = []; // `${key}/${name}` of each helper row the list shows, in order
 let listScroll = 0;
@@ -1233,264 +1216,338 @@ window.addEventListener('pointerup', releasePane, true);
 window.addEventListener('pointercancel', releasePane, true);
 window.addEventListener('blur', releasePane);
 
-// channelSections is a greenhouse's list: its channels, each with its
-// helpers under it, then Direct, the helpers with no channel. A helper
-// born of another sits with its parent.
-function channelSections(t, mine, helperRows) {
-  const key = keyOf(t);
+// projectOf is the project a helper is listed under: its own, else its
+// parent's (and so on up). rows are its greenhouse's rows, or a Map of
+// them by name. '' for none.
+function projectOf(r, rows) {
+  const byName = rows instanceof Map ? rows : new Map((rows || []).map((x) => [x.name, x]));
+  for (let x = r, i = 0; x && i < 8; x = x.parent ? byName.get(x.parent) : null, i++) if (x.channel) return x.channel;
+  return '';
+}
+
+// liveProjects are a greenhouse's projects not archived, once read; null
+// while they haven't been, or when its runtime has none.
+function liveProjects(key) {
   const ch = state.channels[key];
-  const live = (ch?.channels || []).filter((c) => !c.archived);
-  const byName = Object.fromEntries(mine.map((r) => [r.name, r]));
-  const home = (r, seen = 0) => r.channel || (r.parent && byName[r.parent] && seen < 8 ? home(byName[r.parent], seen + 1) : '');
-  const out = [];
-  // A runtime too old for channels is marked on the greenhouse page button
-  // and Advanced tab (needsRuntimeUpdate), never in the list.
-  if (ch?.reason) {
-    // nothing here
-  } else if (ch?.channels?.length) {
-    const head = el('div', 'chan-head');
-    const [q, slot] = listTip('channels');
-    const label = el('span', 'chan-label', 'Channels');
-    if (q) label.append(q);
-    head.append(label);
-    const add = el('button', 'chan-add');
-    add.setAttribute('aria-label', 'New channel');
-    add.title = 'New channel';
-    add.innerHTML = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-    add.onclick = (e) => { e.stopPropagation(); return openChannelNew(t); };
-    head.append(add);
-    if (slot) head.append(slot);
-    out.push(head);
-  }
-  const placed = new Set();
-  for (const c of live) {
-    const rows = mine.filter((r) => home(r) === c.name);
-    rows.forEach((r) => placed.add(r.name));
-    out.push(chanRow(t, c, rows.length, rows.some(needsYou)));
-    if (!state.collapsed.has(`${key}#${c.name}`)) out.push(...helperRows(rows));
-  }
-  const archived = (ch?.channels || []).filter((c) => c.archived);
-  if (archived.length) {
-    const tog = el('button', 'chan-archived', `${state.showArchived ? 'Hide' : 'Show'} archived (${archived.length})`);
-    tog.type = 'button';
-    tog.onclick = () => { state.showArchived = !state.showArchived; renderList(); };
-    out.push(tog);
-    if (state.showArchived) for (const c of archived) out.push(chanRow(t, c, 0));
-  }
-  const direct = mine.filter((r) => !placed.has(r.name));
-  if (live.length || ch?.channels?.length) {
-    const head = el('div', 'chan-head');
-    const [q, slot] = listTip('direct');
-    const label = el('span', 'chan-label', 'Direct');
-    if (q) label.append(q);
-    head.append(label);
-    if (slot) head.append(slot);
-    out.push(head);
-  }
-  out.push(...helperRows(direct));
-  // No channels yet: the helpers stand alone, and one quiet row offers
-  // the first channel.
-  if (ch && !ch.reason && !ch.channels?.length) {
-    const b = el('button', 'chan-start');
-    b.type = 'button';
-    b.innerHTML = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-    b.append('New channel');
-    b.title = 'Group helpers by project, each channel with a topic its helpers read first';
-    b.onclick = () => openChannelNew(t);
-    out.push(b);
-  }
-  return out;
+  if (!ch || ch.reason) return null;
+  return (ch.channels || []).filter((c) => !c.archived);
 }
 
-// listTip is a list section's help, once per drawing of the list: with
-// several greenhouses showing, only the first one's Channels has it.
-function listTip(id) {
-  if (listTips.has(id)) return [null, null];
-  listTips.add(id);
-  return tip(id);
+// dropGoneProject puts the filter back on All when the project it shows
+// has gone (archived, or not there any more) once its greenhouse's
+// projects have been read.
+function dropGoneProject(key) {
+  if (!state.project) return;
+  const ch = state.channels[key];
+  if (!ch) return;
+  if (ch.reason || !(ch.channels || []).some((c) => !c.archived && c.name === state.project)) state.project = null;
 }
 
-// openChannel shows a channel in the pane: its topic and its helpers.
-function openChannel(t, name) {
-  closeTerminal();
-  state.chanSel = `${keyOf(t)}#${name}`;
-  state.macSel = null;
-  setView('helpers');
-  showItem();
-  renderList();
-  renderPane();
+// ghMeta is how a greenhouse the list can't show yet stands: its dot and
+// a word, as its header used to say it.
+function ghMeta(t, f) {
+  const key = keyOf(t);
+  const asleep = !!f?.error;
+  // The dot breathes while it's being asked: connecting the first time,
+  // or trying again to reach one that was asleep.
+  const asking = inflight.has(key) && (!f || asleep);
+  const dot = 'gdot' + (asleep ? ' asleep' : !f ? ' wait' : '') + (asking ? ' asking' : '');
+  const meta = !f ? 'connecting…' : asleep ? (asking ? 'trying again…' : 'asleep') : '';
+  return { dot, meta, asleep };
 }
 
-function renderChannelPane(body) {
-  const [key, name] = [state.chanSel.slice(0, state.chanSel.lastIndexOf('#')), state.chanSel.slice(state.chanSel.lastIndexOf('#') + 1)];
-  const t = targetOf(key);
-  const c = (state.channels[key]?.channels || []).find((x) => x.name === name);
-  body.dataset.for = state.chanSel;
-  body.dataset.kind = 'chan';
-  if (!t || !c) {
-    const e = el('div', 'pane-empty');
-    e.append(el('p', '', 'This channel is gone.'), backBtn());
-    body.replaceChildren(e);
+// searchHead tells greenhouses apart while a search spans them: its dot,
+// its name (which opens its page) and how it stands.
+function searchHead(t, f) {
+  const { dot, meta, asleep } = ghMeta(t, f);
+  const g = el('div', 'group' + (asleep ? ' asleep' : ''));
+  const gn = el('span', 'gn golink');
+  gn.append(el('b', '', gardenName(t)));
+  if (meta) gn.append(el('span', 'gm', meta));
+  gn.title = `Open ${gardenName(t)}`;
+  gn.onclick = () => openGarden(t);
+  g.append(el('span', dot), gn);
+  return g;
+}
+
+/* The filter row: All, a chip per project with its helpers, Brief beside
+   the one on show, + Project; at its right end the plan rings, how fresh
+   the list is, and Read again. It is updated in place, and holds while a
+   press on it is under way, so a chip under the pointer stays the same
+   element through the list's redraws. */
+const filterEls = new Map(); // id -> element, kept across redraws
+let filtersPressed = false, filtersPending = false;
+let filterTip = null; // { b, slot }: the projects card's ? and its slot
+const PLUS_SVG = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+
+function filterEl(id, make) {
+  if (!filterEls.has(id)) filterEls.set(id, make());
+  return filterEls.get(id);
+}
+
+// projectChip is All ('') or a project's chip, with how many helpers it lists.
+function projectChip(name, n, hint) {
+  const b = filterEl(`chip:${name}`, () => {
+    const c = el('button', 'chip');
+    c.type = 'button';
+    c.dataset.project = name;
+    c.onclick = () => { state.project = c.dataset.project || null; renderList(); };
+    return c;
+  });
+  const sig = `${n}`;
+  if (b.dataset.sig !== sig) {
+    b.dataset.sig = sig;
+    b.replaceChildren(el('span', 'chip-name', name || 'All'), ' ', el('span', 'chip-n', String(n)));
+  }
+  b.setAttribute('aria-pressed', String((state.project || '') === name));
+  const title = name ? (hint ? `${name}: ${hint}` : `Only ${name}’s helpers`) : 'Every helper in this greenhouse';
+  setTitle(b, title);
+  return b;
+}
+
+function renderFilters() {
+  if (filtersPressed) { filtersPending = true; return; }
+  const q = state.query.toLowerCase();
+  const ws = workspaceTarget();
+  const key = ws ? keyOf(ws) : '';
+  const f = ws && state.fleets[key];
+  const ok = !!f && !f.error;
+  const live = ok ? liveProjects(key) : null;
+  const items = [];
+  if (ok && !q) {
+    const all = f.rows || [];
+    const byName = new Map(all.map((r) => [r.name, r]));
+    items.push(projectChip('', all.length));
+    for (const c of live || []) {
+      items.push(projectChip(c.name, all.filter((r) => projectOf(r, byName) === c.name).length, c.title));
+      if (state.project === c.name) {
+        const brief = filterEl('brief', () => {
+          const b = el('button', 'btn small ghost filter-brief', 'Brief');
+          b.id = 'filter-brief';
+          b.type = 'button';
+          b.onclick = () => { const t = workspaceTarget(); if (t && state.project) openProject(t, state.project); };
+          return b;
+        });
+        setTitle(brief, `Open ${c.name}: its topic and brief, New helper here, Archive`);
+        items.push(brief);
+      }
+    }
+    if (live) {
+      items.push(filterEl('new', () => {
+        const b = el('button', 'chip add');
+        b.id = 'filter-new';
+        b.type = 'button';
+        b.title = 'New project: helpers started in it read its brief first';
+        b.innerHTML = PLUS_SVG;
+        b.append('Project');
+        b.onclick = () => { const t = workspaceTarget(); if (t) openProjectNew(t); };
+        return b;
+      }));
+      const archived = (state.channels[key].channels || []).filter((c) => c.archived);
+      if (archived.length) {
+        const b = filterEl('archived', () => {
+          const a = el('button', 'chip quiet');
+          a.id = 'filter-archived';
+          a.type = 'button';
+          a.setAttribute('aria-haspopup', 'menu');
+          a.onclick = (e) => {
+            e.stopPropagation();
+            const t = workspaceTarget();
+            const gone = t ? (state.channels[keyOf(t)]?.channels || []).filter((c) => c.archived) : [];
+            openMenu(a, gone.map((c) => [c.name, '', () => openProject(t, c.name)]));
+          };
+          return a;
+        });
+        const label = `Archived ${archived.length}`;
+        if (b.textContent !== label) b.textContent = label;
+        setTitle(b, 'Archived projects: open one to bring it back');
+        items.push(b);
+      }
+      // The card that says what a project is: its ? here, the card under the row.
+      if (!filterTip || !!filterTip.slot.firstChild !== tipShown('projects')) {
+        const [b, slot] = tip('projects');
+        filterTip = { b, slot };
+        $('#filter-tip').replaceChildren(slot);
+      }
+      items.push(filterTip.b);
+    }
+  }
+  const chips = $('#chips');
+  const cur = chips.children;
+  if (cur.length !== items.length || items.some((e, i) => cur[i] !== e)) chips.replaceChildren(...items);
+  chips.hidden = !items.length;
+  $('#filter-tip').hidden = !(items.length && live);
+  // Not read yet, asleep or unreachable: the row says so where the chips go.
+  const st = $('#filter-state');
+  const m = ws && !q && !ok ? ghMeta(ws, f) : null;
+  const sig = m ? `${m.dot}|${m.meta}|${gardenName(ws)}` : '';
+  if (st.dataset.sig !== sig) {
+    st.dataset.sig = sig;
+    st.replaceChildren(...(m ? [el('span', m.dot), el('b', '', gardenName(ws)), el('span', 'gm', m.meta)] : []));
+  }
+  st.hidden = !m;
+  // The plan rings of the greenhouse on show, before how fresh it is.
+  const plans = $('#filter-plans');
+  const list = ok ? state.plans[key]?.list || [] : [];
+  const psig = `${key}|${JSON.stringify(list)}|${Math.floor(Date.now() / 60000)}`;
+  if (plans.dataset.sig !== psig) {
+    plans.dataset.sig = psig;
+    plans.replaceChildren(...list.map(planRing).filter(Boolean));
+  }
+  const read = $('#list-read');
+  const at = ok && state.readAt[key];
+  if (at) { read.dataset.at = String(at); read.textContent = readAgo(at); } else { delete read.dataset.at; read.textContent = ''; }
+  const again = $('#list-reread');
+  again.hidden = !ws;
+  if (ws) setTitle(again, `Read ${gardenName(ws)}’s helpers and projects again`);
+}
+$('#list-reread').onclick = () => {
+  const t = workspaceTarget();
+  if (!t) return undefined;
+  return run(null, () => Promise.all([askFleet(t), loadChannels(t)]));
+};
+$('#filters').addEventListener('pointerdown', () => { filtersPressed = true; });
+const releaseFilters = () => {
+  if (!filtersPressed) return;
+  filtersPressed = false;
+  setTimeout(() => { if (filtersPending && !filtersPressed) { filtersPending = false; renderFilters(); } }, 0);
+};
+window.addEventListener('pointerup', releaseFilters, true);
+window.addEventListener('pointercancel', releaseFilters, true);
+window.addEventListener('blur', releaseFilters);
+
+/* A project's page: one sub-bar (Back, its name, New helper here,
+   Archive), then its topic and brief to edit. It is drawn when it opens
+   and after its own changes, never under someone typing. */
+function openProject(t, name) {
+  if (state.view !== 'project') markFrom();
+  closeSwitcher();
+  state.projectSel = { key: keyOf(t), name };
+  setView('project');
+}
+
+function renderProject() {
+  const box = $('#project-view');
+  const sel = state.projectSel;
+  const t = sel && targetOf(sel.key);
+  const c = t && (state.channels[sel.key]?.channels || []).find((x) => x.name === sel.name);
+  const bar = el('header', 'gp-bar');
+  bar.append(pageBack());
+  if (!c) {
+    const body = el('div', 'pv-body');
+    body.append(el('p', 'hint', 'This project is gone.'));
+    box.replaceChildren(bar, body);
     return;
   }
-  // Don't redraw under someone editing the topic.
-  if (body.querySelector('.chan-pane') && document.activeElement?.closest('.chan-pane textarea')) return;
-  const pane = el('div', 'chan-pane');
-  const head = el('header', 'chan-top');
-  const [q, slot] = tip('channel');
-  head.append(backBtn(), el('h2', '', '#' + c.name), el('span', 'hint', c.title || ''));
-  if (c.archived) head.append(el('span', 'chan-tag', 'archived'));
-  head.append(el('span', 'chan-fill'));
-  pane.append(head, slot);
-  // The topic reads as text; Edit topic opens it for editing.
-  const editing = state.chanEdit === state.chanSel || !c.topic;
-  const topicBox = el('section', 'chan-topic-box');
-  if (!editing) {
-    const top = el('div', 'chan-topic-head');
-    const edit = el('button', 'linkish', 'Edit topic');
-    edit.type = 'button';
-    edit.onclick = () => { state.chanEdit = state.chanSel; renderPane(); requestAnimationFrame(() => $('.chan-pane textarea')?.focus()); };
-    top.append(el('span', 'chan-label', 'Topic'), edit);
-    topicBox.append(top, el('p', 'chan-topic-text', c.topic));
-  } else {
-    const form = el('form', 'chan-topic');
-    const ta = el('textarea');
-    ta.name = 'topic';
-    ta.rows = 4;
-    ta.value = c.topic || '';
-    ta.placeholder = 'What this channel is for: the project, the repo, the conventions. Every helper started here reads it first.';
-    const count = el('span', 'hint');
-    const save = el('button', 'btn small primary', 'Save topic');
-    save.type = 'submit';
-    const sync = () => {
-      const n = ta.value.length;
-      count.textContent = n > 4000 ? `${n} of 4000 characters: too long` : `${n} of 4000`;
-      count.classList.toggle('warn', n > 4000);
-      save.disabled = n > 4000 || ta.value === (c.topic || '');
-    };
-    ta.oninput = sync;
-    sync();
-    form.onsubmit = async (e) => {
-      e.preventDefault();
-      try {
-        await App.UpdateChannel(t, c.name, c.title || '', ta.value.trim());
-        c.topic = ta.value.trim();
-        state.chanEdit = null;
-        toast('Topic saved');
-        ta.blur();
-        await loadChannels(t);
-        renderPane();
-      } catch (err) { toast(friendly(err), true); sync(); }
-    };
-    const l = el('label', 'field');
-    l.append('Topic', ta);
-    const btns = [save, count];
-    if (c.topic) {
-      const cancel = el('button', 'btn small ghost', 'Cancel');
-      cancel.type = 'button';
-      cancel.onclick = () => { state.chanEdit = null; renderPane(); };
-      btns.splice(1, 0, cancel);
-    }
-    form.append(l, gsRow(...btns));
-    topicBox.append(form);
-  }
-  pane.append(topicBox);
-  const rows = allRows().filter((r) => r.key === key && r.channel === c.name);
-  const list = el('section', 'chan-helpers');
-  list.append(el('div', 'chan-label', rows.length ? `Helpers · ${rows.length}` : 'No helpers here yet'));
-  for (const r of rows) {
-    const b = el('button', 'chan-helper');
-    b.type = 'button';
-    const k = plantKind(r);
-    b.append(el('span', `chan-dot ${k}`), el('b', '', helperName(r.name)), el('span', `chan-st ${k}`, STATE[k] || ''), el('span', 'hint', r.title || ''));
-    b.onclick = () => select(key, r.name);
-    list.append(b);
-  }
-  pane.append(list);
-  const acts = [];
-  if (!c.archived) acts.push(gsBtn('New helper here', () => openNew(t, c.name), 'btn small primary'));
-  acts.push(gsBtn(c.archived ? 'Unarchive' : 'Archive', async () => {
+  const name = el('h1', 'gp-name', c.name);
+  name.title = c.name;
+  const [q, slot] = tip('project');
+  bar.append(name);
+  if (c.archived) bar.append(el('span', 'pill off', 'Archived'));
+  bar.append(q, el('span', 'gp-bar-fill'));
+  if (!c.archived) bar.append(gsBtn('New helper here', () => openNew(t, c.name), 'btn small primary'));
+  bar.append(gsBtn(c.archived ? 'Unarchive' : 'Archive', () => archiveProject(t, c)));
+  const form = el('form', 'pv-form');
+  const topic = el('input');
+  topic.name = 'title';
+  topic.maxLength = 80;
+  topic.autocomplete = 'off';
+  topic.value = c.title || '';
+  topic.placeholder = 'One line, e.g. The marketing site';
+  const brief = el('textarea');
+  brief.name = 'topic';
+  brief.rows = 10;
+  brief.value = c.topic || '';
+  brief.placeholder = 'What this project is: the repo, the conventions, what done means. Every helper started here reads it first.';
+  const count = el('span', 'hint');
+  const save = el('button', 'btn small primary', 'Save');
+  save.type = 'submit';
+  const sync = () => {
+    const n = brief.value.length;
+    count.textContent = n > 4000 ? `${n} of 4000 characters: too long` : `${n} of 4000`;
+    count.classList.toggle('warn', n > 4000);
+    save.disabled = n > 4000 || (brief.value === (c.topic || '') && topic.value === (c.title || ''));
+  };
+  topic.oninput = brief.oninput = sync;
+  sync();
+  form.onsubmit = async (e) => {
+    e.preventDefault();
     try {
-      await App.ArchiveChannel(t, c.name, !c.archived);
-      toast(c.archived ? `#${c.name} is back` : `#${c.name} archived; nothing was deleted`);
+      await App.UpdateChannel(t, c.name, topic.value.trim(), brief.value.trim());
+      toast(`${c.name} saved`);
       await loadChannels(t);
-      renderPane();
+      if (state.view === 'project' && state.projectSel === sel) renderProject();
     } catch (err) { toast(friendly(err), true); }
-  }));
-  // Actions sit in the header, beside the name.
-  head.append(gsRow(...acts), q);
-  body.replaceChildren(pane);
+  };
+  const field = (label, input) => { const l = el('label', 'field'); l.append(label, input); return l; };
+  form.append(
+    field('Topic', topic),
+    field('Brief', brief),
+    el('p', 'hint pv-hint', 'A helper reads the brief once, when it starts here. Helpers already in the project keep the one they read.'),
+    gsRow(save, count));
+  const body = el('div', 'pv-body');
+  body.append(slot, form);
+  box.replaceChildren(bar, body);
 }
 
-// openChannelNew asks for a new channel's name, title and topic.
+// archiveProject archives a project (back to the list, on All) or brings
+// an archived one back (its page, live again). Nothing is deleted.
+async function archiveProject(t, c) {
+  const archiving = !c.archived;
+  try {
+    await App.ArchiveChannel(t, c.name, archiving);
+    toast(archiving ? `${c.name} archived; nothing was deleted` : `${c.name} is back`);
+    await loadChannels(t);
+  } catch (err) { toast(friendly(err), true); return; }
+  if (state.view !== 'project' || state.projectSel?.name !== c.name) return;
+  if (archiving) {
+    if (state.project === c.name) state.project = null;
+    goToList(t);
+  } else renderProject();
+}
+
+// openProjectNew asks for a new project's name; its topic and brief are
+// written on its page.
 const CHANNEL_NAME = /^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$/;
-function openChannelNew(t) {
+function openProjectNew(t) {
   const d = $('#chan-dialog');
-  const form = el('form', 'chan-new');
-  form.append(el('h2', '', `New channel in ${gardenName(t)}`));
+  const form = el('form', 'proj-form');
+  form.append(el('h2', '', `New project in ${gardenName(t)}`));
   const name = el('input');
   name.name = 'name'; name.required = true; name.placeholder = 'website'; name.autocomplete = 'off'; name.spellcheck = false;
   const nameHint = el('span', 'hint', 'Lowercase letters, digits and dashes, at most 40.');
-  const title = el('input');
-  title.name = 'title'; title.placeholder = 'optional, e.g. Website'; title.maxLength = 80;
-  const topic = el('textarea');
-  topic.name = 'topic'; topic.rows = 4; topic.placeholder = 'What this channel is for. Every helper started here reads it first.';
-  const topicHint = el('span', 'hint', '');
-  const go = el('button', 'btn small primary', 'Create channel');
+  const go = el('button', 'btn small primary', 'Create project');
   go.type = 'submit';
   const sync = () => {
     const v = name.value.trim();
     const okName = CHANNEL_NAME.test(v);
     nameHint.classList.toggle('warn', !!v && !okName);
     nameHint.textContent = v && !okName ? 'Use lowercase letters, digits and dashes (not at either end), at most 40.' : 'Lowercase letters, digits and dashes, at most 40.';
-    const long = topic.value.length > 4000;
-    topicHint.textContent = long ? `${topic.value.length} of 4000 characters: too long` : '';
-    topicHint.classList.toggle('warn', long);
-    go.disabled = !okName || long;
+    go.disabled = !okName;
   };
-  name.oninput = topic.oninput = sync;
-  const f = (label, input, hint) => { const l = el('label', 'field'); l.append(label, input); if (hint) l.append(hint); return l; };
-  form.append(f('Name', name, nameHint), f('Title', title), f('Topic', topic, topicHint), gsRow(go, gsBtn('Cancel', () => dismiss(d))));
+  name.oninput = sync;
+  const l = el('label', 'field');
+  l.append('Name', name, nameHint);
+  form.append(l, el('p', 'hint', 'Its topic and brief go on its page: Brief, beside its chip.'), gsRow(go, gsBtn('Cancel', () => dismiss(d))));
   form.onsubmit = async (e) => {
     e.preventDefault();
-    go.disabled = true;
     const n = name.value.trim();
     try {
-      await App.CreateChannel(t, n, title.value.trim(), topic.value.trim());
+      await App.CreateChannel(t, n, '', '');
       d.close();
-      toast(`#${n} created`);
+      toast(`${n} created`);
       await loadChannels(t);
       pickWorkspace(t);
-      openChannel(t, n);
+      state.project = n;
+      if (state.view !== 'helpers') { state.from = null; setView('helpers'); }
+      showList();
+      renderList();
     } catch (err) { toast(friendly(err), true); sync(); }
   };
   sync();
   $('#chan-body').replaceChildren(form);
   openModal(d);
   name.focus();
-}
-
-// chanRow is a channel in the list: its name and how many helpers call it
-// home. Clicking opens it; the arrow folds its helpers away.
-function chanRow(t, c, n, asking = false) {
-  const key = keyOf(t);
-  const id = `${key}#${c.name}`;
-  const folded = state.collapsed.has(id);
-  const b = el('div', 'chan' + (state.chanSel === id ? ' on' : '') + (asking ? ' ask' : ''));
-  b.dataset.id = id;
-  b.dataset.kind = 'chan';
-  b.setAttribute('role', 'button');
-  b.tabIndex = 0;
-  const fold = el('button', 'chan-fold' + (folded ? ' folded' : ''));
-  fold.setAttribute('aria-label', folded ? `Show #${c.name}'s helpers` : `Hide #${c.name}'s helpers`);
-  fold.append(caret());
-  fold.onclick = (e) => { e.stopPropagation(); if (folded) state.collapsed.delete(id); else state.collapsed.add(id); renderList(); };
-  b.append(fold, el('span', 'chan-hash', '#'), el('span', 'chan-name', c.name), el('span', 'chan-n', n ? String(n) : ''));
-  if (c.title) b.title = c.title;
-  if (asking) b.title = `${c.title ? c.title + ': ' : ''}a helper here needs you`;
-  b.onclick = () => openChannel(t, c.name);
-  b.onkeydown = (e) => { if (e.key === 'Enter') openChannel(t, c.name); };
-  return b;
 }
 
 // searchConversations asks every garden that answers for helpers whose
@@ -1654,7 +1711,7 @@ function select(key, name, mode = 'chat') {
   // The helper already open, in the same tab: nothing to load again (the
   // refresh keeps it current), and a second click mustn't start a second
   // read on top of the first.
-  if (state.sel?.key === key && state.sel?.name === name && state.mode === mode && !state.macSel && !state.chanSel && state.view === 'helpers') {
+  if (state.sel?.key === key && state.sel?.name === name && state.mode === mode && !state.macSel && state.view === 'helpers') {
     if (state.focus !== 'item') { showItem(); renderPane(); }
     return;
   }
@@ -1662,7 +1719,6 @@ function select(key, name, mode = 'chat') {
   if (state.term && (state.term.key !== key || state.term.name !== name || state.term.kind !== mode)) closeTerminal();
   state.sel = { key, name };
   state.macSel = null;
-  state.chanSel = null;
   // The list shows one greenhouse: opening a helper elsewhere (a question,
   // the map, a new helper, a search) switches to its greenhouse so its row
   // is there when you go back.
@@ -1722,7 +1778,6 @@ let macView = { for: '', v: null, err: '' };
 function openMac(m) {
   closeTerminal();
   state.sel = null;
-  state.chanSel = null;
   state.macSel = { dir: m.dir, agent: m.agent || 'claude', name: m.name || m.dir.split('/').pop(), recent: !!m.recent };
   if (macView.for !== macKey(state.macSel)) macView = { for: '', v: null, err: '' };
   showItem();
@@ -2329,7 +2384,6 @@ function renderPane() {
   if (panePressed) { panePending = true; return; }
   const body = $('#pane-body');
   if (state.macSel) { paneDrawn = ''; renderMacPane(body); return; }
-  if (state.chanSel) { paneDrawn = ''; renderChannelPane(body); return; }
   const r = selectedRow();
   // The open helper's greenhouse isn't answering (or is still connecting):
   // the helper stays as it is, chat, typing and terminal untouched, with
@@ -2915,7 +2969,7 @@ function helperMenu(r) {
   const items = [];
   items.push(['Rename…', '', () => renameDialog(r)]);
   const chans = state.channels[r.key];
-  if (chans && !chans.reason && (chans.channels || []).some((c) => !c.archived)) items.push(['Move to channel…', '', () => moveToChannelDialog(r)]);
+  if (chans && !chans.reason && (chans.channels || []).some((c) => !c.archived)) items.push(['Move to project…', '', () => moveToChannelDialog(r)]);
   if (!r.command) {
     if (r.paused) items.push(['Resume', '', () => run(`${helperName(r.name)} is waking up`, () => App.Resume(t, r.name))]);
     else if (r.asleep) items.push(['Wake up', '', () => run(`${helperName(r.name)} is waking up`, () => App.Resume(t, r.name))]);
@@ -2942,21 +2996,21 @@ function helperMenu(r) {
   return items;
 }
 
-// moveToChannelDialog picks a helper's home channel; its pod keeps running.
+// moveToChannelDialog picks a helper's own project; it keeps working.
 function moveToChannelDialog(r) {
   const t = targetOf(r.key);
   const d = $('#chan-dialog');
-  const form = el('form', 'chan-new');
+  const form = el('form', 'proj-form');
   form.append(el('h2', '', `Move ${helperName(r.name)}`));
   const sel = el('select');
   sel.name = 'channel';
   const live = (state.channels[r.key]?.channels || []).filter((c) => !c.archived);
-  sel.append(new Option('No channel (direct)', ''), ...live.map((c) => new Option('#' + c.name, c.name)));
-  // Its channel may be archived: keep it as the choice, not "direct".
-  if (r.channel && !live.some((c) => c.name === r.channel)) sel.append(new Option(`#${r.channel} (archived)`, r.channel));
+  sel.append(new Option('No project', ''), ...live.map((c) => new Option(c.name, c.name)));
+  // Its project may be archived: keep it as the choice, not "none".
+  if (r.channel && !live.some((c) => c.name === r.channel)) sel.append(new Option(`${r.channel} (archived)`, r.channel));
   sel.value = r.channel || '';
   const l = el('label', 'field');
-  l.append('Channel', sel);
+  l.append('Project', sel);
   const go = el('button', 'btn small primary', 'Move');
   go.type = 'submit';
   form.append(l, el('p', 'hint', 'Only where it’s listed changes; the helper keeps working.'), gsRow(go, gsBtn('Cancel', () => dismiss(d))));
@@ -2966,7 +3020,7 @@ function moveToChannelDialog(r) {
     try {
       await App.SetHelperChannel(t, r.name, sel.value);
       d.close();
-      toast(sel.value ? `${helperName(r.name)} moved to #${sel.value}` : `${helperName(r.name)} is a direct helper now`);
+      toast(sel.value ? `${helperName(r.name)} moved to ${sel.value}` : `${helperName(r.name)} is in no project now`);
       await askFleet(t);
       await loadChannels(t);
     } catch (err) { toast(friendly(err), true); go.disabled = false; }
@@ -3607,7 +3661,7 @@ function runShortcut(id, arg, from) {
   const onHelper = () => {
     if (state.view !== 'helpers' || !selectedRow()) return false;
     if (state.focus === 'item') return true;
-    if (state.chanSel || state.macSel) return false;
+    if (state.macSel) return false;
     showItem();
     renderPane();
     return true;
@@ -5641,8 +5695,10 @@ function readAgo(at) {
   return s < 5 ? 'Read just now' : s < 60 ? `Read ${s} s ago` : `Read ${Math.floor(s / 60)} min ago`;
 }
 setInterval(() => {
-  const r = document.getElementById('gp-read');
-  if (r?.dataset.at) r.textContent = readAgo(Number(r.dataset.at));
+  for (const id of ['gp-read', 'list-read']) {
+    const r = document.getElementById(id);
+    if (r?.dataset.at) r.textContent = readAgo(Number(r.dataset.at));
+  }
 }, 1000);
 
 // gpBar is a greenhouse page's one sub-bar. at is when what the page
@@ -6602,8 +6658,9 @@ function setView(v) {
   renderTop();
   // Gardens and Settings are whole pages: no helper list beside them.
   if (v !== 'add') leaveAdd();
-  $('#app').classList.toggle('gardens', v === 'gardens' || v === 'settings' || v === 'map' || v === 'requests' || v === 'add');
+  $('#app').classList.toggle('gardens', v === 'gardens' || v === 'settings' || v === 'map' || v === 'requests' || v === 'add' || v === 'project');
   $('#gardens-view').hidden = v !== 'gardens';
+  $('#project-view').hidden = v !== 'project';
   $('#add-view').hidden = v !== 'add';
   $('#map-view').hidden = v !== 'map';
   $('#requests-view').hidden = v !== 'requests';
@@ -6611,7 +6668,7 @@ function setView(v) {
   // Each section button marks its own view; a greenhouse's page marks
   // the sliders button beside the switcher (renderTop), nothing here.
   for (const b of document.querySelectorAll('.top-btn[data-view]')) b.setAttribute('aria-current', String(b.dataset.view === v));
-  if (v === 'gardens') { closeTerminal(); renderGardens(); } else if (v === 'map') { closeTerminal(); renderMap(); } else if (v === 'requests') { closeTerminal(); renderRequests(); for (const t of state.targets) loadRequests(t, true); } else if (v === 'settings') { closeTerminal(); renderSettings(); } else if (v === 'add') { closeTerminal(); renderAdd(); } else { renderPane(); }
+  if (v === 'gardens') { closeTerminal(); renderGardens(); } else if (v === 'map') { closeTerminal(); renderMap(); } else if (v === 'requests') { closeTerminal(); renderRequests(); for (const t of state.targets) loadRequests(t, true); } else if (v === 'settings') { closeTerminal(); renderSettings(); } else if (v === 'add') { closeTerminal(); renderAdd(); } else if (v === 'project') { closeTerminal(); renderProject(); } else { renderPane(); }
 }
 for (const b of document.querySelectorAll('.top-btn[data-view]')) {
   b.onclick = () => { state.from = null; state.garden = null; setView(b.dataset.view); if (b.dataset.view === 'helpers') showList(); };
@@ -7371,8 +7428,10 @@ function openNew(target, channel) {
   if (!live.length) { toast('Add a greenhouse first: that’s where helpers live.', true); return; }
   // One greenhouse: nothing to choose, so no field for it.
   $('#new-garden-row').hidden = live.length < 2;
-  const inPane = state.chanSel?.startsWith(sel.value + '#') ? state.chanSel.slice(sel.value.length + 1) : '';
-  channelOptions(channel ?? inPane);
+  // The project on show (its page, or its chip on the list) is the one picked.
+  const onShow = state.view === 'project' && state.projectSel?.key === sel.value ? state.projectSel.name
+    : sel.value === keyOf(workspaceTarget() || {}) ? state.project || '' : '';
+  channelOptions(channel ?? onShow);
   showWhere();
   sizeLimits();
   setSource('git');
@@ -7445,13 +7504,13 @@ function showWhere() {
   $('#new-where').hidden = $('#new-garden-row').hidden && $('#new-preset-row').hidden && $('#new-channel-row').hidden;
 }
 
-// channelOptions fills the New helper form's channel choice for the
-// picked greenhouse; no channels there, no field.
+// channelOptions fills the New helper form's project choice for the
+// picked greenhouse; no projects there, no field.
 function channelOptions(pick = '') {
   const key = $('#new-garden').value;
   const live = (state.channels[key]?.channels || []).filter((c) => !c.archived);
   const sel = $('#new-channel');
-  sel.replaceChildren(new Option('No channel', ''), ...live.map((c) => new Option('#' + c.name, c.name)));
+  sel.replaceChildren(new Option('No project', ''), ...live.map((c) => new Option(c.name, c.name)));
   sel.value = live.some((c) => c.name === pick) ? pick : '';
   $('#new-channel-row').hidden = !live.length;
 }

@@ -41,15 +41,17 @@ test('the list shows the demo greenhouse, helpers that need you first', async ({
   await page.goto('/');
   const rows = page.locator('#rows .row');
   await expect(rows).toHaveCount(9);
-  await expect(page.locator('#filters')).toHaveCount(0);
-  // Helpers that need you come first in their channel, and the channel says so.
-  const website = page.locator('#rows .chan', { hasText: 'website' });
-  await expect(website).toHaveClass(/ask/);
-  const inWebsite = page.locator('#rows .chan', { hasText: 'website' }).locator('xpath=following-sibling::*[1]');
-  await expect(inWebsite.locator('.st')).toHaveText('Needs you');
-  const direct = page.locator('#rows .chan-head', { hasText: 'Direct' }).locator('xpath=following-sibling::*[1]');
-  await expect(direct.locator('.st')).toHaveText('Needs you');
-  await expect(direct).toContainText('time zone');
+  // Helpers that need you come first (each with the helpers it started),
+  // in the whole list and in a project.
+  // Basil waits on you for a request draft; Fern and Rue ask a question.
+  const ids = await rows.evaluateAll((rs) => rs.map((r) => r.dataset.id.split('/').pop()));
+  expect(ids.slice(0, 4)).toEqual(['s-basil', 's-sorrel', 's-fern', 's-rue']);
+  await expect(rows.filter({ hasText: 'time zone' }).locator('.st')).toHaveText('Needs you');
+  await page.locator('#filters .chip[data-project="website"]').click();
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first().locator('.st')).toHaveText('Needs you');
+  await page.locator('#filters .chip[data-project=""]').click();
+  await expect(rows).toHaveCount(9);
   // A helper someone started stays under it.
   const names = await rows.locator('.rname').allTextContents();
   expect(names.findIndex((n) => n.startsWith('Welcome email link check'))).toBe(names.findIndex((n) => n.startsWith('Welcome email draft')) + 1);
@@ -246,11 +248,12 @@ test('a dialog closes from the dimmed area, asking first when something was type
   await expect(dlg).toBeHidden();
 });
 
-test('each greenhouse in the list has its own +, and a new helper shows its startup step', async ({ page }) => {
+test('a new helper shows its startup step', async ({ page }) => {
   await page.goto('/');
-  const group = page.locator('#rows .group').first();
-  await group.hover();
-  await pickNew(page, group.locator('.gadd'));
+  await expect(page.locator('#rows .row').first()).toBeVisible();
+  // No + of its own in the list: New is in the top bar.
+  await expect(page.locator('#list .gadd')).toHaveCount(0);
+  await pickNew(page, page.locator('#new-btn'));
   await expect(page.locator('#new-dialog')).toBeVisible();
   await page.locator('#new-form textarea[name=task]').fill('Tidy the README');
   await page.getByRole('button', { name: 'Start helper' }).click();
@@ -505,7 +508,7 @@ test('search finds words in the conversation, step output included', async ({ pa
 
 test('a greenhouse has its own page: its computer, leftovers, helpers', async ({ page }) => {
   await page.goto('/');
-  await page.locator('.group .gn.golink').first().click();
+  await page.locator('#gh-page').click();
   const gp = page.locator('#gp');
   await expect(gp).toBeVisible();
   await expect(gp.locator('.meter')).toHaveCount(3);
@@ -558,7 +561,7 @@ test('a helper that finished its turn says nothing about it, without a spinner, 
 
 test('a greenhouse elsewhere is removed from the app; one on this Mac needs its name typed', async ({ page }) => {
   await page.goto('/?remote=1');
-  await page.locator('.group .gn.golink').first().click();
+  await page.locator('#gh-page').click();
   const gp = page.locator('#gp');
   // Not in the bar or the About column: last on Advanced.
   await expect(gp.locator('.gp-about')).toBeVisible();
@@ -574,7 +577,7 @@ test('a greenhouse elsewhere is removed from the app; one on this Mac needs its 
   await expect(d).toBeHidden();
 
   await page.goto('/');
-  await page.locator('.group .gn.golink').first().click();
+  await page.locator('#gh-page').click();
   await page.locator('#gp').getByRole('tab', { name: 'Advanced' }).click();
   await page.locator('#gp').getByRole('button', { name: 'Delete greenhouse…' }).click();
   await expect(d).toContainText('virtual machine');
@@ -840,7 +843,7 @@ test('after a copy, the new helper shows what arrived until dismissed', async ({
 
 test('the sandbox label explains itself on hover', async ({ page }) => {
   await page.goto('/');
-  await page.locator('.group', { hasText: 'Greenhouse' }).first().locator('.gn').click();
+  await page.locator('#gh-page').click();
   const fact = page.locator('.fact', { hasText: /sandboxed/i }).first();
   await expect(fact).toHaveAttribute('title', /kernel/);
 });
@@ -929,7 +932,7 @@ test('changes keep themselves current: no Refresh, and no Pull beside Copy to th
 
 test('a turned-away site can be dismissed; the sandbox has its own switch', async ({ page }) => {
   await page.goto('/');
-  await page.locator('.group .gn.golink').first().click();
+  await page.locator('#gh-page').click();
   const gp = page.locator('#gp');
   // Needing you isn't a garden problem: Awake stays green.
   await expect(gp.locator('.gp-bar .pill')).not.toHaveClass(/warn/);
@@ -962,7 +965,7 @@ test('message several says who is left out and why', async ({ page }) => {
 
 test('each greenhouse shows how much of its plans is used', async ({ page }) => {
   await page.goto('/');
-  const rings = page.locator('.group .plan');
+  const rings = page.locator('#filters .plan');
   await expect(rings).toHaveCount(2);
   await expect(rings.first()).toHaveAttribute('title', /^Claude plan: 62% of the 5-hour limit used, resets .*; 31% of the week used/);
   await expect(rings.nth(1)).toHaveAttribute('title', /^ChatGPT plan: 18% of the 5-hour limit used/);
@@ -974,7 +977,7 @@ test('each greenhouse shows how much of its plans is used', async ({ page }) => 
 
 test('an old plan reading shows as a floor, not as current', async ({ page }) => {
   await page.goto('/?oldplan=1');
-  const ring = page.locator('.group .plan').first();
+  const ring = page.locator('#filters .plan').first();
   await expect(ring).toHaveClass(/stale/);
   // Four days on, the 5-hour window has reset; the week only grew since.
   await expect(ring.locator('.plan-pct')).toHaveText('≥31%');
@@ -1489,10 +1492,13 @@ test('New helper: models by name, no greenhouse field with one, sizes capped at 
 
 test('a greenhouse failing its first asks after launch is connecting, not asleep', async ({ page }) => {
   await page.goto('/?fleetfail=2');
-  const group = page.locator('.group').first();
+  // The filter row says how it stands, where the chips go.
+  const st = page.locator('#filter-state');
   await expect(page.locator('.skel-label')).toBeVisible();
-  await expect(group).not.toHaveClass(/asleep/);
-  await expect(group).not.toContainText('asleep');
+  await expect(st).toBeVisible();
+  await expect(st).toContainText('connecting');
+  await expect(st).not.toContainText('asleep');
+  await expect(st.locator('.gdot')).not.toHaveClass(/asleep/);
   await expect(page.locator('#rows .row:not(.skel)[data-id]').first()).toBeVisible({ timeout: 6000 });
   await expect(page.locator('.skel-label')).toHaveCount(0);
 });
@@ -1527,7 +1533,7 @@ test('a message from another helper shows as theirs, not yours', async ({ page }
 
 test('a run starts from the Runs tab and shows its seats voting', async ({ page }) => {
   await page.goto('/');
-  await page.locator('.group .gn.golink').first().click();
+  await page.locator('#gh-page').click();
   const gp = page.locator('#gp');
   await gp.getByRole('tab', { name: 'Runs' }).click();
   // The decided panel shows its winner and the summary; the open council is voting.
@@ -1569,12 +1575,6 @@ test('every New button asks: a helper or a run', async ({ page }) => {
   await expect(d.locator('.run-book').first()).toBeVisible();
   await d.getByRole('button', { name: 'Cancel' }).click();
   await expect(d).not.toBeVisible();
-  // A greenhouse's + in the list offers the same two.
-  const g = page.locator('.group').first();
-  await g.hover();
-  await g.locator('.gadd').click();
-  await menu.getByRole('button', { name: 'New helper' }).click();
-  await expect(page.locator('#new-dialog')).toBeVisible();
 });
 
 test('the map shows each greenhouse with its runs, and offers ones found beside them', async ({ page }) => {
@@ -1602,20 +1602,17 @@ test('the map shows each greenhouse with its runs, and offers ones found beside 
   await expect(page.locator('#gp').getByRole('tab', { name: 'Runs' })).toHaveAttribute('aria-selected', 'true');
 });
 
-test('the list shows channels, each with its helpers, then direct helpers', async ({ page }) => {
+test('the list has a chip per project, and the switcher a row per greenhouse', async ({ page }) => {
   await page.goto('/');
-  const rows = page.locator('#rows');
-  await expect(rows.locator('.chan-head').first().locator('.chan-label')).toHaveText(/^Channels/);
-  const chans = rows.locator('.chan');
-  await expect(chans).toHaveCount(2);
-  await expect(chans.nth(0)).toContainText('emails');
-  await expect(chans.nth(0).locator('.chan-n')).toHaveText('2');
-  await expect(chans.nth(1)).toContainText('website');
-  await expect(rows.locator('.chan-head').nth(1).locator('.chan-label')).toHaveText(/^Direct/);
-  // Folding a channel hides its helpers, not the channel.
-  await chans.nth(1).locator('.chan-fold').click();
-  await expect(rows.locator('.row', { hasText: 'New pricing page' })).toHaveCount(0);
-  await expect(chans.nth(1)).toBeVisible();
+  const chips = page.locator('#filters .chip[data-project]');
+  await expect(chips).toHaveCount(3);
+  await expect(chips.nth(1)).toContainText('emails');
+  await expect(chips.nth(1).locator('.chip-n')).toHaveText('2');
+  await expect(chips.nth(2)).toContainText('website');
+  // A project chip hides the other helpers, not the chips.
+  await chips.nth(1).click();
+  await expect(page.locator('#rows .row', { hasText: 'New pricing page' })).toHaveCount(0);
+  await expect(chips.nth(2)).toBeVisible();
   // The switcher has a row per greenhouse, and Add greenhouse.
   await page.locator('#gh-switch').click();
   const items = page.locator('#gh-menu [role=menuitem][data-key]');
@@ -1640,10 +1637,10 @@ test('greenhouses are not a section of their own: All greenhouses opens from the
 test('an old runtime is marked on the greenhouse page button and Advanced tab, not with a button in the helper list', async ({ page }) => {
   await page.goto('/?oldruntime=1');
   await expect(page.locator('#rows .row').first()).toBeVisible();
-  // Nothing about runtimes in the helper list.
-  await expect(page.locator('#rows .chan-note')).toHaveCount(0);
-  await expect(page.locator('#rows').getByRole('button', { name: /Update/ })).toHaveCount(0);
-  await expect(page.locator('#rows .chan')).toHaveCount(0);
+  // Nothing about runtimes in the helper list, and no projects to pick.
+  await expect(page.locator('#list').getByRole('button', { name: /Update/ })).toHaveCount(0);
+  await expect(page.locator('#filters .chip[data-project]')).toHaveCount(1);
+  await expect(page.locator('#filter-new')).toHaveCount(0);
   // The greenhouse page button carries a small mark that says why.
   const gp = page.locator('#gh-page');
   await expect(gp.locator('.top-dot')).toBeVisible();
@@ -1668,83 +1665,237 @@ test('a click in the helper list lands even when the list redraws between press 
   await expect(page.locator('#rows .row[aria-current=true]')).toContainText(name.trim());
 });
 
-test('a channel is created with a topic and helpers start in it', async ({ page }) => {
-  await page.goto('/');
-  await page.locator('#rows .chan-add').click();
-  const d = page.locator('#chan-dialog');
-  await d.locator('input[name=name]').fill('Web Site');
-  await expect(d.locator('.hint.warn')).toContainText('lowercase');
-  await expect(d.getByRole('button', { name: 'Create channel' })).toBeDisabled();
-  await d.locator('input[name=name]').fill('docs');
-  await d.locator('textarea[name=topic]').fill('x'.repeat(4001));
-  await expect(d.getByRole('button', { name: 'Create channel' })).toBeDisabled();
-  await d.locator('textarea[name=topic]').fill('The help site. Short pages, plain words.');
-  await d.getByRole('button', { name: 'Create channel' }).click();
-  const pane = page.locator('.chan-pane');
-  await expect(pane.locator('h2')).toHaveText('#docs');
-  await expect(pane.locator('.chan-topic-text')).toHaveText('The help site. Short pages, plain words.');
-  await pane.getByRole('button', { name: 'New helper here' }).click();
-  await expect(page.locator('#new-channel')).toHaveValue('docs');
-  await page.locator('#new-dialog textarea[name=task]').fill('Write the getting started page');
-  await page.getByRole('button', { name: 'Start helper' }).click();
-  const docs = page.locator('#rows .chan', { hasText: 'docs' });
-  await expect(docs.locator('.chan-n')).toHaveText('1');
-  await expect(page.locator('#pane-body .msg-you').first()).toContainText('You are a helper in channel #docs');
-});
-
-test('a helper moves between a channel and direct', async ({ page }) => {
-  await page.goto('/');
-  const row = page.locator('#rows .row', { hasText: 'Monday checkout' });
-  await row.click();
-  await page.locator('.tabbar .icon-btn[aria-label=More]').click();
-  await page.locator('#menu').getByRole('button', { name: 'Move to channel…' }).click();
-  const d = page.locator('#chan-dialog');
-  await d.locator('select').selectOption('website');
-  await d.getByRole('button', { name: 'Move' }).click();
-  await expect(page.locator('#rows .chan', { hasText: 'website' }).locator('.chan-n')).toHaveText('3');
-  await page.locator('.tabbar .icon-btn[aria-label=More]').click();
-  await page.locator('#menu').getByRole('button', { name: 'Move to channel…' }).click();
-  await d.locator('select').selectOption('');
-  await d.getByRole('button', { name: 'Move' }).click();
-  await expect(page.locator('#rows .chan', { hasText: 'website' }).locator('.chan-n')).toHaveText('2');
-});
-
-test('archiving hides a channel until unarchived', async ({ page }) => {
-  await page.goto('/');
-  await page.locator('#rows .chan', { hasText: 'emails' }).click();
-  await page.locator('.chan-pane').getByRole('button', { name: 'Archive' }).click();
-  await back(page);
-  await expect(page.locator('#rows .chan', { hasText: 'emails' })).toHaveCount(0);
-  await page.locator('#rows .chan-archived').click();
-  await page.locator('#rows .chan', { hasText: 'emails' }).click();
-  await page.locator('.chan-pane').getByRole('button', { name: 'Unarchive' }).click();
-  await back(page);
-  await expect(page.locator('#rows .chan-archived')).toHaveCount(0);
-  await expect(page.locator('#rows .chan', { hasText: 'emails' })).toHaveCount(1);
-});
-
 test('opening a helper in another greenhouse switches the list to it', async ({ page }) => {
   await page.goto('/?second=1');
-  await expect(page.locator('#rows .group:not(.mac-group)')).toHaveCount(1);
+  await expect(page.locator('#gh-switch .gh-sw-name')).toHaveText('Greenhouse');
   await pickNew(page, page.locator('#new-btn'));
   await page.locator('#new-garden').selectOption({ label: 'Office' });
   await page.locator('#new-dialog textarea[name=task]').fill('Tidy the office wiki');
   await page.getByRole('button', { name: 'Start helper' }).click();
-  await expect(page.locator('#rows .group:not(.mac-group) .gn')).toContainText('Office');
+  await expect(page.locator('#gh-switch .gh-sw-name')).toHaveText('Office');
+  await back(page);
   await expect(page.locator('#rows .row[aria-current=true]')).toContainText('Tidy the office wiki');
 });
 
-test('moving a helper whose channel is archived keeps it there unless you pick another', async ({ page }) => {
-  await page.goto('/');
-  await page.locator('#rows .chan', { hasText: 'website' }).click();
-  await page.locator('.chan-pane').getByRole('button', { name: 'Archive' }).click();
-  await back(page);
-  await page.locator('#rows .chan-archived').click();
-  await page.locator('#rows .chan', { hasText: 'website' }).click();
-  await page.locator('.chan-helper', { hasText: 'New pricing page' }).click();
-  await page.locator('.tabbar .icon-btn[aria-label=More]').click();
-  await page.locator('#menu').getByRole('button', { name: 'Move to channel…' }).click();
-  await expect(page.locator('#chan-dialog select')).toHaveValue('website');
+/* Projects (were channels): chips above the list filter it; a project's
+   page holds its topic, brief, New helper here and Archive. */
+test.describe('projects', () => {
+  const chip = (page, name) => page.locator(`#filters .chip[data-project="${name}"]`);
+  const ids = (page) => page.locator('#rows .row[data-id]').evaluateAll((rs) => rs.map((r) => r.dataset.id.split('/').pop()).sort());
+
+  test('the list has project chips instead of sections', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('#rows .row')).toHaveCount(9);
+    const texts = (await page.locator('#filters .chip[data-project]').allTextContents()).map((t) => t.replace(/\s+/g, ' ').trim());
+    expect(texts[0]).toBe('All 9');
+    expect(texts).toContain('emails 2');
+    expect(texts).toContain('website 2');
+    await expect(chip(page, '')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#filter-new')).toHaveText('Project');
+    const text = await page.locator('#list').innerText();
+    expect(text).not.toMatch(/\bchannels?\b/i);
+    expect(text).not.toMatch(/\bDirect\b/);
+    await expect(page.locator('#rows .chan, #rows [class*="chan-"]')).toHaveCount(0);
+    // No greenhouse header over the rows: the top bar names it. Its plan
+    // rings sit at the right end of the filter row.
+    await expect(page.locator('#rows .group')).toHaveCount(0);
+    await expect(page.locator('#filters .plan')).toHaveCount(2);
+    const box = await page.locator('#filters').boundingBox();
+    expect(box.height).toBe(40);
+  });
+
+  test('a chip filters the list', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('#rows .row')).toHaveCount(9);
+    await chip(page, 'website').click();
+    await expect(chip(page, 'website')).toHaveAttribute('aria-pressed', 'true');
+    await expect(chip(page, '')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('#rows .row')).toHaveCount(2);
+    expect(await ids(page)).toEqual(['s-mint', 's-rue']);
+    await chip(page, 'emails').click();
+    await expect(page.locator('#rows .row')).toHaveCount(2);
+    expect(await ids(page)).toEqual(['s-basil', 's-sorrel']);
+    await chip(page, '').click();
+    await expect(chip(page, '')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#rows .row')).toHaveCount(9);
+  });
+
+  test('a child follows its parent\'s project', async ({ page }) => {
+    await page.goto('/?kidnoproject=1');
+    await expect(chip(page, 'emails')).toHaveText(/emails\s*2/);
+    await chip(page, 'emails').click();
+    await expect(page.locator('#rows .row')).toHaveCount(2);
+    expect(await ids(page)).toEqual(['s-basil', 's-sorrel']);
+  });
+
+  test('Brief opens the project\'s page', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('#rows .row')).toHaveCount(9);
+    await expect(page.locator('#filter-brief')).toBeHidden();
+    await chip(page, 'website').click();
+    const brief = page.locator('#filter-brief');
+    await expect(brief).toBeVisible();
+    await brief.click();
+    const pv = page.locator('#project-view');
+    await expect(pv).toBeVisible();
+    await expect(page.locator('#list')).toBeHidden();
+    await expect(pv.locator('h1')).toHaveText('website');
+    await expect(pv.locator('input[name=title]')).toHaveValue('Website');
+    await expect(pv.locator('textarea[name=topic]')).toHaveValue(/Vite \+ Vue/);
+    await expect(pv.getByLabel('Topic', { exact: true })).toHaveValue('Website');
+    await expect(pv.getByLabel('Brief', { exact: true })).toHaveValue(/Vite \+ Vue/);
+    await expect(pv.getByRole('button', { name: 'New helper here' })).toBeVisible();
+    await expect(pv.getByRole('button', { name: 'Archive' })).toBeVisible();
+    // Its bar is the page's 44 px sub-bar.
+    expect((await pv.locator('.gp-bar').boundingBox()).height).toBe(44);
+    await pv.locator('.back').click();
+    await expect(page.locator('#list')).toBeVisible();
+    await expect(chip(page, 'website')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#rows .row')).toHaveCount(2);
+  });
+
+  test('New helper here starts a helper in the project', async ({ page }) => {
+    await page.goto('/');
+    await chip(page, 'website').click();
+    await page.locator('#filter-brief').click();
+    await page.locator('#project-view').getByRole('button', { name: 'New helper here' }).click();
+    await expect(page.locator('#new-channel')).toHaveValue('website');
+    await page.locator('#new-dialog textarea[name=task]').fill('Write the getting started page');
+    await page.getByRole('button', { name: 'Start helper' }).click();
+    await expect(page.locator('#pane')).toBeVisible();
+    await back(page);
+    await expect(chip(page, 'website')).toHaveText(/website\s*3/);
+  });
+
+  test('saving a brief answers at once and keeps what was typed', async ({ page }) => {
+    await page.goto('/');
+    await chip(page, 'website').click();
+    await page.locator('#filter-brief').click();
+    const pv = page.locator('#project-view');
+    const ta = pv.locator('textarea[name=topic]');
+    await ta.fill('The marketing site. Plain words; run npm test before saying done.');
+    await page.evaluate(() => { window.__slow = 1500; });
+    const save = pv.getByRole('button', { name: 'Save' });
+    await save.click();
+    await expect(save).toHaveAttribute('aria-busy', 'true');
+    await expect(ta).toHaveValue('The marketing site. Plain words; run npm test before saying done.');
+    await expect(save).not.toHaveAttribute('aria-busy', 'true', { timeout: 8000 });
+    await page.evaluate(() => { window.__slow = 0; });
+    const call = await page.evaluate(() => window.__calls.find((c) => c.name === 'UpdateChannel'));
+    expect(call && call.end).toBeTruthy();
+    await pv.locator('.back').click();
+    await page.locator('#filter-brief').click();
+    await expect(pv.locator('textarea[name=topic]')).toHaveValue('The marketing site. Plain words; run npm test before saying done.');
+  });
+
+  test('+ Project makes a project', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('#rows .row')).toHaveCount(9);
+    await page.locator('#filter-new').click();
+    const d = page.locator('#chan-dialog');
+    await expect(d).toBeVisible();
+    expect((await d.boundingBox()).width).toBeGreaterThanOrEqual(480);
+    await expect(d).not.toContainText(/channel/i);
+    const go = d.getByRole('button', { name: 'Create project' });
+    await d.locator('input[name=name]').fill('Web Site');
+    await expect(d.locator('.hint.warn')).toContainText('lowercase');
+    await expect(go).toBeDisabled();
+    await d.locator('input[name=name]').fill('docs');
+    await go.click();
+    await expect(d).toBeHidden();
+    await expect(chip(page, 'docs')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#list')).toBeVisible();
+    await expect(page.locator('#rows .row')).toHaveCount(0);
+    await expect(page.locator('#rows')).toContainText('No helpers in docs yet');
+  });
+
+  test('archiving the active project falls back to All', async ({ page }) => {
+    await page.goto('/');
+    await chip(page, 'emails').click();
+    await page.locator('#filter-brief').click();
+    await page.locator('#project-view').getByRole('button', { name: 'Archive' }).click();
+    await expect(page.locator('#list')).toBeVisible();
+    await expect(chip(page, '')).toHaveAttribute('aria-pressed', 'true');
+    await expect(chip(page, 'emails')).toHaveCount(0);
+    await expect(page.locator('#filter-brief')).toBeHidden();
+    await expect(page.locator('#rows .row')).toHaveCount(9);
+    // Archived projects wait behind Archived, where each can come back.
+    await page.locator('#filter-archived').click();
+    await page.locator('#menu').getByRole('button', { name: 'emails' }).click();
+    await page.locator('#project-view').getByRole('button', { name: 'Unarchive' }).click();
+    await expect(page.locator('#project-view').getByRole('button', { name: 'Archive' })).toBeVisible();
+    await page.locator('#project-view .back').click();
+    await expect(chip(page, 'emails')).toHaveCount(1);
+    await expect(page.locator('#filter-archived')).toBeHidden();
+  });
+
+  test('Read again reads the list again', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('#rows .row')).toHaveCount(9);
+    const read = page.locator('#list-read');
+    await expect(read).toHaveText('Read just now');
+    await page.evaluate(() => { window.__slow = 1500; });
+    const again = page.locator('#list-reread');
+    await again.evaluate((b) => { b.dataset.mark = '1'; });
+    await again.click();
+    await expect(again).toHaveAttribute('aria-busy', 'true');
+    await expect(again).not.toHaveAttribute('aria-busy', 'true', { timeout: 8000 });
+    // The same button all along: the list's redraws leave the row alone.
+    await expect(again).toHaveAttribute('data-mark', '1');
+    await expect(read).toHaveText('Read just now');
+    // Nothing read for a while: it counts.
+    await page.evaluate(() => { window.__slow = 10000; });
+    await expect(read).toHaveText(/^Read \d+ s ago$/, { timeout: 10000 });
+    await page.evaluate(() => { window.__slow = 0; });
+  });
+
+  test('New helper names projects, not channels', async ({ page }) => {
+    await page.goto('/');
+    await chip(page, 'website').click();
+    await pickNew(page, page.locator('#new-btn'));
+    const row = page.locator('#new-channel-row');
+    await expect(row).toBeVisible();
+    const label = await row.evaluate((e) => e.firstChild.textContent.trim());
+    expect(label).toBe('Project');
+    const opts = await page.locator('#new-channel option').allTextContents();
+    expect(opts[0]).toBe('No project');
+    expect(opts).toContain('website');
+    expect(opts.join(' ')).not.toMatch(/channel/i);
+    await expect(page.locator('#new-dialog')).not.toContainText(/channel/i);
+    // The project on show is the one picked.
+    await expect(page.locator('#new-channel')).toHaveValue('website');
+  });
+
+  test('a helper moves into a project and out of it', async ({ page }) => {
+    await page.goto('/');
+    await openHelper(page, 'Monday');
+    await page.locator('.tabbar .icon-btn[aria-label=More]').click();
+    await page.locator('#menu').getByRole('button', { name: 'Move to project…' }).click();
+    const d = page.locator('#chan-dialog');
+    await expect(d).not.toContainText(/channel|direct/i);
+    await d.locator('select').selectOption('website');
+    await d.getByRole('button', { name: 'Move' }).click();
+    await back(page);
+    await expect(chip(page, 'website')).toHaveText(/website\s*3/);
+    await openHelper(page, 'Monday');
+    await page.locator('.tabbar .icon-btn[aria-label=More]').click();
+    await page.locator('#menu').getByRole('button', { name: 'Move to project…' }).click();
+    await d.locator('select').selectOption('');
+    await d.getByRole('button', { name: 'Move' }).click();
+    await back(page);
+    await expect(chip(page, 'website')).toHaveText(/website\s*2/);
+  });
+
+  test('moving a helper whose project is archived keeps it there unless you pick another', async ({ page }) => {
+    await page.goto('/');
+    await chip(page, 'website').click();
+    await page.locator('#filter-brief').click();
+    await page.locator('#project-view').getByRole('button', { name: 'Archive' }).click();
+    await openHelper(page, 'New pricing page');
+    await page.locator('.tabbar .icon-btn[aria-label=More]').click();
+    await page.locator('#menu').getByRole('button', { name: 'Move to project…' }).click();
+    await expect(page.locator('#chan-dialog select')).toHaveValue('website');
+  });
 });
 
 test.describe('help cards', () => {
@@ -1752,48 +1903,44 @@ test.describe('help cards', () => {
 
   test('a section explains itself the first time, and Got it puts it away for good', async ({ page }) => {
     await page.goto('/');
-    const card = page.locator('#rows .tip[data-tip=channels]');
-    await expect(card).toContainText('every helper started in the channel reads it');
-    // One new card at a time: Direct's waits for this one.
-    await expect(page.locator('#rows .tip[data-tip=direct]')).toHaveCount(0);
+    const card = page.locator('#list .tip[data-tip=projects]');
+    await expect(card).toContainText('every helper started in the project reads it');
     await card.getByRole('button', { name: 'Got it' }).click();
     await expect(card).toHaveCount(0);
     await page.reload();
-    await expect(page.locator('#rows .chan').first()).toBeVisible();
-    await expect(page.locator('#rows .tip[data-tip=channels]')).toHaveCount(0);
-    // Direct has its own card, still unseen.
-    await expect(page.locator('#rows .tip[data-tip=direct]')).toBeVisible();
+    await expect(page.locator('#filters .chip[data-project="website"]')).toBeVisible();
+    await expect(page.locator('#list .tip[data-tip=projects]')).toHaveCount(0);
   });
 
   test('? brings a card back and hides it again', async ({ page }) => {
     await page.goto('/');
-    await page.locator('#rows .tip[data-tip=channels]').getByRole('button', { name: 'Got it' }).click();
-    const q = page.locator('#rows .tip-btn[data-tip=channels]');
+    await page.locator('#list .tip[data-tip=projects]').getByRole('button', { name: 'Got it' }).click();
+    const q = page.locator('#list .tip-btn[data-tip=projects]');
     await q.click();
-    await expect(page.locator('#rows .tip[data-tip=channels]')).toBeVisible();
+    await expect(page.locator('#list .tip[data-tip=projects]')).toBeVisible();
     await expect(q).toHaveAttribute('aria-expanded', 'true');
-    await page.locator('#rows .tip-btn[data-tip=channels]').click();
-    await expect(page.locator('#rows .tip[data-tip=channels]')).toHaveCount(0);
+    await page.locator('#list .tip-btn[data-tip=projects]').click();
+    await expect(page.locator('#list .tip[data-tip=projects]')).toHaveCount(0);
   });
 
   test('Read more opens the matching docs page', async ({ page }) => {
     await page.goto('/');
     const popup = page.waitForEvent('popup');
-    await page.locator('#rows .tip[data-tip=channels]').getByRole('button', { name: 'Read more' }).click();
+    await page.locator('#list .tip[data-tip=projects]').getByRole('button', { name: 'Read more' }).click();
     expect((await popup).url()).toContain('tinysystems.dev/docs/channels/');
   });
 
   test('Show tips again in Settings brings every card back', async ({ page }) => {
     await page.goto('/');
-    await page.locator('#rows .tip[data-tip=channels]').getByRole('button', { name: 'Got it' }).click();
+    await page.locator('#list .tip[data-tip=projects]').getByRole('button', { name: 'Got it' }).click();
     await page.locator('.top-btn[data-view=settings]').click();
     await page.locator('#sv').getByRole('button', { name: 'Show tips again' }).click();
     await expect(page.locator('.toast').last()).toContainText(/tips/i);
     await page.locator('.top-btn[data-view=helpers]').click();
-    await expect(page.locator('#rows .tip[data-tip=channels]')).toBeVisible();
+    await expect(page.locator('#list .tip[data-tip=projects]')).toBeVisible();
   });
 
-  test('a helper, a channel, Runs, Map and Greenhouses each explain themselves', async ({ page }) => {
+  test('a helper, a project, Runs, Map and Greenhouses each explain themselves', async ({ page }) => {
     await page.goto('/?select=s-basil');
     const helper = page.locator('#pane-body .tip[data-tip=helper]');
     await expect(helper).toContainText('Changes shows what it changed');
@@ -1803,8 +1950,9 @@ test.describe('help cards', () => {
     await expect(page.locator('#pane-body .tip[data-tip=helper]')).toBeVisible();
 
     await back(page);
-    await page.locator('#rows .chan', { hasText: 'website' }).locator('.chan-name').click();
-    await expect(page.locator('#pane-body .tip[data-tip=channel]')).toContainText('keep the old one');
+    await page.locator('#filters .chip[data-project="website"]').click();
+    await page.locator('#filter-brief').click();
+    await expect(page.locator('#project-view .tip[data-tip=project]')).toContainText('keep the old one');
 
     await page.locator('.top-btn[data-view=map]').click();
     await expect(page.locator('#mv .tip[data-tip=map]')).toBeVisible();
@@ -1828,43 +1976,41 @@ test('greenhouses show at once and say they are checking while a slow one answer
   await expect(row).not.toContainText('Checking');
 });
 
-test('the greenhouse header names it, without a plan ring that knows nothing', async ({ page }) => {
+test('the filter row has no plan ring that knows nothing', async ({ page }) => {
   await page.goto('/?deadplan=1');
-  const g = page.locator('#rows .group:not(.mac-group)');
-  await expect(g.locator('.gn b')).toHaveText('Greenhouse');
-  // Switching is the top bar's switcher now: no arrow in the header.
-  await expect(g.locator('.ws-switch')).toHaveCount(0);
+  const g = page.locator('#filters');
+  await expect(page.locator('#gh-switch .gh-sw-name')).toHaveText('Greenhouse');
   // A reading where every limit has reset since says nothing: no ring.
   await expect(g.locator('.plan')).toHaveCount(1);
   await expect(g.locator('.plan-pct')).not.toHaveText(/≥0%/);
 });
 
-test('a greenhouse without channels lists its helpers plainly, with a quiet New channel', async ({ page }) => {
+test('a greenhouse without projects lists its helpers plainly, with + Project', async ({ page }) => {
   await page.goto('/?second=1');
   await switchTo(page, 'Office');
-  await expect(page.locator('#rows .group:not(.mac-group) .gn')).toContainText('Office');
-  await expect(page.locator('#rows .chan-head')).toHaveCount(0);
-  await expect(page.locator('#rows')).not.toContainText('No channels yet');
-  await page.locator('#rows .chan-start').click();
+  await expect(page.locator('#gh-switch .gh-sw-name')).toHaveText('Office');
+  await expect(page.locator('#filters .chip[data-project]')).toHaveCount(1);
+  await expect(page.locator('#list')).not.toContainText('No projects yet');
+  await page.locator('#filter-new').click();
   await expect(page.locator('#chan-dialog')).toBeVisible();
 });
 
 test('section help stays out of sight until you point at the section', async ({ page }) => {
   await page.goto('/');
-  const head = page.locator('#rows .chan-head').first();
+  const head = page.locator('#filters');
   const q = head.locator('.tip-btn');
   await expect(q).toHaveCSS('opacity', '0');
   await head.hover();
   await expect(q).toHaveCSS('opacity', '1');
 });
 
-test('plan rings say their number only near the limit, so the greenhouse name fits', async ({ page }) => {
+test('plan rings say their number only near the limit, so the chips fit', async ({ page }) => {
   await page.goto('/');
-  const g = page.locator('#rows .group:not(.mac-group)');
+  const g = page.locator('#filters');
   await expect(g.locator('.plan')).toHaveCount(2);
   await expect(g.locator('.plan-pct').first()).toBeHidden();
-  const b = g.locator('.gn b');
-  expect(await b.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  const chips = page.locator('#chips');
+  expect(await chips.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
 });
 
 test('waking a greenhouse says so the whole time, through the list redrawing', async ({ page }) => {
@@ -2155,7 +2301,9 @@ test.describe('top bar', () => {
     await second.click();
     await expect(page.locator('#gh-menu')).toBeHidden();
     await expect(page.locator('#gh-switch')).toContainText(name);
-    await expect(page.locator('#rows .group:not(.mac-group) .gn')).toContainText(name);
+    // The list is that greenhouse's: no header, its own chips.
+    await expect(page.locator('#rows .group')).toHaveCount(0);
+    await expect(page.locator('#filters .chip[data-project=""]')).toHaveText(/^All\s*0$/);
   });
 
   test('the switcher offers Add greenhouse and All greenhouses', async ({ page }) => {
@@ -2394,8 +2542,11 @@ test.describe('one thing at a time', () => {
     await back(page);
     const row = page.locator('#rows .row', { has: page.locator('.rn', { hasText: 'Spanish help pages' }) });
     await expect(row).toBeVisible();
+    // While the search spans greenhouses, each one's results are under its name.
+    await expect(page.locator('#rows .group .gn b').first()).toHaveText('Greenhouse');
     await page.locator('#search-clear').click();
-    await expect(page.locator('#rows .group:not(.mac-group) .gn b')).toHaveText('Greenhouse');
+    await expect(page.locator('#rows .group')).toHaveCount(0);
+    await expect(page.locator('#gh-switch .gh-sw-name')).toHaveText('Greenhouse');
     await expect(row).toBeVisible();
   });
 
@@ -3129,7 +3280,8 @@ test.describe('add greenhouse', () => {
 test.describe('plain words', () => {
   // Words a person shouldn't need to know. A genuine technical value a
   // support person would ask for may stay, inside an element marked .tech.
-  const TECH = /kubernetes|kubeconfig|cluster|namespace|\bpods?\b|\bnodes?\b/i;
+  // A channel is a project now, and "Direct" no section at all.
+  const TECH = /kubernetes|kubeconfig|cluster|namespace|\bpods?\b|\bnodes?\b|\bchannels?\b|^Direct\b/i;
   // The visible text of the app (and the hints in its empty fields), with
   // every .tech element left out; each line that has a technical word.
   async function hits(page) {
@@ -3155,6 +3307,13 @@ test.describe('plain words', () => {
     await page.goto('/?setup=ok');
     await expect(page.locator('#rows .row').first()).toBeVisible();
     await noTechWords(page, 'Helpers');
+    // A project's page.
+    await page.locator('#filters .chip[data-project="website"]').click();
+    await page.locator('#filter-brief').click();
+    await expect(page.locator('#project-view')).toBeVisible();
+    await noTechWords(page, 'Project page');
+    await page.locator('#project-view .back').click();
+    await page.locator('#filters .chip[data-project=""]').click();
 
     await page.locator('.top-btn[data-view="map"]').click();
     await expect(page.locator('#mv .mv-found-row')).toHaveCount(1);

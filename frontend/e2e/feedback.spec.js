@@ -67,14 +67,15 @@ const SCREENS = [
   { name: 'request', url: '/', open: async (p) => { await p.locator('.top-btn[data-view=requests]').click(); await p.locator('.rq-row').first().click(); await p.locator('.rq-thread .ask-card.draft').waitFor(); }, scope: '#requests-view' },
   { name: 'helper with a draft', url: '/?select=s-basil', open: (p) => p.locator('#pane-body .ask-card.draft').waitFor(), scope: '#pane' },
   { name: 'draft edit', url: '/?select=s-basil', open: async (p) => { await p.locator('#pane-body .ask-card.draft').getByRole('button', { name: 'Edit…' }).click(); }, scope: 'dialog[open]' },
-  { name: 'channel', url: '/', open: (p) => p.locator('#rows .chan').first().click(), scope: '#pane' },
+  // A project's page, from its chip's Brief.
+  { name: 'project', url: '/', open: async (p) => { await p.locator('#filters .chip[data-project="website"]').click(); await p.locator('#filter-brief').click(); }, scope: '#project-view' },
   { name: 'notifications', url: '/', open: async (p) => { await openGreenhouses(p); await p.locator('.notif-btn').first().click(); }, scope: '#notif-pop' },
   { name: 'help menu', url: '/', open: (p) => p.locator('#help').click(), scope: '#menu' },
   { name: 'add greenhouse', url: '/', open: async (p) => { await openGreenhouses(p); await p.locator('#add-garden').click(); }, scope: '#add-view' },
   // The page with This Mac chosen and a name typed: Create greenhouse starts a (pretend) setup.
   { name: 'add greenhouse details', url: '/?setup=ok', open: async (p) => { await openGreenhouses(p); await p.locator('#add-garden').click(); await p.locator('#add-where .add-place').first().click(); await p.locator('#add-details input[name=name]').fill('Studio'); }, scope: '#add-view' },
   // Each dialog the helper's … menu opens.
-  ...['Rename…', 'Open for collaboration…', 'Move to channel…', 'Restart…', 'Change size…', 'Schedule a message…', 'MCP servers…', 'Send to another helper…', 'Copy to another greenhouse…'].map((item) => ({
+  ...['Rename…', 'Open for collaboration…', 'Move to project…', 'Restart…', 'Change size…', 'Schedule a message…', 'MCP servers…', 'Send to another helper…', 'Copy to another greenhouse…'].map((item) => ({
     name: `dialog ${item}`, url: '/?select=s-sorrel&second=1',
     open: async (p) => { await p.locator('.tabbar .icon-btn[aria-label=More]').click(); await p.locator('#menu').getByRole('button', { name: item }).click(); },
     scope: 'dialog[open]',

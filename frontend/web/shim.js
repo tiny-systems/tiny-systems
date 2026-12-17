@@ -8,6 +8,9 @@
   const params = new URLSearchParams(location.search);
   const ready = fetch('./demo.json').then((r) => r.json()).then((d) => {
     state = d;
+    // ?kidnoproject=1 (tests): the helper Basil started has no project of
+    // its own, so it is listed under its parent's.
+    if (params.get('kidnoproject')) { const kid = d.fleet.rows.find((r) => r.name === 's-sorrel'); if (kid) delete kid.channel; }
     // ?idle=<helper> starts that helper as having just finished its turn
     // (for tests: the demo has none by default).
     const idle = d.fleet.rows.find((r) => r.name === params.get('idle'));

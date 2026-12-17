@@ -6,20 +6,14 @@
 const DOCS = 'https://tinysystems.dev/docs/';
 
 export const TIPS = {
-  channels: {
-    title: 'Channels',
-    text: 'A channel groups helpers around one project. Its topic says what the project is, the repo and the conventions, and every helper started in the channel reads it before its task, so you stop explaining the project again. Click a channel to edit its topic or start a helper in it.',
+  projects: {
+    title: 'Projects',
+    text: 'A project groups helpers around one piece of work. Its brief says what the work is, the repo and the conventions, and every helper started in the project reads it before its task, so you stop explaining it again. Pick a project to see only its helpers; Brief, beside it, opens its page to edit the brief or start a helper in it.',
     doc: 'channels/',
   },
-  direct: {
-    title: 'Direct',
-    text: 'Helpers with no channel. They work on their own, as before channels. To move one into a channel, open its ⋯ menu and pick Move to channel. Its work keeps running.',
-    doc: 'channels/',
-    after: 'channels', // waits until Channels' card is put away
-  },
-  channel: {
-    title: 'A channel',
-    text: 'The topic is the first thing a helper started here reads. A helper reads it once, when it starts, so after you change the topic, helpers already here keep the old one until you tell them. Archiving hides the channel and deletes nothing.',
+  project: {
+    title: 'A project',
+    text: 'The brief is the first thing a helper started here reads. A helper reads it once, when it starts, so after you change the brief, helpers already here keep the old one until you tell them. Archiving hides the project and deletes nothing.',
     doc: 'channels/#in-the-desktop-app',
   },
   helper: {

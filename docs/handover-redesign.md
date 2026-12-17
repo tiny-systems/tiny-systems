@@ -104,7 +104,8 @@ approval card), Map, Settings (the app's own settings only), the phone page
     `renderWork`, `markFrom` / `goBack` / `pageBack`, `showList`.
   - List and helper: `renderList` (redraws ~1×/s; it **holds** while a
     press is under way — `listPressed` — don't break that),
-    `channelSections`, `helperMenu`, `MODE_ORDER`, `renderPane`, `openNew`,
+    `renderFilters` (project chips; holds too — `filtersPressed`),
+    `projectOf`, `renderProject`, `helperMenu`, `MODE_ORDER`, `renderPane`, `openNew`,
     `needsYou`, `needsRuntimeUpdate`.
   - All greenhouses and a greenhouse's page: `renderGardens`, `gardenRow`,
     `gardenNotes`, `renderGardenPage`, `gpBar`, `GARDEN_TABS`, `gardenTabs`,
