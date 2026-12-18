@@ -1379,6 +1379,7 @@ button.run-seat:hover { background: var(--hover); }
 .run-needs { margin: 0; font-weight: 500; }
 .run-needs.ask { color: var(--amber); }
 .run-needs.fail { color: var(--red); }
+.run-needs.wait { color: var(--text-2); }
 .run-seat.s-pending span::after { content: "…"; }
 .run-seat.s-abstained, .run-seat.s-not-reached, .run-seat.s-late, .run-seat.s-invalid { opacity: .6; }
 .o0 { --vote: var(--leaf); } .o1 { --vote: var(--red); } .o2 { --vote: var(--amber); } .o3 { --vote: var(--petal); }

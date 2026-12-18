@@ -3999,6 +3999,37 @@ test.describe('runs', () => {
     await expect(page.locator('#pane-body .tabbar .who-name')).toHaveText('Council');
   });
 
+  test('a run waiting only on a teammate\'s seat is grey, not needs you', async ({ page }) => {
+    await page.goto('/?teammate=1&select=s-sage');
+    await expect(page.locator('#pane')).toBeVisible();
+    await back(page);
+    const run = runRow(page, 's-council');
+    await expect(run).not.toHaveClass(/needs/);
+    await expect(run.locator('.c-state .st-wait')).toHaveText('waiting on a teammate');
+    await expect(run.locator('.c-state .st-ask')).toHaveCount(0);
+    // Sorted with the runs, after the stuck helper; not counted.
+    const ids = await order(page);
+    expect(ids.indexOf('run:s-council')).toBe(ids.indexOf('s-ivy') + 1);
+    const amber = await page.locator('#rows .row.needs').count();
+    expect(amber).toBe(3);
+    await expect(page.locator('#helpers-badge')).toHaveText(String(amber));
+    await expect(page.locator('#foot-counts')).toContainText(`${amber} need you`);
+    // Next that needs you walks the amber rows and never reaches the run.
+    await helperRow(page, 's-sage').click();
+    await expect(page.locator('#next-needs')).toHaveText(`Next that needs you · ${amber}`);
+    for (let i = 0; i < amber + 1; i++) {
+      await page.keyboard.press('Meta+j');
+      await expect(page.locator('#pane')).toBeVisible();
+      await expect(page.locator('#run-page')).toHaveCount(0);
+    }
+    // Its page still says who it waits on, without amber.
+    await back(page);
+    await run.click();
+    const rp = page.locator('#run-page');
+    await expect(rp.locator('.run-needs')).toHaveText('A teammate’s seat is waiting for an answer.');
+    await expect(rp.locator('.run-needs')).not.toHaveClass(/ask/);
+  });
+
   test('a run whose seat asks you needs you, once', async ({ page }) => {
     await page.goto('/?seatasks=1');
     const run = runRow(page, 's-council');

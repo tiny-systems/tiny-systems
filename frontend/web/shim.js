@@ -185,6 +185,9 @@
     const stuckSeat = params.get('seatstuck') && d.fleet.rows.find((x) => x.name === 's-c1');
     if (stuckSeat) Object.assign(stuckSeat, { phase: 'Failed', glyph: '✗', message: 'It ran out of memory reading the vendor/ folder.', attachable: false });
     if (params.get('runs') === 'over' && council) Object.assign(council, { open: false, over: true });
+    // ?teammate=1 (tests): the council also has a teammate's seat, not
+    // answered yet.
+    if (params.get('teammate') && council) council.seats.push({ name: 's-c4-vote', role: 'voter', who: 'teammate', human: true, state: 'pending' });
     return d;
   });
   let state = null;

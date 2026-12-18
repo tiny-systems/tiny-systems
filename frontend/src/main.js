@@ -7324,8 +7324,9 @@ function runStatus(run) {
 // runState is how a run stands for you, taking the most urgent state of
 // its lead and seats (they have no rows of their own to say so), open or
 // finished: one of them asks you (a question, a draft, a permission
-// prompt), or, while it votes, a teammate's seat waits: needs; else one
-// of them is stuck: stuck. why says it in words, who names the helper.
+// prompt): needs; else one of them is stuck: stuck; else, while it
+// votes, a teammate's seat waits: waits (grey, not counted as needing
+// you). why says it in words, who names the helper.
 // except leaves one helper out (the seat you are on).
 function runState(run, byName, except = '') {
   const members = [run.lead, ...(run.seats || []).filter((s) => !s.human).map((s) => s.name)]
@@ -7333,9 +7334,10 @@ function runState(run, byName, except = '') {
   const role = (r) => (r.name === run.lead ? 'the lead' : 'a seat');
   const asks = members.find(needsYou);
   if (asks) return { needs: true, why: `${role(asks)} asks you`, who: asks.name };
-  if (run.open && (run.seats || []).some((s) => s.human && s.state === 'pending')) return { needs: true, why: 'a teammate seat waits', who: '' };
   const stuck = members.find((r) => r.kind === 'fail');
   if (stuck) return { stuck: true, why: `${role(stuck)} is stuck`, who: stuck.name };
+  // A teammate's seat is theirs to answer, not yours: said, in grey.
+  if (run.open && (run.seats || []).some((s) => s.human && s.state === 'pending')) return { waits: true, why: 'waiting on a teammate', who: '' };
   return {};
 }
 const fleetByName = (key) => new Map((state.fleets[key]?.rows || []).map((r) => [r.name, r]));
@@ -7419,6 +7421,9 @@ function runRowEl(r, { project = '' } = {}) {
     const kind = r.needs ? 'ask' : 'fail';
     st.append(glyph(kind, 14), el('span', `st st-${kind}`, r.why));
     st.title = `${cap(r.why)}${r.who ? ` (${helperName(r.who)})` : ''}. ${votes}`;
+  } else if (r.waits) {
+    st.append(glyph('wait', 14), el('span', 'st st-wait', r.why));
+    st.title = `A teammate’s seat is waiting for an answer. ${votes}`;
   } else {
     st.append(voteBar(run), el('span', 'run-count', `${voted} of ${seats}`));
     st.title = votes;
@@ -7548,7 +7553,7 @@ function runPage(key, t, run) {
   if (why.who) {
     const whom = why.who === run.lead ? 'The lead' : `${(run.seats || []).find((s) => s.name === why.who)?.who || helperName(why.who)}’s seat`;
     out.push(el('p', `run-needs ${why.needs ? 'ask' : 'fail'}`, why.needs ? `${whom} asks you: open its tile to answer.` : `${whom} is stuck: open its tile to see why.`));
-  } else if (why.needs) out.push(el('p', 'run-needs ask', 'A teammate’s seat is waiting for an answer.'));
+  } else if (why.waits) out.push(el('p', 'run-needs wait', 'A teammate’s seat is waiting for an answer.'));
   const seats = el('div', 'run-seats');
   seats.append(seatTile(key, run, { name: run.lead, lead: true }, byName));
   for (const s of run.seats || []) seats.append(seatTile(key, run, s, byName));
