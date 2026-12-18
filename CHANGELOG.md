@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.66
 
 - **New layout: a top bar with a greenhouse switcher replaces the icon strip; the helper list and a helper each fill the window.** The switcher shows the greenhouse's full name and where it runs, and its menu lists every greenhouse with **Wake** or **Try again** beside one that needs it, plus **Add greenhouse** and **All greenhouses**. Opening a helper fills the window; **‹ Helpers**, Esc or ⌘[ goes back to the list where you were. Nothing opens by itself at start.
 - **A line at the bottom of the window** counts this greenhouse's helpers, those that need you and those working, names other greenhouses that need you (click to switch), and shows work under way in place of the tray that floated at the bottom right.
