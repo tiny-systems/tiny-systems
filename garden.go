@@ -138,15 +138,14 @@ func (a *App) SetEgressMode(t Target, mode string) error {
 	return a.withStore(t, func(ctx context.Context, c *fleet.Client) error { return c.SetEgressMode(ctx, mode) })
 }
 
-// AllowHost adds a site to a garden's allow-list.
+// AllowHost adds a site the person typed to a garden's allow-list: a
+// site, or with a leading dot a domain and its subdomains, never a whole
+// top-level name. One-click paths use AllowSite.
 func (a *App) AllowHost(t Target, host string) error {
-	if isDemo(t) {
-		return errNotInDemo
-	}
-	return a.withStore(t, func(ctx context.Context, c *fleet.Client) error {
-		_, err := c.AllowHost(ctx, host)
+	if err := wholeTopLevel(host); err != nil {
 		return err
-	})
+	}
+	return a.allowHost(t, host)
 }
 
 // RemoveHost takes a site off a garden's allow-list.

@@ -394,10 +394,30 @@
       g.egress.mode = mode;
       g.egress.hosts = mode === 'allowlist' ? (g.egress.hosts || []) : null;
     },
+    // As the app's AllowHost (garden.go, allowsite.go): what the person
+    // typed, a site or a domain with its subdomains, never a whole
+    // top-level name; then the greenhouse's own check.
     AllowHost: async (t, host) => {
       await ready;
+      const rest = String(host).trim().replace(/^\./, '');
+      const labels = rest.split('.');
+      const alpha = (l) => /^[a-z]{2,}$/i.test(l);
+      if (labels.length === 1 && alpha(rest)) throw new Error(`That would open every site ending in .${rest.toLowerCase()}. Name a site or a company’s domain instead.`);
+      if (labels.length < 2 || !alpha(labels[labels.length - 1]) || labels.includes('')) throw new Error('Name a site or a company’s domain, like example.com.');
       const h = String(host).trim().toLowerCase();
       if (!/^\.?([a-z0-9_]([a-z0-9_-]*[a-z0-9_])?\.)*[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?$/.test(h)) throw new Error(`not a hostname: "${host}" (write it like github.com, or .github.com for its subdomains too)`);
+      const g = state.gardenSettings;
+      if (!g.egress.hosts.includes(h)) g.egress.hosts.push(h);
+      g.refused = g.refused.filter((r) => r.host !== h);
+    },
+    // As the app's AllowSite (allowsite.go): one plain site name only,
+    // what the window allows in one click.
+    AllowSite: async (t, host) => {
+      await ready;
+      const h = String(host);
+      const labels = h.split('.');
+      const plain = h.length > 0 && h.length <= 253 && labels.length >= 2 && labels.every((l) => l.length <= 63 && /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(l)) && /^[a-z]{2,}$/.test(labels[labels.length - 1]);
+      if (!plain) throw new Error('Only a single site can be allowed this way.');
       const g = state.gardenSettings;
       if (!g.egress.hosts.includes(h)) g.egress.hosts.push(h);
       g.refused = g.refused.filter((r) => r.host !== h);
@@ -417,6 +437,10 @@
     // signs in without a browser.
     AgentSignIn: async (t, agent) => {
       await ready;
+      // ?signinhosts=a,b (tests): the greenhouse refuses the sign-in until
+      // these sites are on its list, naming them as the app does.
+      const need = (params.get('signinhosts') || '').split(',').filter((h) => h && !state.gardenSettings.egress.hosts.includes(h));
+      if (need.length) throw new Error(`allow-list: ${need.join(' ')}`);
       emit('signin:step', agent, 'starting');
       await new Promise((r) => setTimeout(r, 300));
       emit('signin:step', agent, 'waiting');

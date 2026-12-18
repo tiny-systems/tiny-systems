@@ -227,7 +227,10 @@ it, and a thin line at the bottom.
     command with **Allow once** and **Decline**.
   - **Internet**: what helpers may reach (anywhere, web only, or only the
     sites you allow), that list, and the sites helpers were turned away
-    from, each with **Allow** and **Dismiss**.
+    from, each with **Allow** and **Dismiss**. One click allows only one
+    plain site name (the app itself refuses anything wider, wherever it
+    comes from); a whole domain is added by typing it, like
+    `.example.com`, and a whole top-level name like `.com` is refused.
   - **Advanced**: the sandbox switch, keeping the Claude key out of
     helpers (in the site filter), Claude Console federation (no key
     stored at all), the greenhouse's runtime with **Update runtime** (a

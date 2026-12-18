@@ -405,11 +405,24 @@ test('greenhouse settings: the allow-list, a refused site and the key', async ({
   await gp.locator('.gs-refused li').filter({ hasText: 'registry.yarnpkg.com' }).getByRole('button', { name: 'Allow' }).click();
   await expect(gp.locator('.gs-hosts')).toContainText('registry.yarnpkg.com');
   await expect(gp.locator('.gs-refused')).not.toContainText('registry.yarnpkg.com');
+  // A turned-away site goes in by the one-site check; only typing uses the wider one.
+  const allowCalls = () => page.evaluate(() => ['AllowSite', 'AllowHost'].map((n) => window.__calls.filter((c) => c.name === n).length));
+  expect(await allowCalls()).toEqual([1, 0]);
   await gp.getByRole('button', { name: 'Remove github.com' }).click();
   await expect(gp.locator('.gs-hosts')).not.toContainText('github.com');
   await gp.getByLabel('Site to allow').fill('https://bad.example/x');
   await gp.getByRole('button', { name: 'Allow', exact: true }).first().click();
-  await expect(page.locator('#toast')).toContainText('not a hostname');
+  await expect(page.locator('#toast')).toContainText('like example.com');
+  // Typed by hand, a whole top-level name is refused in plain words.
+  await gp.getByLabel('Site to allow').fill('.com');
+  await gp.getByRole('button', { name: 'Allow', exact: true }).first().click();
+  await expect(page.locator('#toast')).toContainText('That would open every site ending in .com. Name a site or a company’s domain instead.');
+  await expect(gp.locator('.gs-hosts li span', { hasText: /^\.com$/ })).toHaveCount(0);
+  expect(await allowCalls()).toEqual([1, 2]);
+  // A company's domain with its subdomains is still fine.
+  await gp.getByLabel('Site to allow').fill('.example.com');
+  await gp.getByRole('button', { name: 'Allow', exact: true }).first().click();
+  await expect(gp.locator('.gs-hosts')).toContainText('.example.com');
   // The key lives in the filter, so leaving the allow-list is refused.
   await gp.getByRole('button', { name: 'Web only' }).click();
   await expect(page.locator('#toast')).toContainText('turn the gateway off first');
@@ -2949,6 +2962,37 @@ test.describe('greenhouse page', () => {
     await expect(page.locator('#gp').getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true', { timeout: 10000 });
     expect(errors).toEqual([]);
   });
+
+  // The sites a sign-in needs come from the greenhouse's own error: each
+  // goes in by the one-site check, and one that would open a whole domain
+  // is shown, never offered.
+  test('a sign-in that needs plain sites allows them through the one-site check', async ({ page }) => {
+    await page.goto('/?signinhosts=accounts.google.com');
+    await openPage(page);
+    await page.locator('#gp').getByRole('tab', { name: 'Sign-ins' }).click();
+    const card = page.locator('.as-card[data-agent=gemini]');
+    await card.getByRole('button', { name: 'Sign in with Google (Code Assist plans only)' }).click();
+    await expect(card).toContainText('Signing in needs these sites');
+    await expect(card.locator('.hostlist')).toHaveText('accounts.google.com');
+    await card.getByRole('button', { name: 'Allow and sign in' }).click();
+    await expect(card).toContainText('With your Google account', { timeout: 10000 });
+    const allowCalls = await page.evaluate(() => ['AllowSite', 'AllowHost'].map((n) => window.__calls.filter((c) => c.name === n).length));
+    expect(allowCalls).toEqual([1, 0]);
+  });
+
+  test('a sign-in that needs a whole domain shows it, with no button', async ({ page }) => {
+    await page.goto(`/?signinhosts=${encodeURIComponent('.com,accounts.google.com')}`);
+    await openPage(page);
+    await page.locator('#gp').getByRole('tab', { name: 'Sign-ins' }).click();
+    const card = page.locator('.as-card[data-agent=gemini]');
+    await card.getByRole('button', { name: 'Sign in with Google (Code Assist plans only)' }).click();
+    await expect(card.locator('.tech', { hasText: /^\.com$/ })).toBeVisible();
+    await expect(card).toContainText('This would open more than one site; add it by hand under Internet if you mean to.');
+    await expect(card.locator('.hostlist')).toContainText('accounts.google.com');
+    await expect(card.getByRole('button', { name: 'Allow and sign in' })).toHaveCount(0);
+    await expect(card.getByRole('button', { name: 'Cancel' })).toBeVisible();
+    expect(await page.evaluate(() => window.__calls.filter((c) => c.name === 'AllowSite' || c.name === 'AllowHost').length)).toBe(0);
+  });
 });
 
 test.describe('add greenhouse', () => {
@@ -3093,6 +3137,38 @@ test.describe('add greenhouse', () => {
     const html = await page.evaluate(() => document.body.innerHTML);
     expect(html).not.toContain(sudo);
     expect(html).not.toContain(ts);
+  });
+
+  test('signing a new greenhouse in: a whole domain it needs is shown, not offered', async ({ page }) => {
+    await page.goto(`/?setup=ok&signinhosts=${encodeURIComponent('.com,platform.claude.com')}`);
+    await openAdd(page);
+    await add(page).locator('#add-where').getByRole('button', { name: /This Mac/ }).click();
+    await create(page, /This Mac/, 'Studio');
+    await expect(add(page).locator('#add-title')).toHaveText('Studio is ready', { timeout: 15000 });
+    await add(page).locator('#add-actions').getByRole('button', { name: 'Sign in with Claude' }).click();
+    const wiz = page.locator('#wizard');
+    await expect(wiz.getByRole('heading', { name: 'Allow the sign-in' })).toBeVisible();
+    await expect(wiz.locator('.tech', { hasText: /^\.com$/ })).toBeVisible();
+    await expect(wiz).toContainText('This would open more than one site; add it by hand under Internet if you mean to.');
+    await expect(wiz.locator('.hostlist')).toContainText('platform.claude.com');
+    await expect(wiz.getByRole('button', { name: 'Allow and sign in' })).toHaveCount(0);
+    await expect(wiz.getByRole('button', { name: 'Back' })).toBeVisible();
+    expect(await page.evaluate(() => window.__calls.filter((c) => c.name === 'AllowSite' || c.name === 'AllowHost').length)).toBe(0);
+  });
+
+  test('signing a new greenhouse in allows the plain sites it needs, one site at a time', async ({ page }) => {
+    await page.goto('/?setup=ok&signinhosts=platform.claude.com');
+    await openAdd(page);
+    await add(page).locator('#add-where').getByRole('button', { name: /This Mac/ }).click();
+    await create(page, /This Mac/, 'Studio');
+    await expect(add(page).locator('#add-title')).toHaveText('Studio is ready', { timeout: 15000 });
+    await add(page).locator('#add-actions').getByRole('button', { name: 'Sign in with Claude' }).click();
+    const wiz = page.locator('#wizard');
+    await expect(wiz.locator('.hostlist')).toHaveText('platform.claude.com');
+    await wiz.getByRole('button', { name: 'Allow and sign in' }).click();
+    await expect(page.locator('#toast')).toContainText('are signed in', { timeout: 10000 });
+    const allowCalls = await page.evaluate(() => ['AllowSite', 'AllowHost'].map((n) => window.__calls.filter((c) => c.name === n).length));
+    expect(allowCalls).toEqual([1, 0]);
   });
 
   test('with the Claude-account option, a new greenhouse offers signing in, not a helper', async ({ page }) => {
@@ -3467,8 +3543,8 @@ test.describe('helpers table', () => {
     await page.goto('/?ivyhost=registry.yarnpkg.com&stuck2=1');
     await page.evaluate(() => {
       window.__allowed = [];
-      const app = window.go.main.App, f = app.AllowHost;
-      app.AllowHost = (t, h) => { window.__allowed.push(h); return f(t, h); };
+      const app = window.go.main.App, f = app.AllowSite;
+      app.AllowSite = (t, h) => { window.__allowed.push(h); return f(t, h); };
     });
     const allow = rowOf(page, 's-ivy').locator('.row-act');
     await expect(allow).toHaveText('Allow registry.yarnpkg.com');
@@ -3481,7 +3557,8 @@ test.describe('helpers table', () => {
     await expect(allow).toHaveAttribute('aria-busy', 'true');
     await page.evaluate(() => { window.__slow = 0; });
     await expect.poll(() => page.evaluate(() => window.__allowed)).toEqual(['registry.yarnpkg.com']);
-    expect(await calls(page, 'AllowHost')).toBe(1);
+    expect(await calls(page, 'AllowSite')).toBe(1);
+    expect(await calls(page, 'AllowHost')).toBe(0);
     await expect(page.locator('#app')).not.toHaveClass(/focus-item/);
   });
 
@@ -3491,13 +3568,17 @@ test.describe('helpers table', () => {
     await expect.poll(() => page.evaluate(() => window.__calls.some((c) => c.name === 'GardenSettings' && c.end))).toBe(true);
     await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => setTimeout(ok, 0))));
   };
+  // One-click allows go through AllowSite (window.__allowed); the wider
+  // AllowHost (window.__typed) is for what the person types.
   const recordAllows = (page) => page.addInitScript(() => {
     window.__allowed = [];
+    window.__typed = [];
     const wrap = () => {
       const app = window.go?.main?.App;
       if (!app || app.__wrapped) return;
-      const f = app.AllowHost;
-      app.AllowHost = (t, h) => { window.__allowed.push(h); return f(t, h); };
+      const f = app.AllowSite, g = app.AllowHost;
+      app.AllowSite = (t, h) => { window.__allowed.push(h); return f(t, h); };
+      app.AllowHost = (t, h) => { window.__typed.push(h); return g(t, h); };
       app.__wrapped = true;
     };
     document.addEventListener('DOMContentLoaded', wrap);
@@ -3538,6 +3619,7 @@ test.describe('helpers table', () => {
     // The plain site beside it still is (and the recorder sees it).
     await stuck.getByRole('button', { name: 'Allow registry.yarnpkg.com' }).click();
     await expect.poll(() => page.evaluate(() => window.__allowed)).toEqual(['registry.yarnpkg.com']);
+    expect(await page.evaluate(() => window.__typed)).toEqual([]);
   });
 
   test('only a plain site name gets a one-click Allow in the turned-away list', async ({ page }) => {
@@ -3556,6 +3638,10 @@ test.describe('helpers table', () => {
       await expect(item(h).getByRole('button', { name: 'Dismiss' }), h).toHaveCount(1);
     }
     expect(await page.evaluate(() => window.__allowed)).toEqual([]);
+    // The plain one is one click, through the one-site check.
+    await item('plain.example.org').getByRole('button', { name: 'Allow' }).click();
+    await expect.poll(() => page.evaluate(() => window.__allowed)).toEqual(['plain.example.org']);
+    expect(await page.evaluate(() => window.__typed)).toEqual([]);
   });
 
   test('a paused helper offers Resume in its row', async ({ page }) => {

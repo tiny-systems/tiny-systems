@@ -1767,7 +1767,7 @@ function rowAction(r) {
     if (!h) return [];
     return [{
       label: `Allow ${h}`, title: `Let ${gardenName(t)}’s helpers reach ${h}`, act: `allow:${r.key}|${h}`,
-      run: () => run(`${h} allowed: helpers reach it within a minute or two`, async () => { await App.AllowHost(t, h); delete state.health[r.key]; }),
+      run: () => run(`${h} allowed: helpers reach it within a minute or two`, async () => { await App.AllowSite(t, h); delete state.health[r.key]; }),
     }];
   }
   const wake = (label) => [{ label, act: `${label}:${id}`, run: () => run(`${who} is waking up`, () => App.Resume(t, r.name)) }];
@@ -3667,7 +3667,7 @@ function stuckEl(r) {
     for (const h of hosts.filter(plainHost)) {
       const b = el('button', 'btn small', `Allow ${h}`);
       b.onclick = () => run(`${h} allowed: helpers reach it within a minute or two`, async () => {
-        await App.AllowHost(t, h);
+        await App.AllowSite(t, h);
         delete state.health[r.key];
         $('#pane-body').dataset.for = '';
       }, b, 'Allowing…');
@@ -3690,18 +3690,41 @@ function stuckEl(r) {
 // plainHost: h is one ordinary site name, safe to allow in one click from
 // a refusal. Lowercase letters, digits and hyphens in dot-separated
 // labels; at least one dot; no empty label, no leading or trailing dot or
-// hyphen in a label; the last label alphabetic, two letters or more (no
-// bare top-level name, no IP address); at most 253 characters. A leading
-// dot (a whole domain and its subdomains), a wildcard, a port, a scheme,
-// a user, brackets or spaces all fail.
+// hyphen in a label; each label at most 63 characters; the last label
+// alphabetic, two letters or more (no bare top-level name, no IP
+// address); at most 253 characters. A leading dot (a whole domain and its
+// subdomains), a wildcard, a port, a scheme, a user, brackets or spaces
+// all fail. The Go side's plainHost (allowsite.go), behind App.AllowSite,
+// is the same rule: keep the two in step.
 function plainHost(h) {
   if (typeof h !== 'string' || !h || h.length > 253) return false;
   const labels = h.split('.');
-  return labels.length >= 2 && labels.every((l) => /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(l)) && /^[a-z]{2,}$/.test(labels[labels.length - 1]);
+  return labels.length >= 2 && labels.every((l) => l.length <= 63 && /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(l)) && /^[a-z]{2,}$/.test(labels[labels.length - 1]);
 }
 // A refused site that isn't one plain name is shown, with this, and no
 // button: allowing it would open more than the one site.
 const NOT_PLAIN = 'This would open more than one site; add it by hand under Internet if you mean to.';
+
+// signInNeeds lays out the sites a sign-in needs, as the greenhouse's own
+// error named them: plain ones listed, any wider one shown with NOT_PLAIN.
+// wide: some are wider, so nothing is offered in one click (signing in
+// would only be refused again).
+function signInNeeds(hosts) {
+  const plain = hosts.filter(plainHost), wide = hosts.filter((h) => !plainHost(h));
+  const els = [];
+  if (plain.length) {
+    const list = el('ul', 'hostlist');
+    for (const h of plain) { const li = el('li'); li.append(el('code', '', h)); list.append(li); }
+    els.push(list);
+  }
+  if (wide.length) {
+    const p = el('p', 'hint not-plain');
+    wide.forEach((h, i) => p.append(i ? ', ' : '', el('span', 'tech', h)));
+    p.append(`: ${NOT_PLAIN}`);
+    els.push(p);
+  }
+  return { els, wide: wide.length > 0 };
+}
 
 // freshRefusals are the sites greenhouse key turned away, not allowed or
 // put aside since, around the same time as the newest one (older refusals
@@ -6494,7 +6517,7 @@ function assistCard(t, agent, gs, mac) {
     const w = el('div', 'as-warn');
     const say = el('span', '', missing.length === 1 ? `Needs ${missing[0]}, which this greenhouse doesn’t allow yet.` : `Needs ${missing.length} sites this greenhouse doesn’t allow yet.`);
     say.title = missing.join('\n');
-    w.append(say, gsBtn(missing.length === 1 ? 'Allow it' : 'Allow them', gsAct(t, async () => { for (const h of missing) await App.AllowHost(t, h); }, 'Allowed: live in a minute or two')));
+    w.append(say, gsBtn(missing.length === 1 ? 'Allow it' : 'Allow them', gsAct(t, async () => { for (const h of missing) await App.AllowSite(t, h); }, 'Allowed: live in a minute or two')));
     card.append(w);
   }
 
@@ -6507,12 +6530,11 @@ function assistCard(t, agent, gs, mac) {
     return card;
   }
   if (ui?.mode === 'allow') {
-    const list = el('ul', 'hostlist');
-    for (const h of ui.hosts) list.append(el('li', '', el('code', '', h)));
-    card.append(el('p', '', 'Signing in needs these sites, which this greenhouse doesn’t allow yet:'), list,
-      el('p', 'hint', `${a.name} helpers need them too. The change takes about a minute to reach the greenhouse.`),
-      gsRow(gsBtn('Allow and sign in', async () => {
-        try { for (const h of ui.hosts) await App.AllowHost(t, h); } catch (e) { toast(friendly(e), true); return; }
+    const need = signInNeeds(ui.hosts);
+    card.append(el('p', '', 'Signing in needs these sites, which this greenhouse doesn’t allow yet:'), ...need.els,
+      need.wide ? '' : el('p', 'hint', `${a.name} helpers need them too. The change takes about a minute to reach the greenhouse.`),
+      gsRow(need.wide ? null : gsBtn('Allow and sign in', async () => {
+        try { for (const h of ui.hosts) await App.AllowSite(t, h); } catch (e) { toast(friendly(e), true); return; }
         signInHere(t, agent);
       }, 'btn small primary'), gsBtn('Cancel', () => setAssistUI(t, agent, null))));
     return card;
@@ -6721,7 +6743,7 @@ function internetTab(t, gs) {
       if (!plain) what.append(el('span', 'hint not-plain', NOT_PLAIN));
       const no = gsBtn('Dismiss', () => { dismissRefusal(t, r); toast(`${r.host} dismissed: it comes back only if a helper is turned away from it again`); renderGardens(); }, 'btn small ghost');
       no.title = 'Keep it blocked and take it off this list';
-      li.append(what, plain ? gsRow(gsBtn('Allow', gsAct(t, () => App.AllowHost(t, r.host), `${r.host} allowed`)), no) : gsRow(no));
+      li.append(what, plain ? gsRow(gsBtn('Allow', gsAct(t, () => App.AllowSite(t, r.host), `${r.host} allowed`)), no) : gsRow(no));
       rl.append(li);
     }
     right.append(rl, el('p', 'hint', 'A helper asking for a site nobody expected is worth a look before you allow it.'));
@@ -8132,15 +8154,18 @@ async function accountSignIn(t, agent, done, back) {
 // allowForSignIn explains that the garden's allowed sites block the
 // sign-in and offers to allow the hosts it needs.
 function allowForSignIn(t, agent, hosts, done, back) {
-  const list = el('ul', 'hostlist');
-  for (const h of hosts) list.append(el('li', '', el('code', '', h)));
-  wizard(el('h2', '', 'Allow the sign-in'),
-    el('p', 'lead', `${gardenName(t)} only lets helpers reach sites you allow. Signing in with ${SIGN_IN[agent].account} needs:`), list,
-    el('p', 'hint', 'Helpers need these too once they’re signed in. The change takes about a minute to reach the greenhouse.'),
-    actionsRow(wbtn('Back', 'ghost', back), wbtn('Allow and sign in', 'primary', async () => {
-      try { for (const h of hosts) await App.AllowHost(t, h); } catch (e) { toast(friendly(e), true); return; }
+  const need = signInNeeds(hosts);
+  const acts = actionsRow(wbtn('Back', 'ghost', back));
+  if (!need.wide) {
+    acts.append(wbtn('Allow and sign in', 'primary', async () => {
+      try { for (const h of hosts) await App.AllowSite(t, h); } catch (e) { toast(friendly(e), true); return; }
       accountSignIn(t, agent, done, back);
-    })));
+    }));
+  }
+  wizard(el('h2', '', 'Allow the sign-in'),
+    el('p', 'lead', `${gardenName(t)} only lets helpers reach sites you allow. Signing in with ${SIGN_IN[agent].account} needs:`), ...need.els,
+    need.wide ? '' : el('p', 'hint', 'Helpers need these too once they’re signed in. The change takes about a minute to reach the greenhouse.'),
+    acts);
 }
 
 /* Add a greenhouse: a page under the top bar. Left, where it lives and
