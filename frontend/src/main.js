@@ -532,7 +532,6 @@ function ghState(t) {
   return { dot: 'wait', word: 'connecting…', where, f };
 }
 
-const needCount = (key) => (state.fleets[key]?.rows || []).filter(needsYou).length;
 
 // pageHasNews says the greenhouse page has something to look at: a
 // runtime update, or notes not read yet (from what its page last read).
@@ -592,7 +591,7 @@ function renderFoot() {
   const t = workspaceTarget();
   const f = t && state.fleets[keyOf(t)];
   const rows = (f?.rows || []).map((r) => ({ ...r, kind: plantKind(r) }));
-  const need = rows.filter(needsYou).length;
+  const need = t ? needCount(keyOf(t)) : 0;
   const counts = !f ? '' : f.error ? `${gardenName(t)} can’t be reached`
     : `${rows.length} here · ${need} need${need === 1 ? 's' : ''} you · ${rows.filter((r) => r.kind === 'grow').length} working`;
   const others = state.targets.filter((x) => keyOf(x) !== keyOf(t || {}) && needCount(keyOf(x)) > 0)
@@ -1051,16 +1050,22 @@ function renderList() {
     const byName = new Map((f?.rows || []).map((r) => [r.name, r]));
     // Each run is one row in place of its lead and its seats. A search
     // looks for helpers, so it finds them by name as helpers.
+    let members = new Set();
     if (!q && f && !f.error) {
       wantRuns(t);
-      const members = runMembers(key);
+      members = runMembers(key);
       if (members.size) mine = mine.filter((r) => !members.has(r.name));
       mine.push(...runRows(key, byName));
+      // A lead folded before it led a run: its row is the run's now, which
+      // has no fold, so nothing stays folded under it.
+      for (const run of listRuns(key)) state.collapsed.delete(`${key}/${run.lead}`);
     }
     for (const r of mine) project.set(`${key}/${r.name}`, projectOf(r, byName));
     if (!q && state.project) mine = mine.filter((r) => project.get(`${key}/${r.name}`) === state.project);
     for (const r of f?.rows || []) if (r.parent) kids[`${key}/${r.parent}`] = (kids[`${key}/${r.parent}`] || 0) + 1;
-    if (!q) readRefusals(t, mine);
+    // A stuck lead or seat counts too: its own page offers to allow the
+    // site it was turned away from (its run's row offers nothing).
+    if (!q) readRefusals(t, [...mine, ...(f?.rows || []).filter((r) => members.has(r.name)).map((r) => ({ ...r, kind: plantKind(r) }))]);
     listed.push(...mine);
   }
   // A folded helper's helpers (and theirs) stay out of the table.
@@ -1107,12 +1112,12 @@ function renderList() {
 function putRows(out) {
   const box = $('#rows');
   const a = document.activeElement;
-  const row = a && box.contains(a) ? a.closest('.row[data-id]') : null;
+  const row = a && box.contains(a) ? a.closest('.row[data-id], .row[data-run]') : null;
   const what = (b) => `${b.dataset.act || ''}|${b.textContent.trim()}`;
-  const want = row && { id: row.dataset.id, btn: a === row ? '' : what(a) };
+  const want = row && { id: rowId(row), btn: a === row ? '' : what(a) };
   box.replaceChildren(...out);
   if (!want) return;
-  const back = [...box.querySelectorAll('.row[data-id]')].find((r) => r.dataset.id === want.id);
+  const back = [...box.querySelectorAll('.row[data-id], .row[data-run]')].find((r) => rowId(r) === want.id);
   if (!back) return;
   // The same button, unless its work is running (it will be disabled, and
   // a disabled button can't keep the keyboard): then the row keeps it.
@@ -1186,6 +1191,13 @@ function showList() {
 // opens the helper or run listed as id.
 const rowId = (b) => (b.dataset.run ? `run:${b.dataset.run}` : b.dataset.id);
 const openId = () => (state.runSel ? `run:${state.runSel.key}/${state.runSel.lead}` : state.sel ? `${state.sel.key}/${state.sel.name}` : '');
+// seatRun is the run the open helper was opened from (a seat or its lead):
+// it sits at its run's place in the list.
+const seatRun = () => {
+  const fr = state.fromRun;
+  return fr && !state.runSel && state.sel?.key === fr.key && state.sel?.name === fr.name ? fr : null;
+};
+const placeId = () => { const fr = seatRun(); return fr ? `run:${fr.key}/${fr.lead}` : openId(); };
 function openListed(id) {
   if (id.startsWith('run:')) showRun(...idParts(id.slice(4)));
   else select(...idParts(id));
@@ -1193,7 +1205,7 @@ function openListed(id) {
 
 // listPlace is where the open helper or run is in the list, or -1.
 function listPlace() {
-  const id = openId();
+  const id = placeId();
   return id ? listOrder.indexOf(id) : -1;
 }
 
@@ -1219,7 +1231,11 @@ function stepHelper(dir) {
 function othersNeedingYou() {
   const byId = new Map(allRows().map((r) => [`${r.key}/${r.name}`, r]));
   const cur = openId();
-  return listOrder.filter((id) => id !== cur && (id.startsWith('run:') ? runNeedsYou(...idParts(id.slice(4))) : byId.has(id) && needsYou(byId.get(id))));
+  // From a seat opened from its run, that run counts only for what else in
+  // it asks you, not for the seat you are on.
+  const fr = seatRun();
+  const except = (id) => (fr && id === `run:${fr.key}/${fr.lead}` ? fr.name : '');
+  return listOrder.filter((id) => id !== cur && (id.startsWith('run:') ? runNeedsYou(...idParts(id.slice(4)), except(id)) : byId.has(id) && needsYou(byId.get(id))));
 }
 
 // nextNeedsYou opens the next helper or run in the list that needs you.
@@ -1754,7 +1770,7 @@ function searchEls() {
 // The table's groups, in order: needs you, stuck, runs, working,
 // finished, idle, paused. A run needs you as a whole (r.needs).
 const ROW_GROUP = { ask: 0, fail: 1, run: 2, seed: 3, grow: 3, wake: 3, done: 4, wait: 5, rest: 6, sleep: 6 };
-const groupOf = (r) => (r.kind === 'run' ? (r.needs ? 0 : ROW_GROUP.run) : needsYou(r) ? 0 : ROW_GROUP[r.kind] ?? 3);
+const groupOf = (r) => (r.kind === 'run' ? (r.needs ? 0 : r.stuck ? ROW_GROUP.fail : ROW_GROUP.run) : needsYou(r) ? 0 : ROW_GROUP[r.kind] ?? 3);
 // ageSecs reads a row's age ("45s", "12m", "3h", "2d") as seconds.
 function ageSecs(age) {
   const m = /^(\d+)([smhd])$/.exec(age || '');
@@ -7147,7 +7163,7 @@ async function renderSettings() {
 // renderBadge counts what needs you: the Helpers button for the
 // greenhouse on show, the Dock and the window title for all of them.
 function renderBadge() {
-  const n = allRows().filter(needsYou).length;
+  const n = state.targets.reduce((a, x) => a + needCount(keyOf(x)), 0);
   const here = needCount(keyOf(workspaceTarget() || {}));
   const b = $('#helpers-badge');
   b.hidden = !here;
@@ -7285,26 +7301,46 @@ function runStatus(run) {
   return { text: 'No decision', cls: 'off' };
 }
 
-// runNeeds says a run waits on you: still voting, and a teammate's seat
-// is waiting, or its lead or a seat asks you something (they aren't
-// rows of their own to say so).
-function runNeeds(run, byName) {
-  if (!run.open) return false;
-  if ((run.seats || []).some((s) => s.human && s.state === 'pending')) return true;
-  return [run.lead, ...(run.seats || []).map((s) => s.name)].some((n) => { const r = byName.get(n); return !!r && needsYou(r); });
+// runState is how a run stands for you, taking the most urgent state of
+// its lead and seats (they have no rows of their own to say so), open or
+// finished: one of them asks you (a question, a draft, a permission
+// prompt), or, while it votes, a teammate's seat waits: needs; else one
+// of them is stuck: stuck. why says it in words, who names the helper.
+// except leaves one helper out (the seat you are on).
+function runState(run, byName, except = '') {
+  const members = [run.lead, ...(run.seats || []).filter((s) => !s.human).map((s) => s.name)]
+    .filter((n) => n !== except && byName.has(n)).map((n) => ({ ...byName.get(n), kind: plantKind(byName.get(n)) }));
+  const role = (r) => (r.name === run.lead ? 'the lead' : 'a seat');
+  const asks = members.find(needsYou);
+  if (asks) return { needs: true, why: `${role(asks)} asks you`, who: asks.name };
+  if (run.open && (run.seats || []).some((s) => s.human && s.state === 'pending')) return { needs: true, why: 'a teammate seat waits', who: '' };
+  const stuck = members.find((r) => r.kind === 'fail');
+  if (stuck) return { stuck: true, why: `${role(stuck)} is stuck`, who: stuck.name };
+  return {};
 }
-function runNeedsYou(key, lead) {
+const fleetByName = (key) => new Map((state.fleets[key]?.rows || []).map((r) => [r.name, r]));
+function runNeedsYou(key, lead, except = '') {
   const run = listRuns(key).find((x) => x.lead === lead);
-  return !!run && runNeeds(run, new Map((state.fleets[key]?.rows || []).map((r) => [r.name, r])));
+  return !!run && !!runState(run, fleetByName(key), except).needs;
 }
 
 // runRows are greenhouse key's runs as rows for sortRows: kind run, named
-// by the lead, in the lead's project, as old as the run.
+// by the lead, in the lead's project, as old as the run, standing as its
+// most urgent member does.
 function runRows(key, byName) {
   return listRuns(key).map((run) => ({
-    key, name: run.lead, kind: 'run', run, needs: runNeeds(run, byName),
+    key, name: run.lead, kind: 'run', run, ...runState(run, byName),
     channel: byName.has(run.lead) ? projectOf(byName.get(run.lead), byName) : '', age: ago(run.startedAt),
   }));
+}
+
+// needCount is how many things in greenhouse key need you, each once: a
+// helper, or a run (however many of its lead and seats ask).
+function needCount(key) {
+  const rows = state.fleets[key]?.rows || [];
+  const byName = new Map(rows.map((r) => [r.name, r]));
+  const members = runMembers(key);
+  return rows.filter((r) => !members.has(r.name) && needsYou(r)).length + runRows(key, byName).filter((r) => r.needs).length;
 }
 
 // The run mark: a lead with seats around it, as the map draws a run.
@@ -7348,6 +7384,7 @@ function runRowEl(r, { project = '' } = {}) {
   b.dataset.run = `${r.key}/${run.lead}`;
   b.dataset.kind = 'run';
   b.setAttribute('aria-current', String(state.runSel?.key === r.key && state.runSel?.lead === run.lead));
+  if (r.stuck) b.dataset.kind = 'run-fail';
   const cell = (cls, text) => { const c = el('div', cls, text); c.setAttribute('role', 'cell'); return c; };
   const seats = (run.seats || []).length;
   const name = cell('c-name');
@@ -7356,8 +7393,16 @@ function runRowEl(r, { project = '' } = {}) {
   name.append(runMark(), rn, el('span', 'run-sub', `run · ${seats} seat${seats === 1 ? '' : 's'}`));
   const st = cell('c-state');
   const voted = votedCount(run);
-  st.append(voteBar(run), el('span', 'run-count', `${voted} of ${seats}`));
-  st.title = `${voted} of ${seats} seats have voted; ${run.quorum} votes decide`;
+  const votes = `${voted} of ${seats} seats have voted; ${run.quorum} votes decide`;
+  // One of its helpers asks you or is stuck: that, in words, before the vote.
+  if (r.needs || r.stuck) {
+    const kind = r.needs ? 'ask' : 'fail';
+    st.append(glyph(kind, 14), el('span', `st st-${kind}`, r.why));
+    st.title = `${cap(r.why)}${r.who ? ` (${helperName(r.who)})` : ''}. ${votes}`;
+  } else {
+    st.append(voteBar(run), el('span', 'run-count', `${voted} of ${seats}`));
+    st.title = votes;
+  }
   const ag = cell('c-agent');
   for (const a of [...new Set((run.seats || []).filter((s) => !s.human).map(seatAgent))]) ag.append(agentMark(a));
   const status = runStatus(run);
@@ -7422,7 +7467,8 @@ function renderRunPane(body) {
   // where it is (and what you read stays put) through the refreshes.
   const rows = state.fleets[key]?.rows || [];
   const sig = JSON.stringify([run || null, run ? '' : got?.err || '', run && runStatus(run).text, gardenName(t),
-    rows.filter((r) => r.name === lead || run?.seats?.some((s) => s.name === r.name)).map((r) => r.name).sort(),
+    rows.filter((r) => r.name === lead || run?.seats?.some((s) => s.name === r.name)).map((r) => `${r.name}:${needsYou(r) ? 1 : 0}:${plantKind(r)}`).sort(),
+    listRuns(key).filter((x) => x.over && !x.cleaned).length,
     listPlace(), listOrder.length, othersNeedingYou().length]);
   if (body.dataset.for === id && body.dataset.sig === sig && body.querySelector('#run-page')) return;
   body.dataset.sig = sig;
@@ -7476,6 +7522,13 @@ function runPage(key, t, run) {
   });
   out.push(bars, el('p', 'hint', `${votedCount(run)} of ${total} seats have voted. ${run.quorum} votes for one answer decide.`));
 
+  // What makes its row amber (or stuck), said above the tiles: the tile
+  // it names is marked, one click away.
+  const why = runState(run, byName);
+  if (why.who) {
+    const whom = why.who === run.lead ? 'The lead' : `${(run.seats || []).find((s) => s.name === why.who)?.who || helperName(why.who)}’s seat`;
+    out.push(el('p', `run-needs ${why.needs ? 'ask' : 'fail'}`, why.needs ? `${whom} asks you: open its tile to answer.` : `${whom} is stuck: open its tile to see why.`));
+  } else if (why.needs) out.push(el('p', 'run-needs ask', 'A teammate’s seat is waiting for an answer.'));
   const seats = el('div', 'run-seats');
   seats.append(seatTile(key, run, { name: run.lead, lead: true }, byName));
   for (const s of run.seats || []) seats.append(seatTile(key, run, s, byName));
@@ -7491,8 +7544,12 @@ function runPage(key, t, run) {
   if (!byName.has(run.lead)) { open.disabled = true; open.title = 'Its lead isn’t in the greenhouse any more'; }
   // A finished run still holding its seats: delete them (each lead keeps
   // the count and its conversation).
-  const clean = run.over && !run.cleaned ? gsBtn('Clean up finished seats', () => cleanRuns(t)) : null;
-  if (clean) clean.title = 'Delete the seats of this greenhouse’s finished runs; each run keeps its count';
+  // Clean up deletes the seats of every finished run in the greenhouse,
+  // and says so: this run's alone only when it is the only one.
+  const held = listRuns(key).filter((x) => x.over && !x.cleaned);
+  const only = held.length === 1 && held[0].lead === run.lead;
+  const clean = run.over && held.length ? gsBtn(only ? 'Clean up this run’s seats' : `Clean up all finished runs’ seats (${held.length} run${held.length === 1 ? '' : 's'})`, () => cleanRuns(t, held.length)) : null;
+  if (clean) clean.title = `Delete the seats of ${only ? 'this finished run' : `the ${held.length} finished runs in this greenhouse`}; each run keeps its count and its lead`;
   out.push(gsRow(open, clean));
   return out;
 }
@@ -7509,6 +7566,13 @@ function seatTile(key, run, s, byName) {
   const who = s.lead ? helperName(run.lead) : s.human ? (s.by ? `Teammate ${s.by}` : 'Teammate') : s.who;
   tile.append(el('b', '', who), el('span', '', s.lead ? 'lead · counts the votes' : voted ? s.decision : s.state));
   if (!there && !s.human) tile.append(el('em', 'seat-gone', 'not there'));
+  // A lead or seat that asks you or is stuck says so on its tile.
+  const row = there ? byName.get(s.name) : null;
+  const mark = row && (needsYou(row) ? 'asks' : plantKind(row) === 'fail' ? 'stuck' : '');
+  if (mark) {
+    tile.classList.add(mark);
+    tile.append(el('em', 'seat-flag', mark === 'asks' ? 'asks you' : 'stuck'));
+  }
   const about = s.lead ? '' : [s.role, s.state, voted && !s.human ? `confidence ${s.confidence}, ${s.findings} findings` : '', s.by ? `by ${s.by}` : ''].filter(Boolean).join(' · ');
   if (there) {
     tile.type = 'button';
@@ -7522,12 +7586,12 @@ function seatTile(key, run, s, byName) {
   return tile;
 }
 
-// cleanRuns deletes the seats of greenhouse t's finished runs, says what
-// it did, and reads the runs and helpers again.
-async function cleanRuns(t) {
+// cleanRuns deletes the seats of greenhouse t's finished runs (runs of
+// them), says what it did, and reads the runs and helpers again.
+async function cleanRuns(t, runs) {
   try {
     const gone = await App.CleanRuns(t);
-    toast(gone?.length ? `Deleted ${gone.length} finished ${gone.length === 1 ? 'seat' : 'seats'}; the counts are kept` : 'Nothing to clean');
+    toast(gone?.length ? `Deleted ${gone.length} finished ${gone.length === 1 ? 'seat' : 'seats'} from ${runs} run${runs === 1 ? '' : 's'}; the counts are kept` : 'Nothing to clean');
   } catch (err) { toast(friendly(err), true); }
   await rereadRuns(t);
   await askFleet(t);

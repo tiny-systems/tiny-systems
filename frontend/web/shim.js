@@ -161,6 +161,21 @@
       }
     }
     if (params.get('runs') === 'orphan') d.fleet.rows = d.fleet.rows.filter((r) => r.name !== 's-c3');
+    // ?seatasks=1 (tests): the council's Gemini seat asks you something;
+    // ?leadasks=1: the finished panel's lead does; ?seatstuck=1: the
+    // council's Claude seat is stuck. ?runs=over: the council has ended
+    // too, without a decision, so two finished runs hold seats.
+    const asking = (name, text, options) => {
+      const r = d.fleet.rows.find((x) => x.name === name);
+      if (!r) return;
+      r.question = { name: `q-${name}`, session: name, text, options, idle: false };
+      ((d.conversations ||= {})[name] ||= []).push({ from: 'helper', question: r.question.name, open: true, options, text, at: new Date().toISOString() });
+    };
+    if (params.get('seatasks')) asking('s-c3', 'Should vendor/ include the test fixtures too?', ['Yes', 'No']);
+    if (params.get('leadasks')) asking('s-panel', 'Post the summary on the pull request?', ['Post it', 'Not yet']);
+    const stuckSeat = params.get('seatstuck') && d.fleet.rows.find((x) => x.name === 's-c1');
+    if (stuckSeat) Object.assign(stuckSeat, { phase: 'Failed', glyph: '✗', message: 'It ran out of memory reading the vendor/ folder.', attachable: false });
+    if (params.get('runs') === 'over' && council) Object.assign(council, { open: false, over: true });
     return d;
   });
   let state = null;

@@ -1553,13 +1553,13 @@ test('a run starts from New and its page shows its seats voting', async ({ page 
   await expect(page.locator('#pane-body .tabbar .run-pill')).toHaveText('Decided: approve');
   await expect(rp.locator('.run-summary')).toContainText('retry loop');
   // Clean up is offered for the finished run only.
-  await rp.getByRole('button', { name: 'Clean up finished seats' }).click();
-  await expect(rp.getByRole('button', { name: 'Clean up finished seats' })).toHaveCount(0);
+  await rp.getByRole('button', { name: 'Clean up this run’s seats' }).click();
+  await expect(rp.getByRole('button', { name: 'Clean up this run’s seats' })).toHaveCount(0);
   await page.locator('#back').click();
   await page.locator('#rows .row.run', { hasText: 'Council' }).click();
   await expect(page.locator('#pane-body .tabbar .run-pill')).toContainText('Voting');
   await expect(rp.locator('.run-seat:not(.lead)')).toHaveCount(3);
-  await expect(rp.getByRole('button', { name: 'Clean up finished seats' })).toHaveCount(0);
+  await expect(rp.getByRole('button', { name: 'Clean up this run’s seats' })).toHaveCount(0);
 
   await pickNew(page, page.locator('#new-btn'), 'New run');
   const form = page.locator('#run-dialog .run-form');
@@ -3800,13 +3800,13 @@ test.describe('runs', () => {
     await page.click('#next');
     await expect(page.locator('#pane-body .tabbar .who-name')).toHaveText('Review panel');
     await expect(rp.locator('.run-summary')).toContainText('retry loop');
-    const clean = rp.getByRole('button', { name: 'Clean up finished seats' });
+    const clean = rp.getByRole('button', { name: 'Clean up this run’s seats' });
     await page.evaluate(() => { window.__slow = 1200; });
     await clean.click();
     await expect(clean).toHaveAttribute('aria-busy', 'true');
     await page.evaluate(() => { window.__slow = 0; });
-    await expect(page.locator('#toast')).toContainText(/Deleted \d+ finished seats; the counts are kept/);
-    await expect(rp.getByRole('button', { name: 'Clean up finished seats' })).toHaveCount(0);
+    await expect(page.locator('#toast')).toContainText(/Deleted \d+ finished seats from 1 run; the counts are kept/);
+    await expect(rp.getByRole('button', { name: 'Clean up this run’s seats' })).toHaveCount(0);
   });
 
   test('a seat’s chat goes back to the run', async ({ page }) => {
@@ -3927,5 +3927,90 @@ test.describe('runs', () => {
     // Back from a run marks its row in the list.
     await page.click('#back');
     await expect(runRow(page, 's-panel')).toHaveAttribute('aria-current', 'true');
+  });
+  test('a run row keeps the keyboard through a refresh', async ({ page }) => {
+    await page.goto('/');
+    const run = runRow(page, 's-council');
+    await expect(run).toHaveCount(1);
+    await run.focus();
+    const t0 = await page.evaluate(() => performance.now());
+    // A Fleet read that started after the focus has finished: the list was drawn again.
+    await page.waitForFunction((t) => window.__calls.some((c) => c.name === 'Fleet' && c.start > t && c.end), t0);
+    await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => setTimeout(ok, 0))));
+    expect(await page.evaluate(() => document.activeElement?.dataset?.run || '')).toMatch(/\/s-council$/);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#run-page')).toBeVisible();
+    await expect(page.locator('#pane-body .tabbar .who-name')).toHaveText('Council');
+  });
+
+  test('a run whose seat asks you needs you, once', async ({ page }) => {
+    await page.goto('/?seatasks=1');
+    const run = runRow(page, 's-council');
+    await expect(run).toHaveClass(/needs/);
+    await expect(run.locator('.c-state')).toContainText('a seat asks you');
+    // Group 0: before the stuck helper, among the others that need you.
+    const ids = await order(page);
+    expect(ids.indexOf('run:s-council')).toBeLessThan(ids.indexOf('s-ivy'));
+    // Counted once: the badge says as many as the list has amber rows.
+    const amber = await page.locator('#rows .row.needs').count();
+    await expect(page.locator('#helpers-badge')).toHaveText(String(amber));
+    await expect(page.locator('#foot-counts')).toContainText(`${amber} need you`);
+    // Next that needs you from the list: the run (newest first), its tile marked.
+    await page.keyboard.press('Meta+j');
+    const rp = page.locator('#run-page');
+    await expect(rp).toBeVisible();
+    await expect(rp.locator('.run-needs')).toContainText('Gemini’s seat asks you');
+    const tile = rp.locator('.run-seat.asks');
+    await expect(tile).toHaveCount(1);
+    await expect(tile).toContainText('Gemini');
+    await expect(tile).toContainText('asks you');
+    await tile.click();
+    await expect(page.locator('#pane-body .tabbar .who-name')).toHaveText('Council seat Gemini');
+    await expect(page.locator('#back-run')).toBeVisible();
+    // The seat sits at its run's place, and Next that needs you moves on.
+    await expect(page.locator('#pos')).toHaveText(`${ids.indexOf('run:s-council') + 1} of ${ids.length}`);
+    await page.click('#next-needs');
+    await expect(page.locator('#run-page')).toHaveCount(0);
+    await expect(page.locator('#pane-body .tabbar .who-name')).not.toHaveText(/Council/);
+  });
+
+  test('a finished run whose lead asks you needs you', async ({ page }) => {
+    await page.goto('/?leadasks=1');
+    const run = runRow(page, 's-panel');
+    await expect(run).toHaveClass(/needs/);
+    await expect(run.locator('.c-state')).toContainText('the lead asks you');
+    await run.click();
+    await expect(page.locator('#run-page .run-seat.lead.asks')).toContainText('asks you');
+    await expect(page.locator('#run-page .run-needs')).toContainText('The lead asks you');
+  });
+
+  test('a run whose seat is stuck sorts with the stuck', async ({ page }) => {
+    await page.goto('/?seatstuck=1');
+    const run = runRow(page, 's-council');
+    await expect(run.locator('.c-state')).toContainText('a seat is stuck');
+    await expect(run).not.toHaveClass(/needs/);
+    const ids = await order(page);
+    // Stuck, newest first: the council (6m) just before Ivy (3h).
+    expect(ids.indexOf('run:s-council')).toBe(ids.indexOf('s-ivy') - 1);
+    await run.click();
+    await expect(page.locator('#run-page .run-seat.stuck')).toContainText('Claude');
+    await expect(page.locator('#run-page .run-needs')).toContainText('Claude’s seat is stuck');
+    // From the stuck seat's chat, Next that needs you goes to a helper, not back to its run.
+    await page.locator('#run-page .run-seat.stuck').click();
+    await expect(page.locator('#pane-body .tabbar .who-name')).toHaveText('Council seat Claude');
+    await page.click('#next-needs');
+    await expect(page.locator('#pane-body .tabbar .who-name')).not.toHaveText(/Council/);
+    await expect(page.locator('#run-page')).toHaveCount(0);
+  });
+
+  test('Clean up says whose seats it deletes', async ({ page }) => {
+    await page.goto('/?runs=over');
+    await runRow(page, 's-panel').click();
+    const rp = page.locator('#run-page');
+    const clean = rp.getByRole('button', { name: 'Clean up all finished runs’ seats (2 runs)' });
+    await expect(clean).toBeVisible();
+    await clean.click();
+    await expect(page.locator('#toast')).toContainText(/Deleted \d+ finished seats from 2 runs; the counts are kept/);
+    await expect(rp.getByRole('button', { name: /^Clean up/ })).toHaveCount(0);
   });
 });
