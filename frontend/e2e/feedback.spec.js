@@ -64,7 +64,11 @@ const SCREENS = [
   { name: 'greenhouse people', url: '/', open: (p) => openGarden(p, 'People'), scope: '#gp' },
   { name: 'greenhouse internet', url: '/', open: (p) => openGarden(p, 'Internet'), scope: '#gp' },
   { name: 'greenhouse advanced', url: '/', open: (p) => openGarden(p, 'Advanced'), scope: '#gp' },
-  { name: 'greenhouse runs', url: '/', open: (p) => openGarden(p, 'Runs'), scope: '#gp' },
+  // A run's own page: voting, and finished (its Clean up finished seats).
+  { name: 'run', url: '/', open: (p) => p.locator('#rows .row.run[data-run$="/s-council"]').click(), scope: '#pane' },
+  { name: 'finished run', url: '/', open: (p) => p.locator('#rows .row.run[data-run$="/s-panel"]').click(), scope: '#pane' },
+  // The runs couldn't be read: the filter row says so, with Try again.
+  { name: 'runs unread', url: '/?runs=fail', open: (p) => p.locator('#runs-note').waitFor(), scope: '#filters' },
   { name: 'map', url: '/', open: (p) => p.locator('.top-btn[data-view=map]').click(), scope: '#map-view' },
   { name: 'requests', url: '/', open: (p) => p.locator('.top-btn[data-view=requests]').click(), scope: '#requests-view' },
   { name: 'request', url: '/', open: async (p) => { await p.locator('.top-btn[data-view=requests]').click(); await p.locator('.rq-row').first().click(); await p.locator('.rq-thread .ask-card.draft').waitFor(); }, scope: '#requests-view' },

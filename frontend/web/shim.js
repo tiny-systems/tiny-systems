@@ -140,6 +140,27 @@
       else if (i % 7 === 5) r.turn = 'idle';
       d.fleet.rows.push(r);
     }
+    // A run's lead and its seats are helpers of the greenhouse, as in a
+    // real one: the list shows the run as one row in their place. The
+    // council has two of its three votes in, one each way, so it is still
+    // voting. ?runs=orphan (tests): one of its seats has gone.
+    const council = (d.runs || []).find((x) => x.lead === 's-council');
+    if (council) {
+      const c2 = council.seats.find((s) => s.name === 's-c2');
+      if (c2) Object.assign(c2, { state: 'voted', decision: 'yes', confidence: 66, findings: 2 });
+      council.votes = { no: 1, yes: 1 };
+    }
+    const member = (name, displayName, parent, agent, phase, age, title) => ({ name, displayName, parent, depth: parent ? 1 : 0, phase, glyph: phase === 'Done' ? '✓' : '●', title, activity: '', message: '', task: '', cpu: '', mem: '', age, paused: false, command: false, agent, attachable: phase !== 'Done' });
+    for (const run of d.runs || []) {
+      const done = !run.open;
+      d.fleet.rows.push(member(run.lead, `${run.title} lead`, undefined, 'claude', done ? 'Done' : 'Running', done ? '3h' : '6m', done ? 'Wrote the panel’s summary' : 'Counting the votes as they come in'));
+      for (const s of run.seats) {
+        if (s.human) continue;
+        const agent = /codex/i.test(s.who) ? 'codex' : /gemini/i.test(s.who) ? 'gemini' : 'claude';
+        d.fleet.rows.push(member(s.name, `${run.title} seat ${s.who}`, run.lead, agent, done ? 'Done' : 'Running', done ? '3h' : '6m', s.state === 'voted' ? `Voted ${s.decision}` : 'Looking into the question'));
+      }
+    }
+    if (params.get('runs') === 'orphan') d.fleet.rows = d.fleet.rows.filter((r) => r.name !== 's-c3');
     return d;
   });
   let state = null;
@@ -728,12 +749,17 @@
         startedAt: new Date(now).toISOString(), deadline: new Date(now + 30 * 60000).toISOString(), options: ['yes', 'no'], votes: {}, quorum: 2, open: true,
         seats: [{ name: 's-n1', who: 'Claude', state: 'pending' }, { name: 's-n2', who: 'Codex', state: 'pending' }, { name: 's-n3', who: 'Gemini', state: 'pending' }] };
       state.runs = [run, ...(state.runs || [])];
+      // Its lead and seats are helpers, starting.
+      const starting = (name, displayName, parent, agent) => ({ name, displayName, parent, depth: parent ? 1 : 0, phase: 'Pending', glyph: '○', title: r.input, activity: '', message: '', task: '', cpu: '', mem: '', age: 'now', paused: false, command: false, agent, attachable: false });
+      state.fleet.rows.push(starting(run.lead, `${run.title} lead`, undefined, 'claude'), ...run.seats.map((s) => starting(s.name, `${run.title} seat ${s.who}`, run.lead, s.who.toLowerCase())));
       return run.lead;
     },
     // The data was written at some point; a run still voting keeps 24
-    // minutes left from when the page opened.
-    Runs: async () => { await ready; if (!state.runsShifted) { state.runsShifted = true; for (const r of state.runs || []) if (r.open) { r.startedAt = new Date(Date.now() - 6 * 60000).toISOString(); r.deadline = new Date(Date.now() + 24 * 60000).toISOString(); } } return clone(state.runs || []); },
-    CleanRuns: async () => { await ready; const gone = []; for (const r of state.runs || []) if (r.over && !r.cleaned) { r.cleaned = true; gone.push(...r.seats.map((s) => s.name)); } return gone; },
+    // minutes left from when the page opened; the other greenhouses have
+    // none. ?runs=fail (tests): the runs can't be read, until a test sets
+    // window.__runsMend.
+    Runs: async (t) => { await ready; if (t?.context === OFFICE.context || added.has(t?.context)) return []; if (params.get('runs') === 'fail' && !window.__runsMend) throw new Error('the runs could not be read: the greenhouse took too long to answer'); if (!state.runsShifted) { state.runsShifted = true; for (const r of state.runs || []) if (r.open) { r.startedAt = new Date(Date.now() - 6 * 60000).toISOString(); r.deadline = new Date(Date.now() + 24 * 60000).toISOString(); } } return clone(state.runs || []); },
+    CleanRuns: async () => { await ready; const gone = []; for (const r of state.runs || []) if (r.over && !r.cleaned) { r.cleaned = true; gone.push(...r.seats.map((s) => s.name)); } state.fleet.rows = state.fleet.rows.filter((x) => !gone.includes(x.name)); return gone; },
     SetBadge: async () => {},
     // Settings stay in this page while it's open, so the switches work.
     GetSettings: async () => ({ ...appSettings }),

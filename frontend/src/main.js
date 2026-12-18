@@ -192,10 +192,12 @@ new MutationObserver((muts) => {
 
 const state = {
   view: 'helpers',
-  focus: 'list',       // helpers view: the list fills the window, or one item (helper, conversation on this Mac) does
+  focus: 'list',       // helpers view: the list fills the window, or one item (helper, run, conversation on this Mac) does
   macSel: null,        // a conversation on this Mac open in the pane: { dir, agent, name, recent }
+  runSel: null,        // a run open in the pane: { key, lead } (a run is named by its lead)
+  fromRun: null,       // { key, lead, name }: helper name was opened from that run's page
   garden: null,        // key of the garden whose page is open, on the Gardens view
-  gardenTab: 'overview', // that page's tab: overview | runs | people | assistants (Sign-ins) | internet | advanced
+  gardenTab: 'overview', // that page's tab: overview | people | assistants (Sign-ins) | internet | advanced
   monitor: {},         // garden key -> { m: fleet.Monitor, at } or { err, at }
   targets: [],
   fleets: {},          // garden key -> Fleet
@@ -656,7 +658,7 @@ function allGreenhouses() {
 function markFrom() {
   state.from = {
     view: state.view, garden: state.garden, tab: state.gardenTab, focus: state.focus, workspace: state.workspace,
-    sel: state.sel && { ...state.sel }, projectSel: state.projectSel, macSel: state.macSel, mode: state.mode, from: state.from,
+    sel: state.sel && { ...state.sel }, projectSel: state.projectSel, macSel: state.macSel, runSel: state.runSel, fromRun: state.fromRun, mode: state.mode, from: state.from,
   };
 }
 
@@ -670,7 +672,7 @@ function goBack() {
   if (f?.view === 'gardens') {
     if (!f.garden || targetOf(f.garden)) {
       state.garden = f.garden;
-      state.gardenTab = f.tab || 'overview';
+      state.gardenTab = GARDEN_TABS.some(([id]) => id === f.tab) ? f.tab : 'overview';
       return setView('gardens');
     }
   } else if (f?.view === 'project') {
@@ -681,14 +683,20 @@ function goBack() {
   } else if (f?.focus === 'item' && itemThere(f)) {
     // Its greenhouse is the one on show again, as it was.
     if (f.workspace !== state.workspace && targetOf(f.workspace)) pickWorkspace(targetOf(f.workspace));
+    if (f.runSel) {
+      setView('helpers');
+      return showRun(f.runSel.key, f.runSel.lead);
+    }
     const same = state.sel?.key === f.sel?.key && state.sel?.name === f.sel?.name;
     if (f.macSel || same) {
       state.sel = f.sel;
       state.macSel = f.macSel;
+      state.fromRun = f.fromRun;
       showItem();
       return setView('helpers');
     }
     setView('helpers');
+    state.fromRun = f.fromRun;
     return select(f.sel.key, f.sel.name, f.mode);
   }
   state.from = null;
@@ -698,9 +706,11 @@ function goBack() {
 
 // itemThere says the item a place had open is still there, as far as the
 // app knows: a helper still in its greenhouse (one whose greenhouse
-// isn't answering is taken to be), a conversation on this Mac.
+// isn't answering is taken to be), a conversation on this Mac, a run in
+// a greenhouse still added (its page says if it has gone).
 function itemThere(f) {
   if (f.macSel) return true;
+  if (f.runSel) return !!targetOf(f.runSel.key);
   return !!f.sel && helperThere(f.sel);
 }
 
@@ -963,8 +973,6 @@ async function shown(key) {
     // The greenhouse on the page stopped or started answering: its page
     // changes shape (banner, no tabs), whichever tab was open.
     renderGardens();
-  } else if (state.garden && state.gardenTab === 'runs') {
-    refreshRuns(state.garden);
   } else if (!state.garden || state.gardenTab === 'overview') {
     // A settings tab redraws on its own changes: a refresh would wipe
     // whatever is half-typed there.
@@ -1041,6 +1049,14 @@ function renderList() {
     // so its helpers don't drop in out of nowhere seconds later.
     if (!f && !q) skel.push(...skeletonRows(key, t));
     const byName = new Map((f?.rows || []).map((r) => [r.name, r]));
+    // Each run is one row in place of its lead and its seats. A search
+    // looks for helpers, so it finds them by name as helpers.
+    if (!q && f && !f.error) {
+      wantRuns(t);
+      const members = runMembers(key);
+      if (members.size) mine = mine.filter((r) => !members.has(r.name));
+      mine.push(...runRows(key, byName));
+    }
     for (const r of mine) project.set(`${key}/${r.name}`, projectOf(r, byName));
     if (!q && state.project) mine = mine.filter((r) => project.get(`${key}/${r.name}`) === state.project);
     for (const r of f?.rows || []) if (r.parent) kids[`${key}/${r.parent}`] = (kids[`${key}/${r.parent}`] || 0) + 1;
@@ -1053,7 +1069,7 @@ function renderList() {
   for (const r of sortRows(listed)) {
     const id = `${r.key}/${r.name}`, up = `${r.key}/${r.parent}`;
     if (r.level && !q && (hidden.has(up) || state.collapsed.has(up))) { hidden.add(id); continue; }
-    drawn.push(rowEl(r, { kids: kids[id] || 0, project: project.get(id) || '', gh: !!q }));
+    drawn.push(r.kind === 'run' ? runRowEl(r, { project: project.get(id) || '' }) : rowEl(r, { kids: kids[id] || 0, project: project.get(id) || '', gh: !!q }));
   }
   const out = drawn.length || skel.length ? [tableHead(!!q), ...skel, ...drawn] : [];
   // #rows is a table while it holds one (conversation hits sit below it).
@@ -1065,8 +1081,9 @@ function renderList() {
   if (!q && !rows.length && (!ws || (wsf && !wsf.error))) out.push(firstRunEl());
   else if (!out.length && !found.length && !told) out.push(el('div', 'list-empty', q ? 'No helpers match.' : state.project ? `No helpers in ${state.project} yet.` : 'No helpers yet. Press New to start one.'));
   out.push(...found);
-  // Previous, next and Next that needs you walk the helpers as listed here.
-  listOrder = out.filter((b) => b.classList?.contains('row') && b.dataset.id).map((b) => b.dataset.id);
+  // Previous, next and Next that needs you walk the helpers and runs as
+  // listed here.
+  listOrder = out.filter((b) => b.classList?.contains('row') && (b.dataset.id || b.dataset.run)).map(rowId);
   const first = seen.rows === null;
   const now = new Set();
   for (const b of out) {
@@ -1130,9 +1147,9 @@ function firstRunEl() {
 }
 
 /* One thing at a time: the list fills the window, or one item does (a
-   helper, a conversation on this Mac). Back returns to the list
+   helper, a run, a conversation on this Mac). Back returns to the list
    where it was scrolled to. */
-let listOrder = []; // `${key}/${name}` of each helper row the list shows, in order
+let listOrder = []; // each row the list shows, in order: `${key}/${name}` for a helper, `run:${key}/${lead}` for a run
 let listScroll = 0;
 let paneScroll = null; // { for, top, end }: where the open item was scrolled to
 const idParts = (id) => { const i = id.lastIndexOf('/'); return [id.slice(0, i), id.slice(i + 1)]; };
@@ -1165,40 +1182,52 @@ function showList() {
   }
 }
 
-// listPlace is where the open helper is in the list, or -1.
-function listPlace() {
-  return state.sel ? listOrder.indexOf(`${state.sel.key}/${state.sel.name}`) : -1;
+// rowId is a row's place in listOrder; openId the open item's; openListed
+// opens the helper or run listed as id.
+const rowId = (b) => (b.dataset.run ? `run:${b.dataset.run}` : b.dataset.id);
+const openId = () => (state.runSel ? `run:${state.runSel.key}/${state.runSel.lead}` : state.sel ? `${state.sel.key}/${state.sel.name}` : '');
+function openListed(id) {
+  if (id.startsWith('run:')) showRun(...idParts(id.slice(4)));
+  else select(...idParts(id));
 }
 
-// stepHelper opens the previous (-1) or next (1) helper in the list.
+// listPlace is where the open helper or run is in the list, or -1.
+function listPlace() {
+  const id = openId();
+  return id ? listOrder.indexOf(id) : -1;
+}
+
+// stepHelper opens the previous (-1) or next (1) row in the list: a
+// helper or a run.
 function stepHelper(dir) {
   if (!listOrder.length) return;
   // From the list, the row you're on opens first: the one with the
   // keyboard, else the one last open.
   if (state.view === 'helpers' && state.focus === 'list') {
-    const on = document.activeElement?.closest?.('#rows .row[data-id]')?.dataset.id || (state.sel && `${state.sel.key}/${state.sel.name}`);
-    if (on && listOrder.includes(on)) { select(...idParts(on)); return; }
+    const row = document.activeElement?.closest?.('#rows .row[data-id], #rows .row[data-run]');
+    const on = (row && rowId(row)) || openId();
+    if (on && listOrder.includes(on)) { openListed(on); return; }
   }
   const at = listPlace();
   const i = at < 0 ? (dir > 0 ? 0 : listOrder.length - 1) : at + dir;
   if (i < 0 || i >= listOrder.length) return;
-  select(...idParts(listOrder[i]));
+  openListed(listOrder[i]);
 }
 
-// othersNeedingYou are the helpers in the list, other than the open one,
-// waiting on you.
+// othersNeedingYou are the helpers and runs in the list, other than the
+// open one, waiting on you.
 function othersNeedingYou() {
   const byId = new Map(allRows().map((r) => [`${r.key}/${r.name}`, r]));
-  const cur = state.sel ? `${state.sel.key}/${state.sel.name}` : '';
-  return listOrder.filter((id) => id !== cur && byId.has(id) && needsYou(byId.get(id)));
+  const cur = openId();
+  return listOrder.filter((id) => id !== cur && (id.startsWith('run:') ? runNeedsYou(...idParts(id.slice(4))) : byId.has(id) && needsYou(byId.get(id))));
 }
 
-// nextNeedsYou opens the next helper in the list that needs you.
+// nextNeedsYou opens the next helper or run in the list that needs you.
 function nextNeedsYou() {
   const asks = othersNeedingYou();
   if (!asks.length) { toast('No helper needs you right now'); return; }
   const at = listPlace();
-  select(...idParts(asks.find((id) => listOrder.indexOf(id) > at) || asks[0]));
+  openListed(asks.find((id) => listOrder.indexOf(id) > at) || asks[0]);
 }
 
 // Esc and ⌘[ go back to the list, unless something else has them: a
@@ -1229,7 +1258,19 @@ function backBtn() {
   return b;
 }
 
-// stepper is the open helper's place in the list, previous and next, and
+// backToRun is "‹ back to the run" on a seat's chat opened from its run.
+function backToRun(fr) {
+  const b = el('button', 'back-btn to-run');
+  b.id = 'back-run';
+  b.type = 'button';
+  b.innerHTML = SVG_BACK;
+  b.append('back to the run');
+  b.title = 'Back to the run this helper sits in';
+  b.onclick = () => showRun(fr.key, fr.lead);
+  return b;
+}
+
+// stepper is the open item's place in the list, previous and next, and
 // Next that needs you.
 function stepper() {
   const n = listOrder.length;
@@ -1363,8 +1404,10 @@ function renderFilters() {
   const live = ok ? liveProjects(key) : null;
   const items = [];
   if (ok && !q) {
-    const all = f.rows || [];
-    const byName = new Map(all.map((r) => [r.name, r]));
+    // A chip counts the rows it lists: a run once, its lead and seats not.
+    const byName = new Map((f.rows || []).map((r) => [r.name, r]));
+    const members = runMembers(key);
+    const all = [...(f.rows || []).filter((r) => !members.has(r.name)), ...runRows(key, byName)];
     items.push(projectChip('', all.length));
     for (const c of live || []) {
       items.push(projectChip(c.name, all.filter((r) => projectOf(r, byName) === c.name).length, c.title));
@@ -1434,6 +1477,12 @@ function renderFilters() {
     st.replaceChildren(...(m ? [el('span', m.dot), el('b', '', gardenName(ws)), el('span', 'gm', m.meta)] : []));
   }
   st.hidden = !m;
+  // The runs couldn't be read: their helpers are listed one by one, and
+  // one note says why, with Try again.
+  const rn = $('#runs-note');
+  const rerr = ok && !q ? state.runs[key]?.err || '' : '';
+  rn.hidden = !rerr;
+  setTitle(rn.querySelector('.runs-why'), rerr ? `Couldn’t read the runs: ${rerr}` : '');
   // The plan rings of the greenhouse on show, before how fresh it is.
   const plans = $('#filter-plans');
   const list = ok ? state.plans[key]?.list || [] : [];
@@ -1449,6 +1498,10 @@ function renderFilters() {
   again.hidden = !ws;
   if (ws) setTitle(again, `Read ${gardenName(ws)}’s helpers and projects again`);
 }
+$('#runs-again').onclick = () => {
+  const t = workspaceTarget();
+  return t ? rereadRuns(t) : undefined;
+};
 $('#list-reread').onclick = () => {
   const t = workspaceTarget();
   if (!t) return undefined;
@@ -1698,10 +1751,10 @@ function searchEls() {
   return out;
 }
 
-// The table's groups, in order: needs you, stuck, runs (a later "runs"
-// group slots in here), working, finished, idle, paused.
+// The table's groups, in order: needs you, stuck, runs, working,
+// finished, idle, paused. A run needs you as a whole (r.needs).
 const ROW_GROUP = { ask: 0, fail: 1, run: 2, seed: 3, grow: 3, wake: 3, done: 4, wait: 5, rest: 6, sleep: 6 };
-const groupOf = (r) => (needsYou(r) ? 0 : ROW_GROUP[r.kind] ?? 3);
+const groupOf = (r) => (r.kind === 'run' ? (r.needs ? 0 : ROW_GROUP.run) : needsYou(r) ? 0 : ROW_GROUP[r.kind] ?? 3);
 // ageSecs reads a row's age ("45s", "12m", "3h", "2d") as seconds.
 function ageSecs(age) {
   const m = /^(\d+)([smhd])$/.exec(age || '');
@@ -1875,10 +1928,12 @@ function repoLabel(task) {
 }
 
 function select(key, name, mode = 'chat') {
+  // "‹ back to the run" stays only on the seat opened from the run's page.
+  if (state.fromRun && !(state.fromRun.key === key && state.fromRun.name === name)) state.fromRun = null;
   // The helper already open, in the same tab: nothing to load again (the
   // refresh keeps it current), and a second click mustn't start a second
   // read on top of the first.
-  if (state.sel?.key === key && state.sel?.name === name && state.mode === mode && !state.macSel && state.view === 'helpers') {
+  if (state.sel?.key === key && state.sel?.name === name && state.mode === mode && !state.macSel && !state.runSel && state.view === 'helpers') {
     if (state.focus !== 'item') { showItem(); renderPane(); }
     return;
   }
@@ -1886,6 +1941,7 @@ function select(key, name, mode = 'chat') {
   if (state.term && (state.term.key !== key || state.term.name !== name || state.term.kind !== mode)) closeTerminal();
   state.sel = { key, name };
   state.macSel = null;
+  state.runSel = null;
   // The list shows one greenhouse: opening a helper elsewhere (a question,
   // the map, a new helper, a search) switches to its greenhouse so its row
   // is there when you go back.
@@ -1945,6 +2001,8 @@ let macView = { for: '', v: null, err: '' };
 function openMac(m) {
   closeTerminal();
   state.sel = null;
+  state.runSel = null;
+  state.fromRun = null;
   state.macSel = { dir: m.dir, agent: m.agent || 'claude', name: m.name || m.dir.split('/').pop(), recent: !!m.recent };
   if (macView.for !== macKey(state.macSel)) macView = { for: '', v: null, err: '' };
   showItem();
@@ -2550,6 +2608,7 @@ function renderPane() {
   // on a button a redraw has replaced: the redraw waits for the release.
   if (panePressed) { panePending = true; return; }
   const body = $('#pane-body');
+  if (state.runSel) { paneDrawn = ''; renderRunPane(body); return; }
   if (state.macSel) { paneDrawn = ''; renderMacPane(body); return; }
   const r = selectedRow();
   // The open helper's greenhouse isn't answering (or is still connecting):
@@ -2829,7 +2888,10 @@ function tabbar(r) {
   q.classList.add('in-bar');
   // Resources live in Monitoring; the bar keeps only a warning when its
   // model's memory is nearly full, since that needs acting on.
-  bar.append(backBtn(), who, st, el('div', 'fill'), ...(use?.classList.contains('full') ? [use] : []), find, q, seg, more, ...stepper());
+  // Opened from a run's page: the way back to it, beside the way to the list.
+  const fr = state.fromRun;
+  const toRun = fr && fr.key === r.key && fr.name === r.name ? backToRun(fr) : null;
+  bar.append(backBtn(), ...(toRun ? [toRun] : []), who, st, el('div', 'fill'), ...(use?.classList.contains('full') ? [use] : []), find, q, seg, more, ...stepper());
   return bar;
 }
 
@@ -5676,6 +5738,7 @@ async function gardenHealth(g) {
 // openGarden opens greenhouse t's page on one of its tabs. From anywhere
 // but another greenhouse's page it records where you were, for its Back.
 function openGarden(t, tab = 'overview') {
+  if (!GARDEN_TABS.some(([id]) => id === tab)) tab = 'overview';
   if (state.view !== 'gardens' || !state.garden) markFrom();
   state.garden = keyOf(t);
   state.gardenTab = tab;
@@ -6043,11 +6106,6 @@ async function renderGardenPage(g) {
     draw(gs);
     return;
   }
-  if (tab === 'runs') {
-    body.append(runsTab(t));
-    draw(gs);
-    return;
-  }
   if (tab === 'people') {
     body.append(el('p', 'gp-lead gp-people', 'Only you. Inviting a person comes later.'));
     draw(gs);
@@ -6288,7 +6346,7 @@ const EGRESS = {
 
 /* Garden settings: tabs on the garden's own page */
 
-const GARDEN_TABS = [['overview', 'Overview'], ['runs', 'Runs'], ['people', 'People'], ['assistants', 'Sign-ins'], ['internet', 'Internet'], ['advanced', 'Advanced']];
+const GARDEN_TABS = [['overview', 'Overview'], ['people', 'People'], ['assistants', 'Sign-ins'], ['internet', 'Internet'], ['advanced', 'Advanced']];
 
 // gardenSettings opens a garden's page on one of its settings tabs.
 function gardenSettings(t, tab = 'assistants') {
@@ -7166,7 +7224,7 @@ async function readRuns(key, t) {
 }
 
 // watchRuns rereads, every half minute, the greenhouses with a run still
-// voting, so its decision notifies even when the Runs tab is closed.
+// voting, so its decision notifies even when its greenhouse isn't on show.
 function watchRuns() {
   for (const t of state.targets) {
     const key = keyOf(t);
@@ -7183,86 +7241,231 @@ function voteWords(r) {
   return `${r.votes?.[r.decision] || 0} of ${n}, quorum ${r.quorum}`;
 }
 
-function runsTab(t) {
+// The list reads the runs of the greenhouse on show at most every 5 s
+// (wantRuns), one read at a time; rereadRuns reads them now. Either way
+// the list, and the run's page if one is open, follow.
+const RUNS_EVERY = 5000;
+function wantRuns(t) {
+  const r = state.runs[keyOf(t)];
+  if (r?.reading || (r && Date.now() - r.at < RUNS_EVERY)) return;
+  rereadRuns(t);
+}
+function rereadRuns(t) {
   const key = keyOf(t);
-  const box = el('div', 'runs');
-  const head = el('section', 'gp-sec runs-head');
-  const [rq, rslot] = tip('runs');
-  const rh = el('h2', '', 'Runs');
-  rh.append(rq);
-  head.append(rh, rslot,
-    el('p', '', 'A run puts one question or pull request to several assistants, and teammates if you add them. Each votes on its own and the run counts the votes.'));
-  const acts = el('div', 'gs-acts');
-  const nb = gsBtn('New run', () => openRun(t), 'btn small primary');
-  acts.append(nb);
-  head.append(acts);
-  box.append(head);
-  const list = el('div', 'runs-list');
-  list.id = 'runs-list';
-  box.append(list);
-  fillRuns(list, key, t);
-  return box;
+  const r = state.runs[key];
+  state.runs[key] = { ...(r || {}), reading: true, at: r?.at || 0 };
+  return readRuns(key, t).finally(() => {
+    if (state.runs[key]) state.runs[key].reading = false;
+    renderList();
+    if (state.view === 'helpers' && state.runSel?.key === key) renderPane();
+  });
 }
 
-async function fillRuns(list, key, t) {
-  let r = state.runs[key];
-  if (r) drawRuns(list, key, t, r);
-  else list.append(pageLoading('Reading runs…'));
-  if (!r || Date.now() - r.at > 4000) {
-    r = await readRuns(key, t);
-    if (list.isConnected) drawRuns(list, key, t, r);
+// listRuns are greenhouse key's runs as last read: none before the first
+// read, and a read that failed keeps the ones read before it.
+const listRuns = (key) => state.runs[key]?.list || [];
+
+// runMembers are the helpers that lead or sit in one of greenhouse key's
+// runs, by name: the list shows their run in their place.
+function runMembers(key) {
+  const out = new Set();
+  for (const run of listRuns(key)) {
+    out.add(run.lead);
+    for (const s of run.seats || []) if (!s.human) out.add(s.name);
   }
+  return out;
 }
 
-function refreshRuns(key) {
-  const list = document.getElementById('runs-list');
-  const t = state.targets.find((x) => keyOf(x) === key);
-  if (list && t) fillRuns(list, key, t);
+const runName = (run) => run.title || run.playbook;
+const runOptions = (run) => (run.options?.length ? run.options : Object.keys(run.votes || {}));
+const votedCount = (run) => (run.seats || []).filter((s) => s.state === 'voted').length;
+function runStatus(run) {
+  if (run.decided) return { text: `Decided: ${run.decision}`, cls: 'ok' };
+  if (run.open) return { text: `Voting · ${left(run.deadline)}`, cls: 'live' };
+  return { text: 'No decision', cls: 'off' };
 }
 
-function drawRuns(list, key, t, r) {
+// runNeeds says a run waits on you: still voting, and a teammate's seat
+// is waiting, or its lead or a seat asks you something (they aren't
+// rows of their own to say so).
+function runNeeds(run, byName) {
+  if (!run.open) return false;
+  if ((run.seats || []).some((s) => s.human && s.state === 'pending')) return true;
+  return [run.lead, ...(run.seats || []).map((s) => s.name)].some((n) => { const r = byName.get(n); return !!r && needsYou(r); });
+}
+function runNeedsYou(key, lead) {
+  const run = listRuns(key).find((x) => x.lead === lead);
+  return !!run && runNeeds(run, new Map((state.fleets[key]?.rows || []).map((r) => [r.name, r])));
+}
+
+// runRows are greenhouse key's runs as rows for sortRows: kind run, named
+// by the lead, in the lead's project, as old as the run.
+function runRows(key, byName) {
+  return listRuns(key).map((run) => ({
+    key, name: run.lead, kind: 'run', run, needs: runNeeds(run, byName),
+    channel: byName.has(run.lead) ? projectOf(byName.get(run.lead), byName) : '', age: ago(run.startedAt),
+  }));
+}
+
+// The run mark: a lead with seats around it, as the map draws a run.
+function runMark(size = 14) {
+  const m = el('span', 'run-mark');
+  m.innerHTML = `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="13" r="3"/><circle cx="12" cy="3.8" r="1.8"/><circle cx="4" cy="18.6" r="1.8"/><circle cx="20" cy="18.6" r="1.8"/><path d="M12 5.6V10M5.6 17.6l3.8-2.6M18.4 17.6l-3.8-2.6"/></svg>`;
+  return m;
+}
+
+// voteBar is a run's votes in a row: each option's share of the seats in
+// its colour, and the quorum line.
+function voteBar(run) {
+  const opts = runOptions(run);
+  const total = (run.seats || []).length || 1;
+  const bar = el('span', 'run-vote');
+  bar.setAttribute('aria-hidden', 'true');
+  opts.forEach((o, i) => {
+    const n = run.votes?.[o] || 0;
+    if (!n) return;
+    const seg = el('span', `run-vote-seg o${i % 4}`);
+    seg.style.width = `${(n / total) * 100}%`;
+    bar.append(seg);
+  });
+  const q = el('span', 'run-vote-q');
+  q.style.left = `${Math.min(run.quorum / total, 1) * 100}%`;
+  bar.append(q);
+  return bar;
+}
+
+// The assistant a seat runs, from the name the run gives it.
+const seatAgent = (s) => (/codex/i.test(s.who) ? 'codex' : /gemini/i.test(s.who) ? 'gemini' : 'claude');
+
+// runRowEl is a run's row of the table: its mark, name and seats; the
+// vote and how many have voted; its assistants; how it stands and its
+// question. A click (or Enter) opens the run's page. No buttons.
+function runRowEl(r, { project = '' } = {}) {
+  const run = r.run;
+  const b = el('div', 'row run' + (r.needs ? ' needs' : ''));
+  b.setAttribute('role', 'row');
+  b.tabIndex = 0;
+  b.dataset.run = `${r.key}/${run.lead}`;
+  b.dataset.kind = 'run';
+  b.setAttribute('aria-current', String(state.runSel?.key === r.key && state.runSel?.lead === run.lead));
+  const cell = (cls, text) => { const c = el('div', cls, text); c.setAttribute('role', 'cell'); return c; };
+  const seats = (run.seats || []).length;
+  const name = cell('c-name');
+  const rn = el('span', 'rn', runName(run));
+  rn.title = runName(run);
+  name.append(runMark(), rn, el('span', 'run-sub', `run · ${seats} seat${seats === 1 ? '' : 's'}`));
+  const st = cell('c-state');
+  const voted = votedCount(run);
+  st.append(voteBar(run), el('span', 'run-count', `${voted} of ${seats}`));
+  st.title = `${voted} of ${seats} seats have voted; ${run.quorum} votes decide`;
+  const ag = cell('c-agent');
+  for (const a of [...new Set((run.seats || []).filter((s) => !s.human).map(seatAgent))]) ag.append(agentMark(a));
+  const status = runStatus(run);
+  const detail = `${status.text} · ${run.inputKind === 'pr' ? `on ${run.input}` : run.input}`;
+  const latest = cell('c-latest');
+  const lt = el('span', 'latest', detail);
+  lt.title = detail;
+  latest.append(lt);
+  b.append(name, st, cell('c-project', project), ag, latest, cell('c-when', r.age));
+  b.onclick = () => showRun(r.key, run.lead);
+  b.onkeydown = (e) => {
+    if (e.target !== b || e.metaKey || e.altKey || e.ctrlKey || (e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault();
+    showRun(r.key, run.lead);
+  };
+  return b;
+}
+
+// showRun fills the window with a run, where a helper would be: from its
+// row, previous and next, the map, or back from one of its seats.
+function showRun(key, lead) {
+  if (state.view !== 'helpers') { state.garden = null; setView('helpers'); }
+  closeTerminal();
+  showItem();
+  state.sel = null;
+  state.macSel = null;
+  state.fromRun = null;
+  state.runSel = { key, lead };
+  if (key !== keyOf(workspaceTarget() || {})) pickWorkspace(targetOf(key) || workspaceTarget());
+  const t = targetOf(key);
+  if (t) wantRuns(t);
+  renderList();
+  renderPane();
+}
+
+// openSeat opens a helper of the run (a seat, or its lead) with a way
+// back to the run.
+function openSeat(key, lead, name) {
+  state.fromRun = { key, lead, name };
+  select(key, name);
+}
+
+// renderRunPane draws the open run: its sub-bar (back to the list, the
+// run's mark, name and state, its place in the list) and its page.
+function renderRunPane(body) {
+  const { key, lead } = state.runSel;
+  const t = targetOf(key);
+  const got = state.runs[key];
+  const run = (got?.list || []).find((x) => x.lead === lead);
+  // A read that answered without it: the run has gone (its lead was
+  // deleted). The list is the page again.
+  if (!t || (!run && got?.list && !got.err && !got.reading)) {
+    state.runSel = null;
+    body.dataset.for = '';
+    body.replaceChildren();
+    if (state.focus === 'item') showList();
+    renderList();
+    return;
+  }
+  const id = `run:${key}/${lead}`;
+  // Drawn again only when what it shows has changed, so the keyboard stays
+  // where it is (and what you read stays put) through the refreshes.
+  const rows = state.fleets[key]?.rows || [];
+  const sig = JSON.stringify([run || null, run ? '' : got?.err || '', run && runStatus(run).text, gardenName(t),
+    rows.filter((r) => r.name === lead || run?.seats?.some((s) => s.name === r.name)).map((r) => r.name).sort(),
+    listPlace(), listOrder.length, othersNeedingYou().length]);
+  if (body.dataset.for === id && body.dataset.sig === sig && body.querySelector('#run-page')) return;
+  body.dataset.sig = sig;
+  const keep = body.dataset.for === id ? body.querySelector('#run-page')?.scrollTop : null;
+  body.dataset.for = id;
+  body.dataset.kind = 'run';
+  const bar = el('div', 'tabbar run-tabbar');
+  const who = el('div', 'who');
+  const nm = el('span', 'who-name', run ? runName(run) : helperName(lead));
+  who.append(runMark(16), nm, el('span', 'where', `· ${gardenName(t)}`));
+  const st = run ? runStatus(run) : null;
+  bar.append(backBtn(), who, st ? el('span', `pill run-pill ${st.cls}`, st.text) : '', el('div', 'fill'), ...stepper());
+  const page = el('div', 'run-page');
+  page.id = 'run-page';
+  const col = el('div', 'run-col');
+  if (run) col.append(...runPage(key, t, run));
+  else if (got?.err) col.append(el('p', 'hint warn', `Couldn’t read the runs: ${got.err}`), gsRow(gsBtn('Try again', () => rereadRuns(t))));
+  else col.append(pageLoading('Reading the run…'));
+  page.append(col);
+  body.replaceChildren(bar, page);
+  if (keep != null) page.scrollTop = keep;
+}
+
+// runPage is a run's page: what a run is, its question, the votes against
+// the quorum, a tile per seat (the lead's first), the lead's summary, and
+// what you can do.
+function runPage(key, t, run) {
   const out = [];
-  if (r.err) out.push(el('div', 'gv-note', `Couldn’t read the runs: ${r.err}`));
-  const runs = r.list || [];
-  if (!runs.length && !r.err) out.push(el('p', 'runs-empty', 'No runs here yet. Start one with New run.'));
-  const done = runs.filter((x) => x.over && !x.cleaned);
-  if (done.length) {
-    const row = el('div', 'runs-clean');
-    row.append(el('span', '', `${done.length === 1 ? 'A finished run still holds' : `${done.length} finished runs still hold`} its seats.`),
-      gsBtn('Clean up', async (e) => {
-        e.target.disabled = true;
-        try { const gone = await App.CleanRuns(t); toast(gone?.length ? `Deleted ${gone.length} finished ${gone.length === 1 ? 'seat' : 'seats'}; the counts are kept` : 'Nothing to clean'); } catch (err) { toast(friendly(err), true); }
-        await readRuns(key, t);
-        refreshRuns(key);
-      }));
-    out.push(row);
-  }
-  for (const run of runs) out.push(runCard(key, run));
-  list.replaceChildren(...out);
-}
+  const byName = new Map((state.fleets[key]?.rows || []).map((r) => [r.name, r]));
+  const [rq, rslot] = tip('runs');
+  const what = el('p', 'run-what', 'A run puts one question to several assistants: each seat votes on its own, and enough matching votes decide.');
+  what.append(rq);
+  out.push(what, rslot);
+  out.push(el('p', 'run-kind', run.inputKind === 'pr' ? 'Pull request' : 'Question'), el('h2', 'run-q', run.input));
 
-// runCard draws a run as its table: one tile per seat, coloured by its
-// vote, and a bar per option filling toward the quorum line.
-function runCard(key, run) {
-  const card = el('article', 'run');
-  const top = el('div', 'run-top');
-  const name = el('div', 'run-name');
-  name.append(el('b', '', run.title || run.playbook), el('span', '', run.inputKind === 'pr' ? `on ${run.input}` : run.input));
-  let status, cls;
-  if (run.decided) { status = `Decided: ${run.decision}`; cls = 'ok'; }
-  else if (run.open) { status = `Voting · ${left(run.deadline)}`; cls = 'live'; }
-  else { status = 'No decision'; cls = 'off'; }
-  top.append(name, el('span', `pill run-pill ${cls}`, status));
-  card.append(top);
-
-  const opts = run.options?.length ? run.options : Object.keys(run.votes || {});
+  const opts = runOptions(run);
   const total = (run.seats || []).length || 1;
   const bars = el('div', 'run-bars');
-  for (const o of opts) {
+  opts.forEach((o, i) => {
     const n = run.votes?.[o] || 0;
     const b = el('div', 'run-bar' + (run.decided && run.decision === o ? ' won' : ''));
     const track = el('div', 'run-track');
-    const fill = el('div', `run-fill o${opts.indexOf(o) % 4}`);
+    const fill = el('div', `run-fill o${i % 4}`);
     fill.style.width = `${(n / total) * 100}%`;
     const q = el('div', 'run-quorum');
     q.style.left = `${Math.min(run.quorum / total, 1) * 100}%`;
@@ -7270,30 +7473,64 @@ function runCard(key, run) {
     track.append(fill, q);
     b.append(el('span', 'run-opt', o), track, el('span', 'run-n', String(n)));
     bars.append(b);
-  }
-  card.append(bars, el('p', 'hint', `Needs ${run.quorum} of ${total} votes to decide.`));
+  });
+  out.push(bars, el('p', 'hint', `${votedCount(run)} of ${total} seats have voted. ${run.quorum} votes for one answer decide.`));
 
   const seats = el('div', 'run-seats');
-  for (const s of run.seats || []) {
-    const voted = s.state === 'voted';
-    const c = el('div', `run-seat ${voted ? `o${Math.max(0, opts.indexOf(s.decision)) % 4}` : 's-' + s.state.replace(/\s+/g, '-')}`);
-    c.title = [s.role, s.state, voted && !s.human ? `confidence ${s.confidence}, ${s.findings} findings` : '', s.by ? `by ${s.by}` : ''].filter(Boolean).join(' · ');
-    c.append(el('b', '', s.human ? (s.by ? `Teammate ${s.by}` : 'Teammate') : s.who), el('span', '', voted ? s.decision : s.state));
-    seats.append(c);
-  }
-  card.append(seats);
+  seats.append(seatTile(key, run, { name: run.lead, lead: true }, byName));
+  for (const s of run.seats || []) seats.append(seatTile(key, run, s, byName));
+  out.push(seats);
 
   if (run.summary) {
-    const d = el('details', 'run-summary');
-    d.open = run.decided || !run.open;
-    d.append(el('summary', '', 'Lead’s summary'), el('p', '', run.summary));
-    card.append(d);
+    const sum = el('section', 'run-summary');
+    sum.append(el('h3', '', 'Lead’s summary'), el('p', '', run.summary));
+    out.push(sum);
   }
-  if (run.error) card.append(el('p', 'hint warn', run.error));
-  const acts = el('div', 'gs-acts');
-  acts.append(gsBtn('Open the lead', () => openHelper(key, run.lead)));
-  card.append(acts);
-  return card;
+  if (run.error) out.push(el('p', 'hint warn', run.error));
+  const open = gsBtn('Open the lead’s chat', () => openSeat(key, run.lead, run.lead));
+  if (!byName.has(run.lead)) { open.disabled = true; open.title = 'Its lead isn’t in the greenhouse any more'; }
+  // A finished run still holding its seats: delete them (each lead keeps
+  // the count and its conversation).
+  const clean = run.over && !run.cleaned ? gsBtn('Clean up finished seats', () => cleanRuns(t)) : null;
+  if (clean) clean.title = 'Delete the seats of this greenhouse’s finished runs; each run keeps its count';
+  out.push(gsRow(open, clean));
+  return out;
+}
+
+// seatTile is one seat of a run (or its lead, marked): who, and how it
+// voted. A seat whose helper is in the greenhouse opens its chat; one
+// that isn't (not started, or removed) and a teammate's seat don't.
+function seatTile(key, run, s, byName) {
+  const opts = runOptions(run);
+  const voted = s.state === 'voted';
+  const there = !s.human && byName.has(s.name);
+  const cls = s.lead ? 'lead' : voted ? `o${Math.max(0, opts.indexOf(s.decision)) % 4}` : `s-${(s.state || '').replace(/\s+/g, '-')}`;
+  const tile = el(there ? 'button' : 'div', `run-seat ${cls}${there ? '' : ' off'}`);
+  const who = s.lead ? helperName(run.lead) : s.human ? (s.by ? `Teammate ${s.by}` : 'Teammate') : s.who;
+  tile.append(el('b', '', who), el('span', '', s.lead ? 'lead · counts the votes' : voted ? s.decision : s.state));
+  if (!there && !s.human) tile.append(el('em', 'seat-gone', 'not there'));
+  const about = s.lead ? '' : [s.role, s.state, voted && !s.human ? `confidence ${s.confidence}, ${s.findings} findings` : '', s.by ? `by ${s.by}` : ''].filter(Boolean).join(' · ');
+  if (there) {
+    tile.type = 'button';
+    tile.title = [about, `Open ${s.lead ? 'the lead' : who}’s chat`].filter(Boolean).join('\n');
+    tile.onclick = () => openSeat(key, run.lead, s.name);
+  } else {
+    tile.title = [about, s.human ? 'A teammate’s seat: it is answered as a question, not by a helper'
+      : run.cleaned ? 'Its helper was deleted when the finished seats were cleaned up'
+        : 'No helper by this name in the greenhouse: it hasn’t started yet, or it was removed'].filter(Boolean).join('\n');
+  }
+  return tile;
+}
+
+// cleanRuns deletes the seats of greenhouse t's finished runs, says what
+// it did, and reads the runs and helpers again.
+async function cleanRuns(t) {
+  try {
+    const gone = await App.CleanRuns(t);
+    toast(gone?.length ? `Deleted ${gone.length} finished ${gone.length === 1 ? 'seat' : 'seats'}; the counts are kept` : 'Nothing to clean');
+  } catch (err) { toast(friendly(err), true); }
+  await rereadRuns(t);
+  await askFleet(t);
 }
 
 function left(deadline) {
@@ -7388,7 +7625,9 @@ function runForm(t, redraw, done) {
       toast('Run started');
       runForms[key] = { books: st.books };
       done();
-      await readRuns(key, t);
+      // Its row takes the place of its lead and seats: the runs first.
+      await rereadRuns(t);
+      await askFleet(t);
       return;
     } catch (err) {
       st.starting = false; st.check = ''; st.checkErr = friendly(err);
@@ -7399,8 +7638,8 @@ function runForm(t, redraw, done) {
   return sec;
 }
 
-// The New run dialog: opened from any New menu or the Runs tab, so a run
-// starts wherever you are. After it starts, its greenhouse's Runs tab shows it.
+// The New run dialog: opened from any New menu, so a run starts wherever
+// you are. After it starts, its greenhouse's list shows it as a row.
 let runFor = null;
 function openRun(target) {
   const live = state.targets.filter((t) => !state.fleets[keyOf(t)]?.error);
@@ -7435,7 +7674,7 @@ function drawRun(loaded) {
   }
   box.append(runForm(t, drawRun, () => {
     d.close();
-    openGarden(t, 'runs');
+    goToList(t);
   }));
   $('#run-body').replaceChildren(box);
   // Playbooks just arrived: what they preselect isn't something typed.
@@ -7536,7 +7775,7 @@ function runStar(key, run) {
   const W = 220, H = 196, cx = W / 2, cy = 92, R = 64;
   const wrap = el('button', 'mv-star');
   wrap.title = `${run.title || run.playbook}: ${run.input}`;
-  wrap.onclick = () => { const t = targetOf(key); if (t) openGarden(t, 'runs'); };
+  wrap.onclick = () => { if (targetOf(key)) showRun(key, run.lead); };
   const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img', 'aria-label': `${run.title || run.playbook}, ${run.decided ? `decided ${run.decision}` : run.open ? 'voting' : 'no decision'}` });
   const opts = run.options?.length ? run.options : Object.keys(run.votes || {});
   const seats = run.seats || [];

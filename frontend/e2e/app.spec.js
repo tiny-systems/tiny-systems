@@ -40,19 +40,19 @@ async function openGreenhouses(page) {
 test('the list shows the demo greenhouse, helpers that need you first', async ({ page }) => {
   await page.goto('/');
   const rows = page.locator('#rows .row');
-  await expect(rows).toHaveCount(9);
+  await expect(rows).toHaveCount(11);
   // Helpers that need you come first (each with the helpers it started),
   // in the whole list and in a project.
   // Basil waits on you for a request draft; Rue and Fern ask a question
   // (newest first).
-  const ids = await rows.evaluateAll((rs) => rs.map((r) => r.dataset.id.split('/').pop()));
+  const ids = await rows.evaluateAll((rs) => rs.map((r) => (r.dataset.id || r.dataset.run).split('/').pop()));
   expect(ids.slice(0, 4)).toEqual(['s-basil', 's-sorrel', 's-rue', 's-fern']);
   await expect(rows.filter({ hasText: 'time zone' }).locator('.st')).toHaveText('Needs you');
   await page.locator('#filters .chip[data-project="website"]').click();
   await expect(rows).toHaveCount(2);
   await expect(rows.first().locator('.st')).toHaveText('Needs you');
   await page.locator('#filters .chip[data-project=""]').click();
-  await expect(rows).toHaveCount(9);
+  await expect(rows).toHaveCount(11);
   // A helper someone started stays under it.
   const names = await rows.locator('.rn').allTextContents();
   expect(names.findIndex((n) => n.startsWith('Welcome email link check'))).toBe(names.findIndex((n) => n.startsWith('Welcome email draft')) + 1);
@@ -95,7 +95,7 @@ test('the × in search clears it and shows every helper again', async ({ page })
   await x.click();
   await expect(page.locator('#search')).toHaveValue('');
   await expect(x).toBeHidden();
-  await expect(page.locator('#rows .row')).toHaveCount(9);
+  await expect(page.locator('#rows .row')).toHaveCount(11);
   await page.locator('#search').fill('fern');
   await page.locator('#search').press('Escape');
   await expect(page.locator('#search')).toHaveValue('');
@@ -150,7 +150,7 @@ test('starting a new helper', async ({ page }) => {
   await pickNew(page, page.locator('#new-btn'));
   await page.locator('#new-form textarea[name=task]').fill('Tidy the README');
   await page.getByRole('button', { name: 'Start helper' }).click();
-  await expect(page.locator('#rows .row')).toHaveCount(10);
+  await expect(page.locator('#rows .row')).toHaveCount(12);
   await expect(page.locator('#rows')).toContainText('Tidy the README');
 });
 
@@ -307,7 +307,7 @@ test('new helper options are under Advanced', async ({ page }) => {
   await page.locator('#new-form input[name=memory]').fill('4');
   await page.locator('#new-form select[name=sandbox]').selectOption('gvisor');
   await page.getByRole('button', { name: 'Start helper' }).click();
-  await expect(page.locator('#rows .row')).toHaveCount(10);
+  await expect(page.locator('#rows .row')).toHaveCount(12);
 });
 
 test('a helper started by another sits under it and folds away', async ({ page }) => {
@@ -783,7 +783,7 @@ test('Gemini is the third assistant: not signed in on the demo greenhouse until 
   await page.locator('#new-form textarea[name=task]').fill('Write the changelog');
   await page.getByRole('button', { name: 'Start helper' }).click();
   await expect(page.locator('#confirm-dialog')).not.toBeVisible();
-  await expect(page.locator('#rows .row')).toHaveCount(11);
+  await expect(page.locator('#rows .row')).toHaveCount(13);
   await expect(page.locator('#rows')).toContainText('Write the changelog');
 });
 
@@ -1545,23 +1545,23 @@ test('a message from another helper shows as theirs, not yours', async ({ page }
   await expect(page.locator('.msg-you', { hasText: 'another coding agent' })).toHaveCount(0);
 });
 
-test('a run starts from the Runs tab and shows its seats voting', async ({ page }) => {
+test('a run starts from New and its page shows its seats voting', async ({ page }) => {
   await page.goto('/');
-  await page.locator('#gh-page').click();
-  const gp = page.locator('#gp');
-  await gp.getByRole('tab', { name: 'Runs' }).click();
   // The decided panel shows its winner and the summary; the open council is voting.
-  const panel = gp.locator('.run', { hasText: 'Review panel' });
-  await expect(panel.locator('.run-pill')).toHaveText('Decided: approve');
-  await expect(panel.locator('.run-summary')).toContainText('retry loop');
-  const council = gp.locator('.run', { hasText: 'Council' }).first();
-  await expect(council.locator('.run-pill')).toContainText('Voting');
-  await expect(council.locator('.run-seat')).toHaveCount(3);
+  await page.locator('#rows .row.run', { hasText: 'Review panel' }).click();
+  const rp = page.locator('#run-page');
+  await expect(page.locator('#pane-body .tabbar .run-pill')).toHaveText('Decided: approve');
+  await expect(rp.locator('.run-summary')).toContainText('retry loop');
   // Clean up is offered for the finished run only.
-  await gp.locator('.runs-clean').getByRole('button', { name: 'Clean up' }).click();
-  await expect(gp.locator('.runs-clean')).toHaveCount(0);
+  await rp.getByRole('button', { name: 'Clean up finished seats' }).click();
+  await expect(rp.getByRole('button', { name: 'Clean up finished seats' })).toHaveCount(0);
+  await page.locator('#back').click();
+  await page.locator('#rows .row.run', { hasText: 'Council' }).click();
+  await expect(page.locator('#pane-body .tabbar .run-pill')).toContainText('Voting');
+  await expect(rp.locator('.run-seat:not(.lead)')).toHaveCount(3);
+  await expect(rp.getByRole('button', { name: 'Clean up finished seats' })).toHaveCount(0);
 
-  await gp.getByRole('button', { name: 'New run' }).click();
+  await pickNew(page, page.locator('#new-btn'), 'New run');
   const form = page.locator('#run-dialog .run-form');
   // A playbook this greenhouse can't run yet says why and can't be picked.
   const panelBook = form.locator('.run-book', { hasText: 'Review panel' });
@@ -1575,7 +1575,7 @@ test('a run starts from the Runs tab and shows its seats voting', async ({ page 
   await expect(form.locator('.run-check')).toContainText('Monorepo or split repos?');
   await form.getByRole('button', { name: 'Start run' }).click();
   await expect(page.locator('#run-dialog')).not.toBeVisible();
-  await expect(gp.locator('.run').first()).toContainText('Monorepo or split repos?');
+  await expect(page.locator('#rows .row.run').first()).toContainText('Monorepo or split repos?');
 });
 
 test('every New button asks: a helper or a run', async ({ page }) => {
@@ -1599,7 +1599,7 @@ test('the map shows each greenhouse with its runs, and offers ones found beside 
   await expect(zone.locator('.mv-star')).toHaveCount(2);
   // A run's seats sit on its ring; the council is still voting.
   await expect(zone.locator('.mv-star', { hasText: 'Council' }).locator('.mv-seat')).toHaveCount(3);
-  await expect(zone.locator('.mv-star', { hasText: 'Council' }).locator('.mv-seat.s-pending')).toHaveCount(2);
+  await expect(zone.locator('.mv-star', { hasText: 'Council' }).locator('.mv-seat.s-pending')).toHaveCount(1);
   await expect(zone.locator('.mv-star', { hasText: 'Review panel' }).locator('rect.mv-seat')).toHaveCount(1);
   const found = mv.locator('.mv-found-row', { hasText: 'design-team' });
   await expect(found).toContainText('tiny 0.19.45');
@@ -1611,9 +1611,10 @@ test('the map shows each greenhouse with its runs, and offers ones found beside 
   await expect(again).toHaveText('');
   await again.click();
   await expect(mv.locator('.mv-found').getByRole('button', { name: 'Look again' })).toBeEnabled();
-  // A run opens its greenhouse's Runs tab.
+  // A run opens its own page.
   await zone.locator('.mv-star', { hasText: 'Council' }).click();
-  await expect(page.locator('#gp').getByRole('tab', { name: 'Runs' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#run-page')).toBeVisible();
+  await expect(page.locator('#pane-body .tabbar .who-name')).toHaveText('Council');
 });
 
 test('the list has a chip per project, and the switcher a row per greenhouse', async ({ page }) => {
@@ -1699,9 +1700,9 @@ test.describe('projects', () => {
 
   test('the list has project chips instead of sections', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('#rows .row')).toHaveCount(9);
+    await expect(page.locator('#rows .row')).toHaveCount(11);
     const texts = (await page.locator('#filters .chip[data-project]').allTextContents()).map((t) => t.replace(/\s+/g, ' ').trim());
-    expect(texts[0]).toBe('All 9');
+    expect(texts[0]).toBe('All 11');
     expect(texts).toContain('emails 2');
     expect(texts).toContain('website 2');
     await expect(chip(page, '')).toHaveAttribute('aria-pressed', 'true');
@@ -1720,7 +1721,7 @@ test.describe('projects', () => {
 
   test('a chip filters the list', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('#rows .row')).toHaveCount(9);
+    await expect(page.locator('#rows .row')).toHaveCount(11);
     await chip(page, 'website').click();
     await expect(chip(page, 'website')).toHaveAttribute('aria-pressed', 'true');
     await expect(chip(page, '')).toHaveAttribute('aria-pressed', 'false');
@@ -1731,7 +1732,7 @@ test.describe('projects', () => {
     expect(await ids(page)).toEqual(['s-basil', 's-sorrel']);
     await chip(page, '').click();
     await expect(chip(page, '')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.locator('#rows .row')).toHaveCount(9);
+    await expect(page.locator('#rows .row')).toHaveCount(11);
   });
 
   test('a child follows its parent\'s project', async ({ page }) => {
@@ -1744,7 +1745,7 @@ test.describe('projects', () => {
 
   test('Brief opens the project\'s page', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('#rows .row')).toHaveCount(9);
+    await expect(page.locator('#rows .row')).toHaveCount(11);
     await expect(page.locator('#filter-brief')).toBeHidden();
     await chip(page, 'website').click();
     const brief = page.locator('#filter-brief');
@@ -1804,7 +1805,7 @@ test.describe('projects', () => {
 
   test('+ Project makes a project', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('#rows .row')).toHaveCount(9);
+    await expect(page.locator('#rows .row')).toHaveCount(11);
     await page.locator('#filter-new').click();
     const d = page.locator('#chan-dialog');
     await expect(d).toBeVisible();
@@ -1832,7 +1833,7 @@ test.describe('projects', () => {
     await expect(chip(page, '')).toHaveAttribute('aria-pressed', 'true');
     await expect(chip(page, 'emails')).toHaveCount(0);
     await expect(page.locator('#filter-brief')).toBeHidden();
-    await expect(page.locator('#rows .row')).toHaveCount(9);
+    await expect(page.locator('#rows .row')).toHaveCount(11);
     // Archived projects wait behind Archived, where each can come back.
     await page.locator('#filter-archived').click();
     await page.locator('#menu').getByRole('button', { name: 'emails' }).click();
@@ -1845,7 +1846,7 @@ test.describe('projects', () => {
 
   test('Read again reads the list again', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('#rows .row')).toHaveCount(9);
+    await expect(page.locator('#rows .row')).toHaveCount(11);
     const read = page.locator('#list-read');
     await expect(read).toHaveText('Read just now');
     await page.evaluate(() => { window.__slow = 1500; });
@@ -1954,7 +1955,7 @@ test.describe('help cards', () => {
     await expect(page.locator('#list .tip[data-tip=projects]')).toBeVisible();
   });
 
-  test('a helper, a project, Runs, Map and Greenhouses each explain themselves', async ({ page }) => {
+  test('a helper, a project, a run, Map and Greenhouses each explain themselves', async ({ page }) => {
     await page.goto('/?select=s-basil');
     const helper = page.locator('#pane-body .tip[data-tip=helper]');
     await expect(helper).toContainText('Changes shows what it changed');
@@ -1973,9 +1974,11 @@ test.describe('help cards', () => {
 
     await openGreenhouses(page);
     await expect(page.locator('#gv-list .tip[data-tip=greenhouses]')).toBeVisible();
-    await page.locator('#gv-rows .gv-row').first().click();
-    await page.locator('#gp').getByRole('tab', { name: 'Runs' }).click();
-    await expect(page.locator('#gp .tip[data-tip=runs]')).toContainText('counts the votes');
+    // A run's own page explains what a run is.
+    await page.locator('.top-btn[data-view=helpers]').click();
+    await page.locator('#filters .chip[data-project=""]').click();
+    await page.locator('#rows .row.run').first().click();
+    await expect(page.locator('#run-page .tip[data-tip=runs]')).toContainText('counts the votes');
   });
 });
 
@@ -2840,8 +2843,8 @@ test.describe('greenhouse page', () => {
     await expect(bar.locator('.back')).toBeVisible();
     await expect(bar.locator('.gp-name')).toHaveText('Greenhouse');
     await expect(bar.locator('.pill')).toHaveText('Awake');
-    await expect(bar.locator('[role=tablist] .gp-tab')).toHaveCount(6);
-    expect(await tabWords(page)).toEqual(['Overview', 'Runs', 'People', 'Sign-ins', 'Internet', 'Advanced']);
+    await expect(bar.locator('[role=tablist] .gp-tab')).toHaveCount(5);
+    expect(await tabWords(page)).toEqual(['Overview', 'People', 'Sign-ins', 'Internet', 'Advanced']);
     await expect(page.locator('#gp').getByRole('tab', { name: /Assistants/ })).toHaveCount(0);
     // No second header or tab strip under it.
     await expect(page.locator('#gp .gp-head, #gp .gp-tabs, #gp > .back')).toHaveCount(0);
@@ -2902,7 +2905,8 @@ test.describe('greenhouse page', () => {
     // The per-helper table is folded away; the counts line says how many.
     await expect(gp.locator('.gp-helpers:visible')).toHaveCount(0);
     await expect(gp.locator('details:not([open]) .gp-helpers')).toHaveCount(1);
-    await expect(gp.locator('.gp-counts')).toContainText('9 helpers');
+    // Every helper, a run's lead and seats too.
+    await expect(gp.locator('.gp-counts')).toContainText('18 helpers');
     await gp.getByRole('button', { name: 'Show them' }).click();
     await expect(page.locator('#list')).toBeVisible();
     await expect(page.locator('#gp')).toBeHidden();
@@ -2923,7 +2927,7 @@ test.describe('greenhouse page', () => {
     await expect(page.locator('#gp-read')).toHaveText(/^Read (just now|\d+ s ago)$/);
   });
 
-  test('six tabs and a long name fit at 900 px', async ({ page }) => {
+  test('five tabs and a long name fit at 900 px', async ({ page }) => {
     await page.setViewportSize({ width: 900, height: 700 });
     await page.goto('/?longname=1');
     await openPage(page);
@@ -2938,7 +2942,7 @@ test.describe('greenhouse page', () => {
       };
     });
     expect(r.h).toBe(44);
-    expect(r.tops).toHaveLength(6);
+    expect(r.tops).toHaveLength(5);
     expect(new Set(r.tops).size).toBe(1);
     expect(r.sw).toBeGreaterThan(r.cw);
     expect(r.full).toContain('My very long greenhouse name for the office build machine');
@@ -3391,6 +3395,11 @@ test.describe('plain words', () => {
     await noTechWords(page, 'Project page');
     await page.locator('#project-view .back').click();
     await page.locator('#filters .chip[data-project=""]').click();
+    // A run's page, and the note when runs can't be read.
+    await page.locator('#rows .row.run').first().click();
+    await expect(page.locator('#run-page .run-seat').first()).toBeVisible();
+    await noTechWords(page, 'Run page');
+    await page.locator('#back').click();
 
     await page.locator('.top-btn[data-view="map"]').click();
     await expect(page.locator('#mv .mv-found-row')).toHaveCount(1);
@@ -3411,7 +3420,7 @@ test.describe('plain words', () => {
     await page.locator('.top-btn[data-view=helpers]').click();
     await page.locator('#gh-page').click();
     await expect(page.locator('#gp .gp-bar')).toBeVisible();
-    for (const name of ['Overview', 'Runs', 'People', 'Sign-ins', 'Internet', 'Advanced']) {
+    for (const name of ['Overview', 'People', 'Sign-ins', 'Internet', 'Advanced']) {
       await page.locator('#gp').getByRole('tab', { name }).click();
       await expect(page.locator('#gp').getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true');
       await expect(page.locator('#gp .page-loading')).toHaveCount(0);
@@ -3733,5 +3742,190 @@ test.describe('helpers table', () => {
     await page.locator('#next').click();
     await back(page);
     await expect(page.locator('#rows .row[aria-current="true"]')).toHaveAttribute('data-id', ids[2]);
+  });
+});
+
+test.describe('runs', () => {
+  // Runs and helpers in table order: a run as run:<lead>, a helper by its name.
+  const order = (page) => page.locator('#rows .row').evaluateAll((rs) => rs.map((r) => (r.dataset.run ? `run:${r.dataset.run.split('/').pop()}` : r.dataset.id.split('/').pop())));
+  const runRow = (page, lead) => page.locator(`#rows .row.run[data-run$="/${lead}"]`);
+  const helperRow = (page, id) => page.locator(`#rows .row[data-id$="/${id}"]`);
+
+  test('a run is one row and its seats are not rows', async ({ page }) => {
+    await page.goto('/');
+    const run = runRow(page, 's-council');
+    await expect(run).toHaveCount(1);
+    await expect(run.locator('.c-name .run-mark')).toHaveCount(1);
+    await expect(run.locator('.rn')).toHaveText('Council');
+    await expect(run.locator('.c-name')).toContainText('run · 3 seats');
+    await expect(run.locator('.c-state .run-vote')).toHaveCount(1);
+    await expect(run.locator('.c-state')).toContainText('2 of 3');
+    // Neither its lead nor its seats are rows, nor the finished run's.
+    for (const id of ['s-council', 's-c1', 's-c2', 's-c3', 's-panel', 's-p1', 's-p4']) await expect(helperRow(page, id)).toHaveCount(0);
+    await expect(page.locator('#rows .row.run')).toHaveCount(2);
+    // Nine helpers and two runs; All counts each run once.
+    await expect(page.locator('#rows .row')).toHaveCount(11);
+    await expect(page.locator('#filters .chip[data-project=""] .chip-n')).toHaveText('11');
+    // Runs come after stuck and before working, newest first.
+    const ids = await order(page);
+    expect(ids.indexOf('run:s-council')).toBe(ids.indexOf('s-ivy') + 1);
+    expect(ids.indexOf('run:s-panel')).toBe(ids.indexOf('run:s-council') + 1);
+    // No maintenance in the list.
+    await expect(page.locator('#rows').getByRole('button', { name: /clean up/i })).toHaveCount(0);
+  });
+
+  test('opening a run fills the window with it', async ({ page }) => {
+    await page.goto('/');
+    await runRow(page, 's-council').click();
+    await expect(page.locator('#app')).toHaveClass(/focus-item/);
+    const rp = page.locator('#run-page');
+    await expect(rp).toBeVisible();
+    await expect(page.locator('#pane-body .tabbar .run-mark')).toHaveCount(1);
+    await expect(page.locator('#pane-body .tabbar .who-name')).toHaveText('Council');
+    await expect(page.locator('#pos')).toHaveText('6 of 11');
+    await expect(rp.locator('.run-what')).toContainText('A run puts');
+    await expect(rp.locator('.run-q')).toHaveText('Should we commit vendor/ for the CLI?');
+    await expect(rp.locator('.run-bar')).toHaveCount(2);
+    await expect(rp.locator('.run-bar .run-quorum')).toHaveCount(2);
+    // A tile per seat, and the lead's, marked.
+    await expect(rp.locator('.run-seat')).toHaveCount(4);
+    await expect(rp.locator('.run-seat.lead')).toHaveCount(1);
+    await expect(rp.locator('.run-seat.lead')).toContainText('lead');
+    await expect(rp.getByRole('button', { name: /Open the lead.s chat/ })).toBeVisible();
+    // Still voting: no summary yet and nothing to clean up.
+    await expect(rp.locator('.run-summary')).toHaveCount(0);
+    await expect(rp.getByRole('button', { name: /clean up/i })).toHaveCount(0);
+
+    // The finished run shows its lead's summary and cleans up its seats.
+    await page.click('#next');
+    await expect(page.locator('#pane-body .tabbar .who-name')).toHaveText('Review panel');
+    await expect(rp.locator('.run-summary')).toContainText('retry loop');
+    const clean = rp.getByRole('button', { name: 'Clean up finished seats' });
+    await page.evaluate(() => { window.__slow = 1200; });
+    await clean.click();
+    await expect(clean).toHaveAttribute('aria-busy', 'true');
+    await page.evaluate(() => { window.__slow = 0; });
+    await expect(page.locator('#toast')).toContainText(/Deleted \d+ finished seats; the counts are kept/);
+    await expect(rp.getByRole('button', { name: 'Clean up finished seats' })).toHaveCount(0);
+  });
+
+  test('a seat’s chat goes back to the run', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 300 });
+    await page.goto('/');
+    const run = runRow(page, 's-council');
+    await expect(run).toHaveCount(1);
+    await page.locator('#rows').evaluate((n) => { n.scrollTop = 40; });
+    expect(await page.locator('#rows').evaluate((n) => n.scrollTop)).toBe(40);
+    await run.evaluate((b) => b.click());
+    const rp = page.locator('#run-page');
+    await rp.locator('.run-seat', { hasText: 'Codex' }).click();
+    await expect(page.locator('#pane-body .tabbar .who-name')).toHaveText('Council seat Codex');
+    const toRun = page.locator('#back-run');
+    await expect(toRun).toHaveText(/back to the run/);
+    await toRun.click();
+    await expect(rp).toBeVisible();
+    await expect(page.locator('#pane-body .tabbar .who-name')).toHaveText('Council');
+    // The lead's chat comes back to the run too.
+    await rp.getByRole('button', { name: /Open the lead.s chat/ }).click();
+    await expect(page.locator('#pane-body .tabbar .who-name')).toHaveText('Council lead');
+    await page.click('#back-run');
+    await expect(rp).toBeVisible();
+    // ‹ Helpers returns to the list where it was.
+    await page.click('#back');
+    await expect(page.locator('#list')).toBeVisible();
+    expect(await page.locator('#rows').evaluate((n) => n.scrollTop)).toBe(40);
+    // A helper opened from the list has no way back to a run.
+    await page.locator('#rows .row[data-id]').first().click();
+    await expect(page.locator('#back-run')).toHaveCount(0);
+  });
+
+  test('searching still finds a seat by name', async ({ page }) => {
+    await page.goto('/');
+    await expect(runRow(page, 's-council')).toHaveCount(1);
+    await page.locator('#search').fill('Council seat Codex');
+    await expect(helperRow(page, 's-c2')).toHaveCount(1);
+    await expect(helperRow(page, 's-c2').locator('.rn')).toHaveText('Council seat Codex');
+  });
+
+  test('the greenhouse page has no Runs tab', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('#gh-page').click();
+    const tabs = await page.locator('#gp .gp-bar .gp-tab').evaluateAll((ts) => ts.map((t) => t.firstChild.textContent));
+    expect(tabs).toEqual(['Overview', 'People', 'Sign-ins', 'Internet', 'Advanced']);
+    // The Map's run opens the run's own page.
+    await page.locator('.top-btn[data-view="map"]').click();
+    await page.locator('#mv .mv-star', { hasText: 'Council' }).click();
+    await expect(page.locator('#run-page')).toBeVisible();
+    await expect(page.locator('#pane-body .tabbar .who-name')).toHaveText('Council');
+  });
+
+  test('New run is in + New', async ({ page }) => {
+    await page.goto('/');
+    await expect(runRow(page, 's-council')).toHaveCount(1);
+    await pickNew(page, page.locator('#new-btn'), 'New run');
+    const form = page.locator('#run-dialog .run-form');
+    await form.getByText('Dispute').click();
+    await form.locator('textarea').fill('Monorepo or split repos?');
+    await form.getByRole('button', { name: 'Check' }).click();
+    await expect(form.locator('.run-check')).toContainText('Monorepo or split repos?');
+    await form.getByRole('button', { name: 'Start run' }).click();
+    await expect(page.locator('#run-dialog')).not.toBeVisible();
+    await expect(page.locator('#list')).toBeVisible();
+    await expect(runRow(page, 's-new-run')).toHaveCount(1);
+    await expect(runRow(page, 's-new-run')).toContainText('run · 3 seats');
+    for (const id of ['s-new-run', 's-n1', 's-n2', 's-n3']) await expect(helperRow(page, id)).toHaveCount(0);
+  });
+
+  test('a run with a missing seat still draws', async ({ page }) => {
+    await page.goto('/?runs=orphan');
+    await runRow(page, 's-council').click();
+    const rp = page.locator('#run-page');
+    await expect(rp.locator('.run-seat')).toHaveCount(4);
+    const gone = rp.locator('.run-seat', { hasText: 'Gemini' });
+    await expect(gone).toContainText('not there');
+    expect(await gone.evaluate((n) => n.tagName)).not.toBe('BUTTON');
+    await expect(gone.locator('button')).toHaveCount(0);
+    await gone.click();
+    await expect(rp).toBeVisible();
+    // The seats that are there still open.
+    await expect(rp.locator('button.run-seat')).toHaveCount(3);
+  });
+
+  test('when runs cannot be read, helpers still list', async ({ page }) => {
+    await page.goto('/?runs=fail');
+    const note = page.locator('#runs-note');
+    await expect(note).toContainText('Couldn’t read the runs');
+    await expect(note).toHaveCount(1);
+    for (const id of ['s-council', 's-c1', 's-c2', 's-c3', 's-panel']) await expect(helperRow(page, id)).toHaveCount(1);
+    await expect(page.locator('#rows .row.run')).toHaveCount(0);
+    const again = note.getByRole('button', { name: 'Try again' });
+    await page.evaluate(() => { window.__runsMend = true; window.__slow = 1200; });
+    await again.click();
+    await expect(again).toHaveAttribute('aria-busy', 'true');
+    await page.evaluate(() => { window.__slow = 0; });
+    await expect(page.locator('#rows .row.run')).toHaveCount(2);
+    await expect(note).toBeHidden();
+    await expect(helperRow(page, 's-c1')).toHaveCount(0);
+  });
+
+  test('previous and next walk over runs too', async ({ page }) => {
+    await page.goto('/');
+    await expect(runRow(page, 's-council')).toHaveCount(1);
+    const ids = await order(page);
+    const before = ids[ids.indexOf('run:s-council') - 1];
+    await helperRow(page, before).click();
+    await page.click('#next');
+    await expect(page.locator('#run-page')).toBeVisible();
+    await expect(page.locator('#pane-body .tabbar .who-name')).toHaveText('Council');
+    await page.click('#next');
+    await expect(page.locator('#pane-body .tabbar .who-name')).toHaveText('Review panel');
+    await page.click('#next');
+    await expect(page.locator('#run-page')).toHaveCount(0);
+    expect(await page.locator('#pane-body').getAttribute('data-for')).toMatch(new RegExp(`/${ids[ids.indexOf('run:s-panel') + 1]}$`));
+    await page.keyboard.press('Alt+Meta+ArrowUp');
+    await expect(page.locator('#pane-body .tabbar .who-name')).toHaveText('Review panel');
+    // Back from a run marks its row in the list.
+    await page.click('#back');
+    await expect(runRow(page, 's-panel')).toHaveAttribute('aria-current', 'true');
   });
 });

@@ -22,13 +22,13 @@ export const TIPS = {
     doc: 'fleet-screen/#reading-it',
   },
   runs: {
-    title: 'Runs',
+    title: 'A run',
     text: 'A run puts one question or pull request to several assistants at once, and to teammates if you add them. Each looks into it on its own and votes, and the run counts the votes. Use it for a second opinion or a review panel.',
     doc: 'playbooks/#from-the-app',
   },
   map: {
     title: 'Map',
-    text: 'Each greenhouse is a zone. A run is a ring of seats taking their vote’s colour; the dots are its other helpers. Click a run for its Runs tab, a dot for that helper, a name for the greenhouse’s page. Below the zones: greenhouses on computers you already reach that you haven’t added, often a teammate’s.',
+    text: 'Each greenhouse is a zone. A run is a ring of seats taking their vote’s colour; the dots are its other helpers. Click a run for its page, a dot for that helper, a name for the greenhouse’s page. Below the zones: greenhouses on computers you already reach that you haven’t added, often a teammate’s.',
     doc: 'fleet-screen/#map',
   },
   greenhouses: {
