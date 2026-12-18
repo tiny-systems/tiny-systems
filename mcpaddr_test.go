@@ -25,4 +25,30 @@ func TestMCPByAddress(t *testing.T) {
 			t.Errorf("%s: accepted %q %q", why, in[0], in[1])
 		}
 	}
+	if _, _, err := mcpByAddress("x", "https://localhost:8080"); err == nil || err.Error() != "that address is on this Mac; a helper in a greenhouse can't reach it" {
+		t.Errorf("localhost: %v", err)
+	}
+}
+
+// The server's host goes on the greenhouse's allow-list as is, so it must
+// be one plain site name: never a whole domain, a wildcard or an address.
+func TestMCPByAddressOneSite(t *testing.T) {
+	const want = "Use the server's address with one site's name, like https://mcp.example.com/mcp"
+	for _, addr := range []string{
+		"https://.com/mcp",
+		"https://*.example.com/x",
+		"https://10.0.0.1/mcp",
+		"https://[fe80::1]/x",
+		"https://com/mcp",
+		"https://mcp.example.com./x",
+		"https://-x.example.com/x",
+	} {
+		if _, host, err := mcpByAddress("x", addr); err == nil || err.Error() != want {
+			t.Errorf("%s: got host %q, err %v", addr, host, err)
+		}
+	}
+	m, host, err := mcpByAddress("x", "https://MCP.Example.com/x")
+	if err != nil || host != "mcp.example.com" || m.URL != "https://mcp.example.com/x" {
+		t.Fatalf("mixed case: got %+v %q %v", m, host, err)
+	}
 }

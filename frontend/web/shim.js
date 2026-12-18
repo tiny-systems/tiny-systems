@@ -195,6 +195,8 @@
   const targets = () => clone(withOffice() ? [...state.targets, OFFICE] : state.targets);
   // The greenhouses Targets answers with, for tests.
   window.__targets = () => (state ? targets() : []);
+  // window.__allowed() (tests): the greenhouse's allow-list as it stands.
+  window.__allowed = () => clone(state?.gardenSettings?.egress?.hosts || []);
   // window.__stopVM() (tests): the VM on this Mac stops, as from outside
   // the app: the greenhouse stops answering and Gardens says Stopped.
   window.__stopVM = () => { state.asleep = true; for (const g of state.gardens || []) g.vmStatus = 'Stopped'; };
@@ -207,6 +209,11 @@
   const office = { rows: params.get('officerow') ? [{ name: 's-oak', displayName: 'Spanish menu for the café', depth: 0, phase: 'Running', glyph: '●', title: 'Translating the café menu into Spanish', activity: '', message: '', task: '', cpu: '', mem: '', age: '3m', paused: false, command: false, agent: 'claude', attachable: true }] : [] };
   const handlers = new Map(); // event name -> [{cb, left}]
   const clone = (v) => JSON.parse(JSON.stringify(v));
+  // plainHost is allowsite.go's: one plain site name, nothing else.
+  const plainHost = (h) => {
+    const labels = h.split('.');
+    return h.length > 0 && h.length <= 253 && labels.length >= 2 && labels.every((l) => l.length <= 63 && /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(l)) && /^[a-z]{2,}$/.test(labels[labels.length - 1]);
+  };
   const now = () => new Date().toISOString();
   const later = (ms, fn) => setTimeout(fn, ms);
   const notInDemo = () => Promise.reject(new Error('Not available in the demo: get the app to do this on your own computers.'));
@@ -345,7 +352,24 @@
       { name: 'getfound', kind: 'local' },
     ]; },
     HelperMCP: async (t, name) => { await ready; return clone(mcp[name] || []); },
-    SetHelperMCP: async (t, name, keep, more, typed = []) => { await ready; for (const m of typed) { if (!/^https:\/\/[^\s/]+/.test(m.url)) throw new Error('use the server\'s https:// address, as the service gives it'); } const all = { higgsfield: 'https://mcp.higgsfield.ai/mcp', linear: 'https://mcp.linear.app/mcp' }; mcp[name] = [...(mcp[name] || []).filter((m) => keep.includes(m.name)), ...typed.map((m) => ({ name: m.name.trim().toLowerCase(), url: m.url })), ...more.map((n) => ({ name: n, url: all[n] }))]; return null; },
+    // As the app's SetHelperMCP (helpermcp.go, mcpaddr.go): an address
+    // typed in is https on one plain site name, whose site then joins the
+    // greenhouse's allow-list.
+    SetHelperMCP: async (t, name, keep, more, typed = []) => {
+      await ready;
+      const hosts = [], urls = [];
+      for (const m of typed) {
+        const at = /^https:\/\/([^\s/?#]+)/.exec(m.url);
+        if (!at) throw new Error('use the server\'s https:// address, as the service gives it');
+        const auth = at[1].slice(at[1].lastIndexOf('@') + 1);
+        const h = (auth.startsWith('[') ? auth : auth.replace(/:\d*$/, '')).toLowerCase();
+        if (!plainHost(h)) throw new Error("Use the server's address with one site's name, like https://mcp.example.com/mcp");
+        hosts.push(h);
+        urls.push(m.url.replace(at[1], at[1].toLowerCase()));
+      }
+      const eg = state.gardenSettings?.egress;
+      for (const h of hosts) if (eg?.hosts && !eg.hosts.includes(h)) eg.hosts.push(h);
+      const all = { higgsfield: 'https://mcp.higgsfield.ai/mcp', linear: 'https://mcp.linear.app/mcp' }; mcp[name] = [...(mcp[name] || []).filter((m) => keep.includes(m.name)), ...typed.map((m, i) => ({ name: m.name.trim().toLowerCase(), url: urls[i] })), ...more.map((n) => ({ name: n, url: all[n] }))]; return null; },
     SignInMCP: async () => { await ready; return null; },
     OpenPR: async (t, name, bundle) => { await ready; await new Promise((r) => setTimeout(r, 1200)); prs[name] = { url: 'https://github.com/acme/shop/pull/42', number: 42, title: 'Welcome email for new customers', state: 'OPEN', passed: 3, pending: 0, failing: ['lint'] }; return clone(prs[name]); },
     HelperPR: async (t, name) => { await ready; return prs[name] ? clone(prs[name]) : null; },
@@ -460,9 +484,7 @@
     AllowSite: async (t, host) => {
       await ready;
       const h = String(host);
-      const labels = h.split('.');
-      const plain = h.length > 0 && h.length <= 253 && labels.length >= 2 && labels.every((l) => l.length <= 63 && /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(l)) && /^[a-z]{2,}$/.test(labels[labels.length - 1]);
-      if (!plain) throw new Error('Only a single site can be allowed this way.');
+      if (!plainHost(h)) throw new Error('Only a single site can be allowed this way.');
       const g = state.gardenSettings;
       if (!g.egress.hosts.includes(h)) g.egress.hosts.push(h);
       g.refused = g.refused.filter((r) => r.host !== h);

@@ -2320,9 +2320,17 @@ test('an MCP server is added to a helper by its address, with no Claude Code on 
   await wz.getByRole('button', { name: 'Save' }).click();
   // A plain http address is refused with what to do instead.
   await expect(page.locator('.toast')).toContainText('https://');
+  // Its site joins the allow-list, so it must be one site, never a whole
+  // top-level name: refused, and nothing is allowed.
+  const before = await page.evaluate(() => window.__allowed());
+  await wz.locator('input[name=mcp-url]').fill('https://.com/mcp');
+  await wz.getByRole('button', { name: 'Save' }).click();
+  await expect(page.locator('.toast').last()).toContainText("Use the server's address with one site's name, like https://mcp.example.com/mcp");
+  expect(await page.evaluate(() => window.__allowed())).toEqual(before);
   await wz.locator('input[name=mcp-url]').fill('https://mcp.lumistack.example/mcp');
   await wz.getByRole('button', { name: 'Save' }).click();
   await expect(page.locator('.toast').last()).toContainText('restarts with its MCP servers');
+  expect(await page.evaluate(() => window.__allowed())).toEqual([...before, 'mcp.lumistack.example']);
   // Opened again, the helper has it, with Sign in beside it.
   await page.locator('.tabbar .icon-btn[aria-label=More]').click();
   await page.getByRole('button', { name: 'MCP servers…' }).click();
