@@ -541,7 +541,7 @@ type NewSessionRequest struct {
 func (a *App) NewSession(t Target, req NewSessionRequest) (string, error) {
 	if req.Dir != "" {
 		if req.Repo != "" {
-			return "", errors.New("pick a project from GitHub or a folder on this Mac, not both")
+			return "", errors.New("pick code from GitHub or a folder on this Mac, not both")
 		}
 		info, err := a.Folder(req.Dir)
 		if err != nil {

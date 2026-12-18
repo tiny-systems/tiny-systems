@@ -62,7 +62,7 @@ func (a *App) Changes(t Target, session string) (Changes, error) {
 func changesFrom(f fleet.Footprint) Changes {
 	c := Changes{Branch: f.Branch, Added: f.Added, Deleted: f.Deleted, Bundles: f.Bundles, Files: []FileChange{}}
 	if f.Err != "" {
-		c.Note = "No project in this helper’s workspace yet."
+		c.Note = "No code in this helper’s workspace yet."
 		return c
 	}
 	for _, x := range f.Files {
@@ -121,11 +121,11 @@ func (a *App) Pull(t Target, session string) (Pulled, error) {
 		return Pulled{}, err
 	}
 	if row.Pod == "" || row.Phase != "Running" {
-		return Pulled{}, errors.New("resume the helper to pull its project")
+		return Pulled{}, errors.New("resume the helper to pull its code")
 	}
 	home, _ := os.UserHomeDir()
 	dest, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
-		Title:                "Pull the project into a new folder",
+		Title:                "Pull the code into a new folder",
 		DefaultDirectory:     filepath.Join(home, "Downloads"),
 		DefaultFilename:      session,
 		CanCreateDirectories: true,

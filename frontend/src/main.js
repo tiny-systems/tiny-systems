@@ -1575,7 +1575,7 @@ function renderProject() {
   brief.name = 'topic';
   brief.rows = 10;
   brief.value = c.topic || '';
-  brief.placeholder = 'What this project is: the repo, the conventions, what done means. Every helper started here reads it first.';
+  brief.placeholder = 'What this project is: its code, the conventions, what done means. Every helper started here reads it first.';
   const count = el('span', 'hint');
   const save = el('button', 'btn small primary', 'Save');
   save.type = 'submit';
@@ -2871,10 +2871,10 @@ function tabbar(r) {
   // open shows as a fourth tab while it's open.
   const modes = [
     ['chat', 'Chat', ''],
-    ['changes', 'Changes', 'What it changed in the project'],
-    ['files', 'Files', 'Its project folder and the files you sent it'],
+    ['changes', 'Changes', 'What it changed in its code'],
+    ['files', 'Files', 'Its code and the files you sent it'],
     ['terminal', 'Assistant', `${agentName} itself, live: its own screen, where you can type to it directly`],
-    ['shell', 'Shell', 'A plain command line in its project folder, beside the assistant. Doesn’t disturb it.'],
+    ['shell', 'Shell', 'A plain command line in its code folder, beside the assistant. Doesn’t disturb it.'],
     ['monitor', 'Monitoring', 'Processor, memory, its model’s memory and effort, and the plan'],
   ];
   const offTab = (m) => modeOff(r, m);
@@ -3195,7 +3195,7 @@ function usagePill(r) {
 // a message: writing to it wakes it, or the button does.
 function asleepEl(r) {
   const n = el('div', 'resting');
-  n.append(el('span', '', `${helperName(r.name)} fell asleep after waiting a while, so it costs nothing now. Its project and conversation are kept. Writing to it wakes it up (about a minute).`));
+  n.append(el('span', '', `${helperName(r.name)} fell asleep after waiting a while, so it costs nothing now. Its code and conversation are kept. Writing to it wakes it up (about a minute).`));
   const b = el('button', 'btn small', 'Wake up');
   b.onclick = () => run(`${helperName(r.name)} is waking up`, () => App.Resume(targetOf(r.key), r.name), b, 'Waking…');
   n.append(b);
@@ -4137,18 +4137,18 @@ const SLASH = {
     ['/model opus', 'Switch to Opus'],
     ['/effort high', 'Set how hard it thinks: low, medium, high, xhigh or max'],
     ['/review', 'Review the changes so far'],
-    ['/init', 'Write a CLAUDE.md that explains the project'],
+    ['/init', 'Write a CLAUDE.md that explains the code'],
   ],
   codex: [
     ['/compact', 'Shorten the conversation to free up room'],
     ['/new', 'Start a fresh conversation'],
     ['/review', 'Review the changes so far'],
-    ['/init', 'Write an AGENTS.md that explains the project'],
+    ['/init', 'Write an AGENTS.md that explains the code'],
   ],
   gemini: [
     ['/compress', 'Shorten the conversation to free up room'],
     ['/clear', 'Start a fresh conversation'],
-    ['/init', 'Write a GEMINI.md that explains the project'],
+    ['/init', 'Write a GEMINI.md that explains the code'],
   ],
 };
 
@@ -4494,7 +4494,7 @@ async function deleteGarden(g, f, btn) {
 // gets a warning; parameters the app doesn't know are shown as they are.
 const ACTION_LABELS = {
   exposePort: { title: (p) => `Open port ${p.port || '?'}`, fields: { port: 'Port', name: 'Name', pod: 'Where it runs', session: 'Helper' } },
-  createSession: { title: () => 'Start another helper', fields: { task: 'Task', repo: 'Project', image: 'Container image', cpu: 'CPUs', memory: 'Memory', user: 'Runs as user', name: 'Name' } },
+  createSession: { title: () => 'Start another helper', fields: { task: 'Task', repo: 'Code', image: 'Container image', cpu: 'CPUs', memory: 'Memory', user: 'Runs as user', name: 'Name' } },
   enableFeature: { title: (p) => `Turn on ${p.feature || 'a feature'}`, fields: { feature: 'Feature' } },
 };
 
@@ -5101,7 +5101,7 @@ function patchEl(p) {
    places: its project, what you sent it, and its outbox. Sign-ins and the
    assistant's own files sit beside them and aren't shown. */
 
-const FILE_ROOTS = [['repo', 'Project'], ['uploads', 'Sent to it'], ['outbox', 'Outbox']];
+const FILE_ROOTS = [['repo', 'Code'], ['uploads', 'Sent to it'], ['outbox', 'Outbox']];
 
 async function loadFiles(r, dir) {
   const f = state.files;
@@ -5356,7 +5356,7 @@ function deliverDialog(r) {
   ta.rows = 3;
   ta.placeholder = `What ${helperName(r.name)} found, or what to do next`;
   note.append('Note', ta);
-  const file = field('File from ' + helperName(r.name), 'file', { placeholder: 'notes/findings.md (in its project) or a full path' }, 'optional');
+  const file = field('File from ' + helperName(r.name), 'file', { placeholder: 'notes/findings.md (in its code) or a full path' }, 'optional');
   const send = el('button', 'btn primary', 'Send');
   send.type = 'submit';
   form.append(to, note, file, el('p', 'hint', 'The file is copied into the other helper’s uploads folder, and it’s told where. Up to 25 MB.'),
@@ -5404,7 +5404,7 @@ function copiedList(c) {
   if (c.unknown) {
     box.append(el('p', '', 'The copy finished, but its contents couldn’t be read back. Open Files to look.'));
   } else if (!c.files && !(c.entries || []).length) {
-    box.append(el('p', '', 'The project folder was empty.'));
+    box.append(el('p', '', 'The code folder was empty.'));
   } else {
     let line = `${plural(c.files, 'file')}, ${bytesLabel(c.bytes)}`;
     if (c.git) line += c.branch ? ` · git, on ${c.branch}` : ' · git history';
@@ -5479,7 +5479,7 @@ function copyDialog(r) {
   const go = el('button', 'btn primary', 'Copy');
   go.type = 'submit';
   form.append(to,
-    el('p', 'hint', `A new helper there gets ${helperName(r.name)}’s project (uncommitted changes included) and conversation, and carries on where it left off, with that greenhouse’s sign-ins. ${helperName(r.name)} is paused, not removed: remove it once you’re happy. You’ll see what arrived above the new helper’s conversation.`),
+    el('p', 'hint', `A new helper there gets ${helperName(r.name)}’s code (uncommitted changes included) and conversation, and carries on where it left off, with that greenhouse’s sign-ins. ${helperName(r.name)} is paused, not removed: remove it once you’re happy. You’ll see what arrived above the new helper’s conversation.`),
     actionsRow(wbtn('Cancel', 'ghost', () => dismiss($('#wizard'))), go));
   form.onsubmit = async (e) => {
     e.preventDefault();

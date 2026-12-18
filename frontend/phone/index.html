@@ -337,7 +337,7 @@ const gardenName = (t) => t.name || `${t.context}/${t.namespace}`;
    cards do: this is the only place you see what you're authorizing. */
 const ACTIONS = {
   exposePort: { title: (p) => `Open port ${p.port || '?'}`, fields: { port: 'Port', name: 'Name', pod: 'Pod', session: 'Helper' } },
-  createSession: { title: () => 'Start another helper', fields: { task: 'Task', repo: 'Project', image: 'Container image', cpu: 'CPUs', memory: 'Memory', user: 'Runs as user', name: 'Name' } },
+  createSession: { title: () => 'Start another helper', fields: { task: 'Task', repo: 'Code', image: 'Container image', cpu: 'CPUs', memory: 'Memory', user: 'Runs as user', name: 'Name' } },
   enableFeature: { title: (p) => `Turn on ${p.feature || 'a feature'}`, fields: { feature: 'Feature' } },
 };
 function actionParts(a) {

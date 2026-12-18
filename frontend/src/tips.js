@@ -8,7 +8,7 @@ const DOCS = 'https://tinysystems.dev/docs/';
 export const TIPS = {
   projects: {
     title: 'Projects',
-    text: 'A project groups helpers around one piece of work. Its brief says what the work is, the repo and the conventions, and every helper started in the project reads it before its task, so you stop explaining it again. Pick a project to see only its helpers; Brief, beside it, opens its page to edit the brief or start a helper in it.',
+    text: 'A project groups helpers around one piece of work. Its brief says what the work is, its code and the conventions, and every helper started in the project reads it before its task, so you stop explaining it again. Pick a project to see only its helpers; Brief, beside it, opens its page to edit the brief or start a helper in it.',
     doc: 'channels/',
   },
   project: {
@@ -18,7 +18,7 @@ export const TIPS = {
   },
   helper: {
     title: 'A helper',
-    text: 'A helper is an AI assistant working on one task in its own sealed-off computer. Chat with it here. Changes shows what it changed, Files its project folder, Assistant its own screen, Shell a command line beside it. Amber means it needs you.',
+    text: 'A helper is an AI assistant working on one task in its own sealed-off computer. Chat with it here. Changes shows what it changed, Files its code and what you sent it, Assistant its own screen, Shell a command line beside it. Amber means it needs you.',
     doc: 'fleet-screen/#reading-it',
   },
   runs: {

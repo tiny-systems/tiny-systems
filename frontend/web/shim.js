@@ -15,6 +15,15 @@
     // (for tests: the demo has none by default).
     const idle = d.fleet.rows.find((r) => r.name === params.get('idle'));
     if (idle) { idle.turn = 'idle'; idle.question = { name: `q-idle-${idle.name}`, session: idle.name, text: 'waiting for your input', idle: true }; d.fleet.needsYou += 1; }
+    // ?spawnask=1 (tests): Rue asks to start another helper on some code
+    // instead of opening a port.
+    if (params.get('spawnask')) {
+      const a = { type: 'createSession', params: { task: 'Check the pricing page on a phone', repo: 'https://github.com/demo/pricing-site' } };
+      const text = 'Can I start another helper to check the pricing page on a phone?';
+      const rue = d.fleet.rows.find((r) => r.name === 's-rue');
+      if (rue?.question) Object.assign(rue.question, { text, action: a });
+      for (const m of d.conversations?.['s-rue'] || []) if (m.question === 'q-rue') Object.assign(m, { text, action: a });
+    }
     // ?permission=<helper> starts that helper at its assistant's own
     // approval prompt (Gemini asks before some commands), for tests.
     const perm = d.fleet.rows.find((r) => r.name === params.get('permission'));
@@ -654,7 +663,7 @@
       const brief = ch && (req.task || '').trim() ? `You are a helper in channel #${ch.name}${ch.title ? ` (${ch.title})` : ''}.${ch.topic ? ` What this channel is for:\n${ch.topic}` : ''}\n\nYour task:\n` : '';
       state.fleet.rows.unshift({ name, channel: ch?.name, depth: 0, phase: 'starting', glyph: '◌', title, activity: '', message: '', task: brief + (req.task || ''), cpu: '', mem: '', age: 'now', paused: false, command: false, agent: req.agent || 'claude', attachable: false, stage: 'waiting for a machine' });
       if (req.task || brief) convo(name).push({ from: 'you', text: brief + (req.task || ''), at: now() });
-      later(2500, () => { const r = row(name); if (r) { r.phase = 'Running'; r.attachable = true; r.activity = req.task ? 'Reading the project' : ''; } });
+      later(2500, () => { const r = row(name); if (r) { r.phase = 'Running'; r.attachable = true; r.activity = req.task ? 'Reading the code' : ''; } });
       if (req.task) reply(name, 'Starting now. I’ll ask if anything needs your call.', 4000);
       return name;
     },

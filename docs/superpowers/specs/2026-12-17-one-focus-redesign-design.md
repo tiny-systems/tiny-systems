@@ -206,6 +206,10 @@ finish: "Start a helper" and "Sign in" actions; on failure: the plain error,
   greenhouse tab is "Sign-ins"; the hidden terminal view is "<Agent>'s
   screen".
 - "Project" for channels. "Run", "seat", "lead" for runs.
+- "Code" is a helper's repository or folder (the Files tab's first place,
+  the Changes tab, a request to start another helper, New helper's field);
+  "project" means only the group (what the backend calls a channel).
+  Decided by the owner 2026-12-17.
 - "Read again" for refresh; "Try again" for retry after a failure.
 
 ## Phases

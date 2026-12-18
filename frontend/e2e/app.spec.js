@@ -291,6 +291,29 @@ test('a permission request says what it does, and Allow carries it out', async (
   await expect(page.locator('.ask-card.action.answered')).toContainText('You allowed it');
 });
 
+// "Code" is a helper's repository or folder; "project" is only the group.
+test('a helper\'s code is called Code, not project, in Files and a permission request', async ({ page }) => {
+  await page.goto('/?select=s-basil');
+  await page.getByRole('button', { name: 'Files', exact: true }).click();
+  const files = page.locator('.files');
+  await expect(files.locator('.fl-head .seg button').first()).toHaveText('Code');
+  await expect(files.locator('.fl-head .seg button').first()).toHaveAttribute('aria-pressed', 'true');
+  await expect(files.locator('.fl-head')).not.toContainText(/project/i);
+  await files.getByRole('button', { name: /emails/ }).click();
+  await expect(files.locator('.fl-crumbs')).toContainText('Code/emails');
+  await expect(files.locator('.fl-crumbs')).not.toContainText(/project/i);
+  await expect(page.getByRole('button', { name: 'Files', exact: true })).toHaveAttribute('title', /code/);
+  await expect(page.getByRole('button', { name: 'Files', exact: true })).not.toHaveAttribute('title', /project/i);
+
+  await page.goto('/?select=s-rue&spawnask=1');
+  const card = page.locator('.ask-card.action');
+  await expect(card).toContainText('Start another helper');
+  const dts = card.locator('.act-params dt');
+  await expect(dts).toContainText(['Task', 'Code']);
+  await expect(card.locator('.act-params')).toContainText('https://github.com/demo/pricing-site');
+  await expect(card.locator('.act-params')).not.toContainText(/project/i);
+});
+
 test('the shell tab opens a plain shell', async ({ page }) => {
   await page.goto('/?select=s-basil');
   await openView(page, 'Shell');
@@ -862,7 +885,7 @@ test('the sandbox label explains itself on hover', async ({ page }) => {
   await expect(fact).toHaveAttribute('title', /kernel/);
 });
 
-test('the Files tab browses the project and what was sent, with what changed tagged', async ({ page }) => {
+test('the Files tab browses the code and what was sent, with what changed tagged', async ({ page }) => {
   await page.goto('/?select=s-basil');
   await page.getByRole('button', { name: 'Files', exact: true }).click();
   const files = page.locator('.files');
@@ -870,7 +893,7 @@ test('the Files tab browses the project and what was sent, with what changed tag
   await expect(files.locator('.fl-row').first()).toContainText('emails/');
   await expect(files.locator('.fl-row', { hasText: 'emails/' }).locator('.fl-tag.changed')).toBeVisible();
   await files.getByRole('button', { name: /emails/ }).click();
-  await expect(files.locator('.fl-crumbs')).toContainText('Project/emails');
+  await expect(files.locator('.fl-crumbs')).toContainText('Code/emails');
   await files.getByRole('button', { name: /welcome\.md/ }).click();
   await expect(page.locator('#viewer-md')).toContainText('Welcome aboard');
   await page.locator('#viewer-close').click();

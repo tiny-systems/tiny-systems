@@ -42,7 +42,7 @@ var (
 	ghRepoRe  = regexp.MustCompile(`github\.com[:/]([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$`)
 	branchOK  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]{0,200}$`)
 	errNoGH   = errors.New("install GitHub's gh and sign in (gh auth login) to open pull requests from here")
-	errNoRepo = errors.New("this helper's project doesn't come from GitHub")
+	errNoRepo = errors.New("this helper's code doesn't come from GitHub")
 )
 
 // ghRepo reads owner/repo from a GitHub remote address.
