@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.67
+
+- **Run once, then finish.** New helper has a **Run once, then finish** option for Claude Code (tiny 0.19.52 on the greenhouse): the task runs as one turn of `claude -p` and the helper goes Done or Failed by itself. A task is required; nobody can message it or open its screen or shell. Its row and header carry a small *once* mark, and its chat shows what it did with a note where the message box would be. Anthropic bills `claude -p` as Agent SDK use, which a Claude plan's monthly API credit covers, while an interactive helper on such a key is refused. A greenhouse whose runtime predates it says to update its runtime.
+
 ## 0.1.66
 
 - **New layout: a top bar with a greenhouse switcher replaces the icon strip; the helper list and a helper each fill the window.** The switcher shows the greenhouse's full name and where it runs, and its menu lists every greenhouse with **Wake** or **Try again** beside one that needs it, plus **Add greenhouse** and **All greenhouses**. Opening a helper fills the window; **‹ Helpers**, Esc or ⌘[ goes back to the list where you were. Nothing opens by itself at start.
