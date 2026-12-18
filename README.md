@@ -67,10 +67,13 @@ it, and a thin line at the bottom.
 - **Runs.** A run puts one question or pull request to several assistants
   at once (and teammates you add); each looks on its own and votes, and the
   lead counts the votes. **New → New run** starts one. A run is one row in
-  the list, named by its lead: its vote so far ("2 of 3"), what it's
-  deciding and its project; the lead and seats have no rows of their own,
-  and the run takes the most urgent state among them (a seat that asks you
-  something makes the run row amber). Click the row for the run's page,
+  the list: the run's title, its vote so far ("2 of 3"), its status
+  (voting and the time left, decided, or no decision), what it's deciding
+  and its project; the lead and seats have no rows of their own, and the
+  run takes the most urgent state among them (a seat that asks you
+  something makes the run row amber). A run waiting only on a teammate's
+  seat says "waiting on a teammate" in grey: that is theirs to answer, so
+  it isn't counted as needing you. Click the row for the run's page,
   which fills the window: the question, the vote, a tile per seat (click
   one for its chat, which has **‹ back to the run**), the lead's summary
   and **Open the lead’s chat**. A finished run's page has **Clean up**,

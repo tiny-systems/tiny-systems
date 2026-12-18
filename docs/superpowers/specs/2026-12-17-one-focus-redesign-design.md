@@ -317,8 +317,10 @@ Phase 2 (greenhouse page, Add greenhouse page, plain words) is on main as of
 
 ## Phase 3 calls (made while planning, 2026-12-17)
 
-- No "Stop the run" and no "Clean up" on the run page: the app has nothing
-  that stops or removes a run. Needs Go.
+- No Stop the run (no binding); Clean up acts on every finished run's
+  seats and its label says so.
+- Ruling: a run waiting only on a teammate's seat is grey 'waiting on a
+  teammate', not counted as needs you (owner, 2026-12-18).
 - New run stays today's dialog until phase 5; it is reached from + New.
 - The per-greenhouse header in the list goes, with its "+"; the usage
   rings it carried move to the filter row. Searching across greenhouses
