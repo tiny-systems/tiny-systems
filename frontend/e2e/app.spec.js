@@ -1758,6 +1758,31 @@ test.describe('projects', () => {
     await expect(page.locator('#rows .row')).toHaveCount(11);
   });
 
+  test('a chip marks what needs you, and ⌘J reaches past the filter', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('#rows .row')).toHaveCount(11);
+    await chip(page, 'website').click();
+    await expect(page.locator('#rows .row')).toHaveCount(2);
+    // The emails chip lists a helper that needs you: it says so.
+    await expect(chip(page, 'emails')).toHaveClass(/needs/);
+    await expect(chip(page, 'emails').locator('.chip-need')).toBeVisible();
+    await expect(chip(page, 'emails')).toHaveAttribute('aria-label', 'emails — 1 needs you');
+    await expect(chip(page, 'emails')).toHaveAttribute('title', /1 needs you/);
+    await expect(chip(page, '')).not.toHaveClass(/needs/);
+    // From website's amber helper, the others still count, hidden or not.
+    await page.locator('#rows .row[data-id$="/s-rue"]').click();
+    await expect(page.locator('#pane')).toBeVisible();
+    const next = page.locator('#next-needs');
+    await expect(next).toBeVisible();
+    await expect(next).toHaveText(/Next that needs you · [1-9]/);
+    await page.keyboard.press('Meta+j');
+    await expect(page.locator('#rows .row[aria-current="true"]')).toHaveAttribute('data-id', /\/s-basil$/);
+    await expect(page.locator('#pane-body .tabbar .who-name')).toHaveText('Welcome email draft');
+    await expect(chip(page, '')).toHaveAttribute('aria-pressed', 'true');
+    await expect(chip(page, 'website')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('#toast')).not.toContainText('No helper needs you');
+  });
+
   test('a child follows its parent\'s project', async ({ page }) => {
     await page.goto('/?kidnoproject=1');
     await expect(chip(page, 'emails')).toHaveText(/emails\s*2/);

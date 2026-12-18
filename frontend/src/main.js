@@ -1036,7 +1036,7 @@ function renderList() {
   if (ws) dropGoneProject(keyOf(ws));
   renderFilters();
   let told = false; // the filter row says why the list is empty
-  const skel = [], listed = [], kids = {}, project = new Map();
+  const skel = [], listed = [], kids = {}, project = new Map(), outside = [];
   for (const t of state.targets) {
     const key = keyOf(t);
     if (!q && ws && key !== keyOf(ws)) continue;
@@ -1061,7 +1061,11 @@ function renderList() {
       for (const run of listRuns(key)) state.collapsed.delete(`${key}/${run.lead}`);
     }
     for (const r of mine) project.set(`${key}/${r.name}`, projectOf(r, byName));
-    if (!q && state.project) mine = mine.filter((r) => project.get(`${key}/${r.name}`) === state.project);
+    if (!q && state.project) {
+      // What the chip hides but needs you stays in reach of ⌘J.
+      outside.push(...mine.filter((r) => project.get(`${key}/${r.name}`) !== state.project && rowNeedsYou(r)));
+      mine = mine.filter((r) => project.get(`${key}/${r.name}`) === state.project);
+    }
     for (const r of f?.rows || []) if (r.parent) kids[`${key}/${r.parent}`] = (kids[`${key}/${r.parent}`] || 0) + 1;
     // A stuck lead or seat counts too: its own page offers to allow the
     // site it was turned away from (its run's row offers nothing).
@@ -1089,6 +1093,7 @@ function renderList() {
   // Previous, next and Next that needs you walk the helpers and runs as
   // listed here.
   listOrder = out.filter((b) => b.classList?.contains('row') && (b.dataset.id || b.dataset.run)).map(rowId);
+  hiddenNeeds = sortRows(outside).map((r) => (r.kind === 'run' ? `run:${r.key}/${r.name}` : `${r.key}/${r.name}`));
   const first = seen.rows === null;
   const now = new Set();
   for (const b of out) {
@@ -1155,6 +1160,7 @@ function firstRunEl() {
    helper, a run, a conversation on this Mac). Back returns to the list
    where it was scrolled to. */
 let listOrder = []; // each row the list shows, in order: `${key}/${name}` for a helper, `run:${key}/${lead}` for a run
+let hiddenNeeds = []; // ids as in listOrder: rows the project chip hides that need you
 let listScroll = 0;
 let paneScroll = null; // { for, top, end }: where the open item was scrolled to
 const idParts = (id) => { const i = id.lastIndexOf('/'); return [id.slice(0, i), id.slice(i + 1)]; };
@@ -1227,7 +1233,8 @@ function stepHelper(dir) {
 }
 
 // othersNeedingYou are the helpers and runs in the list, other than the
-// open one, waiting on you.
+// open one, waiting on you: those listed, then those the project chip
+// hides (⌘J shows All to reach one).
 function othersNeedingYou() {
   const byId = new Map(allRows().map((r) => [`${r.key}/${r.name}`, r]));
   const cur = openId();
@@ -1235,7 +1242,8 @@ function othersNeedingYou() {
   // it asks you, not for the seat you are on.
   const fr = seatRun();
   const except = (id) => (fr && id === `run:${fr.key}/${fr.lead}` ? fr.name : '');
-  return listOrder.filter((id) => id !== cur && (id.startsWith('run:') ? runNeedsYou(...idParts(id.slice(4)), except(id)) : byId.has(id) && needsYou(byId.get(id))));
+  const asks = (id) => id !== cur && (id.startsWith('run:') ? runNeedsYou(...idParts(id.slice(4)), except(id)) : byId.has(id) && needsYou(byId.get(id)));
+  return [...listOrder.filter(asks), ...hiddenNeeds.filter((id) => !listOrder.includes(id) && asks(id))];
 }
 
 // nextNeedsYou opens the next helper or run in the list that needs you.
@@ -1243,7 +1251,10 @@ function nextNeedsYou() {
   const asks = othersNeedingYou();
   if (!asks.length) { toast('No helper needs you right now'); return; }
   const at = listPlace();
-  openListed(asks.find((id) => listOrder.indexOf(id) > at) || asks[0]);
+  const id = asks.find((x) => listOrder.indexOf(x) > at) || asks.find((x) => !listOrder.includes(x)) || asks[0];
+  // One the chip hides: the list shows All, then it opens.
+  if (!listOrder.includes(id) && state.project) { state.project = null; renderList(); }
+  openListed(id);
 }
 
 // Esc and ⌘[ go back to the list, unless something else has them: a
@@ -1391,7 +1402,7 @@ function filterEl(id, make) {
 }
 
 // projectChip is All ('') or a project's chip, with how many helpers it lists.
-function projectChip(name, n, hint) {
+function projectChip(name, n, hint, asks = 0) {
   const b = filterEl(`chip:${name}`, () => {
     const c = el('button', 'chip');
     c.type = 'button';
@@ -1399,14 +1410,20 @@ function projectChip(name, n, hint) {
     c.onclick = () => { state.project = c.dataset.project || null; renderList(); };
     return c;
   });
-  const sig = `${n}`;
+  const sig = `${n}/${asks}`;
   if (b.dataset.sig !== sig) {
     b.dataset.sig = sig;
-    b.replaceChildren(el('span', 'chip-name', name || 'All'), ' ', el('span', 'chip-n', String(n)));
+    const mark = asks ? [el('span', 'chip-need')] : [];
+    mark.forEach((m) => m.setAttribute('aria-hidden', 'true'));
+    b.replaceChildren(...mark, el('span', 'chip-name', name || 'All'), ' ', el('span', 'chip-n', String(n)));
   }
+  b.classList.toggle('needs', !!asks);
   b.setAttribute('aria-pressed', String((state.project || '') === name));
+  // An amber mark, and words, when a row it lists needs you.
+  const says = asks ? ` — ${asks} ${asks === 1 ? 'needs' : 'need'} you` : '';
+  if (says) b.setAttribute('aria-label', `${name}${says}`); else b.removeAttribute('aria-label');
   const title = name ? (hint ? `${name}: ${hint}` : `Only ${name}’s helpers`) : 'Every helper in this greenhouse';
-  setTitle(b, title);
+  setTitle(b, title + says);
   return b;
 }
 
@@ -1426,7 +1443,8 @@ function renderFilters() {
     const all = [...(f.rows || []).filter((r) => !members.has(r.name)), ...runRows(key, byName)];
     items.push(projectChip('', all.length));
     for (const c of live || []) {
-      items.push(projectChip(c.name, all.filter((r) => projectOf(r, byName) === c.name).length, c.title));
+      const its = all.filter((r) => projectOf(r, byName) === c.name);
+      items.push(projectChip(c.name, its.length, c.title, its.filter(rowNeedsYou).length));
       if (state.project === c.name) {
         const brief = filterEl('brief', () => {
           const b = el('button', 'btn small ghost filter-brief', 'Brief');
@@ -4571,6 +4589,8 @@ function isDraft(m) { return m?.action?.type === 'sendRequest'; }
 // counts though its helper still shows as working (plantKind), so every
 // count (Dock, top bar, title, notifications) agrees with its row.
 function needsYou(r) { return (r.kind || plantKind(r)) === 'ask' || isDraft(r.question); }
+// rowNeedsYou is needsYou for a list row: a run row by its state.
+function rowNeedsYou(r) { return r.kind === 'run' ? !!r.needs : needsYou(r); }
 
 // loadRequests reads a greenhouse's requests: at most every 10 s in the
 // background (for the top bar's count), on every refresh while the Requests
