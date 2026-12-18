@@ -9,5 +9,5 @@ export default defineConfig({
     // Help cards open by themselves on a first visit; most tests start as
     // someone who has put them all away. e2e/tips tests start fresh.
     storageState: { cookies: [], origins: [{ origin: 'http://127.0.0.1:4173', localStorage: [{ name: 'tipsSeen', value: 'all' }] }] } },
-  webServer: { command: 'python3 -m http.server 4173 --bind 127.0.0.1 -d ../build/web', url: 'http://127.0.0.1:4173', reuseExistingServer: !process.env.CI },
+  webServer: { command: 'python3 -m http.server 4173 --bind 127.0.0.1 -d ../build/web', url: 'http://127.0.0.1:4173', timeout: 180000, reuseExistingServer: !process.env.CI },
 });
