@@ -3485,16 +3485,77 @@ test.describe('helpers table', () => {
     await expect(page.locator('#app')).not.toHaveClass(/focus-item/);
   });
 
+  // The greenhouse's refusals have been read (its settings answered) and
+  // the list drawn since: only then does "no button" mean anything.
+  const refusalsRead = async (page) => {
+    await expect.poll(() => page.evaluate(() => window.__calls.some((c) => c.name === 'GardenSettings' && c.end))).toBe(true);
+    await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => setTimeout(ok, 0))));
+  };
+  const recordAllows = (page) => page.addInitScript(() => {
+    window.__allowed = [];
+    const wrap = () => {
+      const app = window.go?.main?.App;
+      if (!app || app.__wrapped) return;
+      const f = app.AllowHost;
+      app.AllowHost = (t, h) => { window.__allowed.push(h); return f(t, h); };
+      app.__wrapped = true;
+    };
+    document.addEventListener('DOMContentLoaded', wrap);
+  });
+
   test('a refusal not tied to its helper, or too long to show whole, has no row button', async ({ page }) => {
     // The demo's own error doesn't name the site it couldn't reach.
     await page.goto('/');
-    await expect(page.locator('#rows .row[data-kind="fail"]')).toHaveCount(1);
-    await page.waitForTimeout(500); // the greenhouse's refusals are read
+    await refusalsRead(page);
     await expect(rowOf(page, 's-ivy').locator('.row-act')).toHaveCount(0);
     await page.goto('/?ivyhost=downloads.a-very-long-mirror-name.example.org');
     await expect(rowOf(page, 's-ivy')).toContainText('downloads.a-very-long-mirror-name.example.org');
-    await page.waitForTimeout(500);
+    await refusalsRead(page);
     await expect(rowOf(page, 's-ivy').locator('.row-act')).toHaveCount(0);
+    // A refused site inside a longer name isn't the one the error names;
+    // at the end of a sentence it is.
+    await page.goto(`/?ivymsg=${encodeURIComponent('It could not reach registry.yarnpkg.com.evil.net today')}`);
+    await refusalsRead(page);
+    await expect(rowOf(page, 's-ivy').locator('.row-act')).toHaveCount(0);
+    await page.goto(`/?ivymsg=${encodeURIComponent('It could not reach registry.yarnpkg.com.')}`);
+    await expect(rowOf(page, 's-ivy').locator('.row-act')).toHaveText('Allow registry.yarnpkg.com');
+  });
+
+  test('a refused whole domain is never one click away', async ({ page }) => {
+    await recordAllows(page);
+    // Ivy's error names ".com", which the greenhouse turned away.
+    await page.goto('/?ivyhost=.com');
+    await refusalsRead(page);
+    await expect(rowOf(page, 's-ivy')).toContainText('.com isn');
+    await expect(rowOf(page, 's-ivy').locator('.row-act')).toHaveCount(0);
+    // Its page lists it, says why, and offers no button for it.
+    await rowOf(page, 's-ivy').click();
+    const stuck = page.locator('#pane-body .problem.stuck');
+    await expect(stuck.locator('.tech', { hasText: /^\.com$/ })).toBeVisible();
+    await expect(stuck).toContainText('This would open more than one site; add it by hand under Internet if you mean to.');
+    await expect(stuck.getByRole('button', { name: /^Allow \.com/ })).toHaveCount(0);
+    expect(await page.evaluate(() => window.__allowed)).toEqual([]);
+    // The plain site beside it still is (and the recorder sees it).
+    await stuck.getByRole('button', { name: 'Allow registry.yarnpkg.com' }).click();
+    await expect.poll(() => page.evaluate(() => window.__allowed)).toEqual(['registry.yarnpkg.com']);
+  });
+
+  test('only a plain site name gets a one-click Allow in the turned-away list', async ({ page }) => {
+    await recordAllows(page);
+    const wide = ['.com', 'com', '.evil.com', 'evil.com.', '*.evil.com', 'evil.com:443', 'a@evil.com', '1.2.3.4', '::1', '-a.com', 'a..com'];
+    await page.goto(`/?refusedhosts=${encodeURIComponent(['plain.example.org', ...wide].join(','))}`);
+    await page.locator('#gh-page').click();
+    const gp = page.locator('#gp');
+    await gp.getByRole('tab', { name: 'Internet' }).click();
+    const item = (h) => gp.locator('.gs-refused li').filter({ has: page.locator('b', { hasText: new RegExp(`^${h.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }) });
+    for (const h of ['registry.yarnpkg.com', 'plain.example.org']) await expect(item(h).getByRole('button', { name: 'Allow' })).toHaveCount(1);
+    for (const h of wide) {
+      await expect(item(h), h).toHaveCount(1);
+      await expect(item(h).getByRole('button', { name: 'Allow' }), h).toHaveCount(0);
+      await expect(item(h), h).toContainText('This would open more than one site');
+      await expect(item(h).getByRole('button', { name: 'Dismiss' }), h).toHaveCount(1);
+    }
+    expect(await page.evaluate(() => window.__allowed)).toEqual([]);
   });
 
   test('a paused helper offers Resume in its row', async ({ page }) => {

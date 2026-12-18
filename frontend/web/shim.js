@@ -117,6 +117,11 @@
       const had = refused.find((x) => x.host === ivyHost);
       if (had) had.last = at; else refused.unshift({ host: ivyHost, count: 3, last: at, lookup: false });
     }
+    // ?ivymsg=<text> (tests): Ivy's error says exactly this.
+    if (params.get('ivymsg') && ivy) ivy.message = params.get('ivymsg');
+    // ?refusedhosts=a,b,… (tests): the greenhouse also turned these away,
+    // just now.
+    for (const h of (params.get('refusedhosts') || '').split(',').filter(Boolean)) d.gardenSettings.refused.push({ host: h, count: 1, last: new Date().toISOString(), lookup: false });
     if (params.get('stuck2')) d.fleet.rows.push({ name: 's-burdock', displayName: 'Nightly report', depth: 0, phase: 'Failed', glyph: '✗', title: 'Building the nightly report', activity: '', message: 'The tests ran out of memory and stopped.', task: '', cpu: '', mem: '', age: '4h', paused: false, command: false, agent: 'claude', attachable: false });
     // ?many=N (tests): the demo greenhouse has N helpers, the demo's and
     // more like them: long names, long latest lines, some asking a short

@@ -1787,8 +1787,9 @@ function rowRefusal(r) {
   const msg = (r.message || '').toLowerCase();
   if (!msg) return '';
   const esc = (h) => h.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const named = freshRefusals(r.key, true).filter((h) => new RegExp(`(^|[^a-z0-9.-])${esc(h.toLowerCase())}($|[^a-z0-9-])`).test(msg));
-  return named.length === 1 && named[0].length <= ROW_HOST_LEN ? named[0] : '';
+  // The host whole: a dot after it only where it ends a sentence.
+  const named = freshRefusals(r.key, true).filter((h) => new RegExp(`(^|[^a-z0-9.-])${esc(h.toLowerCase())}($|[^a-z0-9.-]|\\.(\\s|$))`).test(msg));
+  return named.length === 1 && named[0].length <= ROW_HOST_LEN && plainHost(named[0]) ? named[0] : '';
 }
 
 // rowEl is one helper's row of the table: one focusable row (Enter or a
@@ -3655,7 +3656,15 @@ function stuckEl(r) {
     box.append(el('p', 'hint', hosts.length === 1
       ? `${gardenName(t)} turned away ${hosts[0]} lately. If ${helperName(r.name)} needs it, allow it and start again.`
       : `${gardenName(t)} turned away these sites lately: ${hosts.join(', ')}. Allow the ones ${helperName(r.name)} needs, then start again.`));
-    for (const h of hosts) {
+    // A site that isn't one plain name is listed, not offered.
+    const wide = hosts.filter((h) => !plainHost(h));
+    if (wide.length) {
+      const p = el('p', 'hint');
+      wide.forEach((h, i) => p.append(i ? ', ' : '', el('span', 'tech', h)));
+      p.append(`: ${NOT_PLAIN}`);
+      box.append(p);
+    }
+    for (const h of hosts.filter(plainHost)) {
       const b = el('button', 'btn small', `Allow ${h}`);
       b.onclick = () => run(`${h} allowed: helpers reach it within a minute or two`, async () => {
         await App.AllowHost(t, h);
@@ -3677,6 +3686,22 @@ function stuckEl(r) {
   box.append(acts);
   return box;
 }
+
+// plainHost: h is one ordinary site name, safe to allow in one click from
+// a refusal. Lowercase letters, digits and hyphens in dot-separated
+// labels; at least one dot; no empty label, no leading or trailing dot or
+// hyphen in a label; the last label alphabetic, two letters or more (no
+// bare top-level name, no IP address); at most 253 characters. A leading
+// dot (a whole domain and its subdomains), a wildcard, a port, a scheme,
+// a user, brackets or spaces all fail.
+function plainHost(h) {
+  if (typeof h !== 'string' || !h || h.length > 253) return false;
+  const labels = h.split('.');
+  return labels.length >= 2 && labels.every((l) => /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(l)) && /^[a-z]{2,}$/.test(labels[labels.length - 1]);
+}
+// A refused site that isn't one plain name is shown, with this, and no
+// button: allowing it would open more than the one site.
+const NOT_PLAIN = 'This would open more than one site; add it by hand under Internet if you mean to.';
 
 // freshRefusals are the sites greenhouse key turned away, not allowed or
 // put aside since, around the same time as the newest one (older refusals
@@ -6691,10 +6716,12 @@ function internetTab(t, gs) {
     for (const r of refused.slice(0, 20)) {
       const li = el('li');
       const what = el('div');
-      what.append(el('b', '', r.host), el('span', 'hint', `${r.count}× · last ${clock(r.last)}${r.lookup ? ' · looked up, not connected: allowing it may not help' : ''}`));
+      const plain = plainHost(r.host);
+      what.append(el('b', plain ? '' : 'tech', r.host), el('span', 'hint', `${r.count}× · last ${clock(r.last)}${r.lookup ? ' · looked up, not connected: allowing it may not help' : ''}`));
+      if (!plain) what.append(el('span', 'hint not-plain', NOT_PLAIN));
       const no = gsBtn('Dismiss', () => { dismissRefusal(t, r); toast(`${r.host} dismissed: it comes back only if a helper is turned away from it again`); renderGardens(); }, 'btn small ghost');
       no.title = 'Keep it blocked and take it off this list';
-      li.append(what, gsRow(gsBtn('Allow', gsAct(t, () => App.AllowHost(t, r.host), `${r.host} allowed`)), no));
+      li.append(what, plain ? gsRow(gsBtn('Allow', gsAct(t, () => App.AllowHost(t, r.host), `${r.host} allowed`)), no) : gsRow(no));
       rl.append(li);
     }
     right.append(rl, el('p', 'hint', 'A helper asking for a site nobody expected is worth a look before you allow it.'));
