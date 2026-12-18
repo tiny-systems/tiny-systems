@@ -198,8 +198,8 @@
   const targets = () => clone(withOffice() ? [...state.targets, OFFICE] : state.targets);
   // The greenhouses Targets answers with, for tests.
   window.__targets = () => (state ? targets() : []);
-  // window.__allowed() (tests): the greenhouse's allow-list as it stands.
-  window.__allowed = () => clone(state?.gardenSettings?.egress?.hosts || []);
+  // window.__allowList() (tests): the greenhouse's allow-list as it stands.
+  window.__allowList = () => clone(state?.gardenSettings?.egress?.hosts || []);
   // window.__stopVM() (tests): the VM on this Mac stops, as from outside
   // the app: the greenhouse stops answering and Gardens says Stopped.
   window.__stopVM = () => { state.asleep = true; for (const g of state.gardens || []) g.vmStatus = 'Stopped'; };
