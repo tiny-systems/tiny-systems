@@ -21,6 +21,8 @@ export function AgentSignInCancel():Promise<void>;
 
 export function AllowHost(arg1:main.Target,arg2:string):Promise<void>;
 
+export function AllowSite(arg1:main.Target,arg2:string):Promise<void>;
+
 export function Answer(arg1:main.Target,arg2:main.Asking,arg3:string):Promise<void>;
 
 export function ArchiveChannel(arg1:main.Target,arg2:string,arg3:boolean):Promise<void>;

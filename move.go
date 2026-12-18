@@ -212,7 +212,7 @@ func (a *App) MoveToMac(t Target, session string) (MovedHome, error) {
 		}
 	}
 	if err := store.Pause(ctx, session); err != nil {
-		return out, fmt.Errorf("the project and conversation are in %s, but the helper couldn't be paused: %w", pulled.Dest, err)
+		return out, fmt.Errorf("the code and conversation are in %s, but the helper couldn't be paused: %w", pulled.Dest, err)
 	}
 	return out, nil
 }

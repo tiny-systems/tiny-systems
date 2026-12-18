@@ -6,35 +6,29 @@
 const DOCS = 'https://tinysystems.dev/docs/';
 
 export const TIPS = {
-  channels: {
-    title: 'Channels',
-    text: 'A channel groups helpers around one project. Its topic says what the project is, the repo and the conventions, and every helper started in the channel reads it before its task, so you stop explaining the project again. Click a channel to edit its topic or start a helper in it.',
+  projects: {
+    title: 'Projects',
+    text: 'A project groups helpers around one piece of work. Its brief says what the work is, its code and the conventions, and every helper started in the project reads it before its task, so you stop explaining it again. Pick a project to see only its helpers; Brief, beside it, opens its page to edit the brief or start a helper in it.',
     doc: 'channels/',
   },
-  direct: {
-    title: 'Direct',
-    text: 'Helpers with no channel. They work on their own, as before channels. To move one into a channel, open its ⋯ menu and pick Move to channel. Its work keeps running.',
-    doc: 'channels/',
-    after: 'channels', // waits until Channels' card is put away
-  },
-  channel: {
-    title: 'A channel',
-    text: 'The topic is the first thing a helper started here reads. A helper reads it once, when it starts, so after you change the topic, helpers already here keep the old one until you tell them. Archiving hides the channel and deletes nothing.',
+  project: {
+    title: 'A project',
+    text: 'The brief is the first thing a helper started here reads. A helper reads it once, when it starts, so after you change the brief, helpers already here keep the old one until you tell them. Archiving hides the project and deletes nothing.',
     doc: 'channels/#in-the-desktop-app',
   },
   helper: {
     title: 'A helper',
-    text: 'A helper is an AI assistant working on one task in its own sealed-off computer. Chat with it here. Changes shows what it changed, Files its project folder, Assistant its own screen, Shell a command line beside it. Amber means it needs you.',
+    text: 'A helper is an AI assistant working on one task in its own sealed-off computer. Chat with it here. Changes shows what it changed, Files its code and what you sent it, Assistant its own screen, Shell a command line beside it. Amber means it needs you.',
     doc: 'fleet-screen/#reading-it',
   },
   runs: {
-    title: 'Runs',
+    title: 'A run',
     text: 'A run puts one question or pull request to several assistants at once, and to teammates if you add them. Each looks into it on its own and votes, and the run counts the votes. Use it for a second opinion or a review panel.',
     doc: 'playbooks/#from-the-app',
   },
   map: {
     title: 'Map',
-    text: 'Each greenhouse is a zone. A run is a ring of seats taking their vote’s colour; the dots are its other helpers. Click a run for its Runs tab, a dot for that helper, a name for the greenhouse’s page. Below the zones: greenhouses on computers you already reach that you haven’t added, often a teammate’s.',
+    text: 'Each greenhouse is a zone. A run is a ring of seats taking their vote’s colour; the dots are its other helpers. Click a run for its page, a dot for that helper, a name for the greenhouse’s page. Below the zones: greenhouses on computers you already reach that you haven’t added, often a teammate’s.',
     doc: 'fleet-screen/#map',
   },
   greenhouses: {

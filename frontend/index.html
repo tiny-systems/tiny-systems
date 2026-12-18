@@ -38,7 +38,18 @@
     <!-- Helpers: the list fills the window, or one helper does -->
     <div class="body" id="body">
       <section class="list" id="list">
-        <div class="rows" id="rows"></div>
+        <!-- Filter row: the projects as chips, then how fresh the list is -->
+        <div class="filters" id="filters">
+          <div class="chips" id="chips" role="group" aria-label="Projects"></div>
+          <span class="filter-state" id="filter-state" role="status" hidden></span>
+          <span class="runs-note" id="runs-note" role="status" hidden><span class="runs-why">Couldn’t read the runs</span><button class="btn small" id="runs-again" type="button">Try again</button></span>
+          <span class="filters-fill"></span>
+          <span class="filter-plans" id="filter-plans"></span>
+          <span class="list-read" id="list-read"></span>
+          <button class="btn small" id="list-reread" type="button">Read again</button>
+        </div>
+        <div class="filter-tip" id="filter-tip"></div>
+        <div class="rows" id="rows" aria-label="Helpers"></div>
       </section>
 
       <section class="pane" id="pane">
@@ -63,6 +74,9 @@
       </div>
       <div class="gp" id="gp" hidden></div>
     </section>
+
+    <!-- A project: its topic and brief, New helper here, Archive -->
+    <section class="gardens-view project-view" id="project-view" hidden></section>
 
     <!-- Add a greenhouse: where it lives, its details, and its setup -->
     <section class="gardens-view add-view" id="add-view" hidden></section>
@@ -100,7 +114,7 @@
       <div id="new-mac" class="mac-pick" hidden></div>
       <div class="row2 tight" id="new-where">
         <label class="field" id="new-garden-row">Greenhouse <select name="garden" id="new-garden"></select></label>
-        <label class="field" id="new-channel-row" hidden>Channel <select name="channel" id="new-channel"></select></label>
+        <label class="field" id="new-channel-row" hidden>Project <select name="channel" id="new-channel"></select></label>
         <label class="field" id="new-preset-row" hidden>Preset <select id="new-preset"></select></label>
       </div>
       <div class="field">Assistant
@@ -120,12 +134,12 @@
       <label class="field">What should it do? <span class="opt">optional</span>
         <textarea name="task" rows="4" placeholder="Fix the flaky checkout test and open a pull request. Leave empty to start a blank session and talk to it in the terminal."></textarea>
       </label>
-      <div class="field">Project <span class="opt">optional</span>
-        <div class="seg source" id="new-source" role="group" aria-label="Where the project comes from">
+      <div class="field">Code <span class="opt">optional</span>
+        <div class="seg source" id="new-source" role="group" aria-label="Where the code comes from">
           <button type="button" data-source="git" aria-pressed="true">From git</button>
           <button type="button" data-source="folder" aria-pressed="false">Folder on this Mac</button>
         </div>
-        <input name="repo" id="new-repo" placeholder="https://github.com/you/your-project">
+        <input name="repo" id="new-repo" placeholder="https://github.com/you/your-code">
         <div id="new-folder" class="folder-pick" hidden>
           <div class="folder-row"><span id="new-folder-name">No folder chosen</span><button type="button" class="btn small" id="new-folder-pick">Choose…</button></div>
           <label class="check" id="new-continue-row" hidden><input type="checkbox" id="new-continue"> <span><span id="new-continue-label">Continue its Claude Code conversation</span><br><span class="hint" id="new-continue-note"></span></span></label>

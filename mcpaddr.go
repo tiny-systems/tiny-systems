@@ -20,7 +20,7 @@ var mcpNameRe = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 
 // mcpByAddress checks a server typed in by hand: a short lowercase name
 // and an https address a helper in a greenhouse can reach (not this
-// Mac's localhost). It returns the server and its host, for the
+// Mac's localhost), on one plain site name. It returns the server and its host, for the
 // greenhouse's allow-list.
 func mcpByAddress(name, address string) (agentsv1.MCPServer, string, error) {
 	name = strings.ToLower(strings.TrimSpace(name))
@@ -40,5 +40,14 @@ func mcpByAddress(name, address string) (agentsv1.MCPServer, string, error) {
 	if h := u.Hostname(); h == "localhost" || strings.HasPrefix(h, "127.") || h == "::1" {
 		return agentsv1.MCPServer{}, "", errors.New("that address is on this Mac; a helper in a greenhouse can't reach it")
 	}
+	// Its host goes on the greenhouse's allow-list as is: one plain site
+	// name only (allowsite.go), never a whole domain, wildcard or address.
+	u.Host = strings.ToLower(u.Host)
+	if !plainHost(u.Hostname()) {
+		return agentsv1.MCPServer{}, "", errNotOneServer
+	}
 	return agentsv1.MCPServer{Name: name, URL: u.String()}, u.Hostname(), nil
 }
+
+// errNotOneServer refuses an MCP address whose host isn't one plain site.
+var errNotOneServer = errors.New("Use the server's address with one site's name, like https://mcp.example.com/mcp") //nolint:staticcheck // shown to the person as is

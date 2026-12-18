@@ -8,10 +8,22 @@
   const params = new URLSearchParams(location.search);
   const ready = fetch('./demo.json').then((r) => r.json()).then((d) => {
     state = d;
+    // ?kidnoproject=1 (tests): the helper Basil started has no project of
+    // its own, so it is listed under its parent's.
+    if (params.get('kidnoproject')) { const kid = d.fleet.rows.find((r) => r.name === 's-sorrel'); if (kid) delete kid.channel; }
     // ?idle=<helper> starts that helper as having just finished its turn
     // (for tests: the demo has none by default).
     const idle = d.fleet.rows.find((r) => r.name === params.get('idle'));
     if (idle) { idle.turn = 'idle'; idle.question = { name: `q-idle-${idle.name}`, session: idle.name, text: 'waiting for your input', idle: true }; d.fleet.needsYou += 1; }
+    // ?spawnask=1 (tests): Rue asks to start another helper on some code
+    // instead of opening a port.
+    if (params.get('spawnask')) {
+      const a = { type: 'createSession', params: { task: 'Check the pricing page on a phone', repo: 'https://github.com/demo/pricing-site' } };
+      const text = 'Can I start another helper to check the pricing page on a phone?';
+      const rue = d.fleet.rows.find((r) => r.name === 's-rue');
+      if (rue?.question) Object.assign(rue.question, { text, action: a });
+      for (const m of d.conversations?.['s-rue'] || []) if (m.question === 'q-rue') Object.assign(m, { text, action: a });
+    }
     // ?permission=<helper> starts that helper at its assistant's own
     // approval prompt (Gemini asks before some commands), for tests.
     const perm = d.fleet.rows.find((r) => r.name === params.get('permission'));
@@ -92,6 +104,90 @@
     }
     // ?empty=1 (tests): no greenhouse yet, as on a first run.
     if (params.get('empty')) { d.targets = []; d.gardens = []; }
+    // ?longask=<helper> (tests): that helper asks a question whose options
+    // are too long to answer in its row.
+    const long = d.fleet.rows.find((r) => r.name === params.get('longask'));
+    if (long) {
+      const text = 'Which change should the release notes lead with?';
+      long.question = { name: `q-long-${long.name}`, session: long.name, text, options: ['The new checkout flow for returning customers', 'Faster search'], idle: false };
+      ((d.conversations ||= {})[long.name] ||= []).push({ from: 'helper', question: long.question.name, open: true, options: long.question.options, text, at: new Date().toISOString() });
+    }
+    // ?ivyhost=<host> (tests): Ivy's error names the site it couldn't
+    // reach, and the greenhouse turned that site away a minute after its
+    // newest refusal. ?stuck2=1: a second stuck helper, stuck for another
+    // reason.
+    const ivyHost = params.get('ivyhost');
+    const ivy = d.fleet.rows.find((r) => r.name === 's-ivy');
+    if (ivyHost && ivy) {
+      ivy.message = `It couldn't download the new version: ${ivyHost} isn't on this greenhouse's list of allowed sites.`;
+      const refused = d.gardenSettings.refused;
+      const newest = Math.max(...refused.map((x) => Date.parse(x.last)));
+      const at = new Date(newest + 60000).toISOString();
+      const had = refused.find((x) => x.host === ivyHost);
+      if (had) had.last = at; else refused.unshift({ host: ivyHost, count: 3, last: at, lookup: false });
+    }
+    // ?ivymsg=<text> (tests): Ivy's error says exactly this.
+    if (params.get('ivymsg') && ivy) ivy.message = params.get('ivymsg');
+    // ?refusedhosts=a,b,… (tests): the greenhouse also turned these away,
+    // just now.
+    for (const h of (params.get('refusedhosts') || '').split(',').filter(Boolean)) d.gardenSettings.refused.push({ host: h, count: 1, last: new Date().toISOString(), lookup: false });
+    if (params.get('stuck2')) d.fleet.rows.push({ name: 's-burdock', displayName: 'Nightly report', depth: 0, phase: 'Failed', glyph: '✗', title: 'Building the nightly report', activity: '', message: 'The tests ran out of memory and stopped.', task: '', cpu: '', mem: '', age: '4h', paused: false, command: false, agent: 'claude', attachable: false });
+    // ?many=N (tests): the demo greenhouse has N helpers, the demo's and
+    // more like them: long names, long latest lines, some asking a short
+    // question, some resting.
+    const many = Number(params.get('many') || 0);
+    for (let i = d.fleet.rows.length; i < many; i++) {
+      const r = {
+        name: `s-many-${i}`, displayName: `Helper ${i} with a name far too long to fit in its column`, depth: 0, phase: 'Running', glyph: '●',
+        title: 'A long latest line that says, at some length, what this helper is in the middle of doing right now', activity: '', message: '',
+        task: 'https://github.com/acme/a-repository-with-a-very-long-name', cpu: '', mem: '', age: `${i}m`, paused: false, command: false,
+        agent: ['claude', 'codex', 'gemini'][i % 3], attachable: true,
+      };
+      if (i % 3) r.channel = i % 2 ? 'website' : 'emails';
+      if (i % 7 === 0) r.question = { name: `q-many-${i}`, session: r.name, text: 'Ready to open the pull request now, or wait for the checks?', options: ['Open it', 'Wait', 'Ask me later'], idle: false };
+      else if (i % 7 === 3) r.paused = true;
+      else if (i % 7 === 5) r.turn = 'idle';
+      d.fleet.rows.push(r);
+    }
+    // A run's lead and its seats are helpers of the greenhouse, as in a
+    // real one: the list shows the run as one row in their place. The
+    // council has two of its three votes in, one each way, so it is still
+    // voting. ?runs=orphan (tests): one of its seats has gone.
+    const council = (d.runs || []).find((x) => x.lead === 's-council');
+    if (council) {
+      const c2 = council.seats.find((s) => s.name === 's-c2');
+      if (c2) Object.assign(c2, { state: 'voted', decision: 'yes', confidence: 66, findings: 2 });
+      council.votes = { no: 1, yes: 1 };
+    }
+    const member = (name, displayName, parent, agent, phase, age, title) => ({ name, displayName, parent, depth: parent ? 1 : 0, phase, glyph: phase === 'Done' ? '✓' : '●', title, activity: '', message: '', task: '', cpu: '', mem: '', age, paused: false, command: false, agent, attachable: phase !== 'Done' });
+    for (const run of d.runs || []) {
+      const done = !run.open;
+      d.fleet.rows.push(member(run.lead, `${run.title} lead`, undefined, 'claude', done ? 'Done' : 'Running', done ? '3h' : '6m', done ? 'Wrote the panel’s summary' : 'Counting the votes as they come in'));
+      for (const s of run.seats) {
+        if (s.human) continue;
+        const agent = /codex/i.test(s.who) ? 'codex' : /gemini/i.test(s.who) ? 'gemini' : 'claude';
+        d.fleet.rows.push(member(s.name, `${run.title} seat ${s.who}`, run.lead, agent, done ? 'Done' : 'Running', done ? '3h' : '6m', s.state === 'voted' ? `Voted ${s.decision}` : 'Looking into the question'));
+      }
+    }
+    if (params.get('runs') === 'orphan') d.fleet.rows = d.fleet.rows.filter((r) => r.name !== 's-c3');
+    // ?seatasks=1 (tests): the council's Gemini seat asks you something;
+    // ?leadasks=1: the finished panel's lead does; ?seatstuck=1: the
+    // council's Claude seat is stuck. ?runs=over: the council has ended
+    // too, without a decision, so two finished runs hold seats.
+    const asking = (name, text, options) => {
+      const r = d.fleet.rows.find((x) => x.name === name);
+      if (!r) return;
+      r.question = { name: `q-${name}`, session: name, text, options, idle: false };
+      ((d.conversations ||= {})[name] ||= []).push({ from: 'helper', question: r.question.name, open: true, options, text, at: new Date().toISOString() });
+    };
+    if (params.get('seatasks')) asking('s-c3', 'Should vendor/ include the test fixtures too?', ['Yes', 'No']);
+    if (params.get('leadasks')) asking('s-panel', 'Post the summary on the pull request?', ['Post it', 'Not yet']);
+    const stuckSeat = params.get('seatstuck') && d.fleet.rows.find((x) => x.name === 's-c1');
+    if (stuckSeat) Object.assign(stuckSeat, { phase: 'Failed', glyph: '✗', message: 'It ran out of memory reading the vendor/ folder.', attachable: false });
+    if (params.get('runs') === 'over' && council) Object.assign(council, { open: false, over: true });
+    // ?teammate=1 (tests): the council also has a teammate's seat, not
+    // answered yet.
+    if (params.get('teammate') && council) council.seats.push({ name: 's-c4-vote', role: 'voter', who: 'teammate', human: true, state: 'pending' });
     return d;
   });
   let state = null;
@@ -102,6 +198,8 @@
   const targets = () => clone(withOffice() ? [...state.targets, OFFICE] : state.targets);
   // The greenhouses Targets answers with, for tests.
   window.__targets = () => (state ? targets() : []);
+  // window.__allowList() (tests): the greenhouse's allow-list as it stands.
+  window.__allowList = () => clone(state?.gardenSettings?.egress?.hosts || []);
   // window.__stopVM() (tests): the VM on this Mac stops, as from outside
   // the app: the greenhouse stops answering and Gardens says Stopped.
   window.__stopVM = () => { state.asleep = true; for (const g of state.gardens || []) g.vmStatus = 'Stopped'; };
@@ -109,9 +207,16 @@
   // its computer is on, as one on a network that dropped: Try again.
   window.__unreachable = () => { state.asleep = true; };
   window.__reachable = () => { state.asleep = false; };
-  const office = { rows: [] };
+  // ?officerow=1 (tests, with ?second=1): the second greenhouse has a
+  // helper of its own.
+  const office = { rows: params.get('officerow') ? [{ name: 's-oak', displayName: 'Spanish menu for the café', depth: 0, phase: 'Running', glyph: '●', title: 'Translating the café menu into Spanish', activity: '', message: '', task: '', cpu: '', mem: '', age: '3m', paused: false, command: false, agent: 'claude', attachable: true }] : [] };
   const handlers = new Map(); // event name -> [{cb, left}]
   const clone = (v) => JSON.parse(JSON.stringify(v));
+  // plainHost is allowsite.go's: one plain site name, nothing else.
+  const plainHost = (h) => {
+    const labels = h.split('.');
+    return h.length > 0 && h.length <= 253 && labels.length >= 2 && labels.every((l) => l.length <= 63 && /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(l)) && /^[a-z]{2,}$/.test(labels[labels.length - 1]);
+  };
   const now = () => new Date().toISOString();
   const later = (ms, fn) => setTimeout(fn, ms);
   const notInDemo = () => Promise.reject(new Error('Not available in the demo: get the app to do this on your own computers.'));
@@ -250,7 +355,24 @@
       { name: 'getfound', kind: 'local' },
     ]; },
     HelperMCP: async (t, name) => { await ready; return clone(mcp[name] || []); },
-    SetHelperMCP: async (t, name, keep, more, typed = []) => { await ready; for (const m of typed) { if (!/^https:\/\/[^\s/]+/.test(m.url)) throw new Error('use the server\'s https:// address, as the service gives it'); } const all = { higgsfield: 'https://mcp.higgsfield.ai/mcp', linear: 'https://mcp.linear.app/mcp' }; mcp[name] = [...(mcp[name] || []).filter((m) => keep.includes(m.name)), ...typed.map((m) => ({ name: m.name.trim().toLowerCase(), url: m.url })), ...more.map((n) => ({ name: n, url: all[n] }))]; return null; },
+    // As the app's SetHelperMCP (helpermcp.go, mcpaddr.go): an address
+    // typed in is https on one plain site name, whose site then joins the
+    // greenhouse's allow-list.
+    SetHelperMCP: async (t, name, keep, more, typed = []) => {
+      await ready;
+      const hosts = [], urls = [];
+      for (const m of typed) {
+        const at = /^https:\/\/([^\s/?#]+)/.exec(m.url);
+        if (!at) throw new Error('use the server\'s https:// address, as the service gives it');
+        const auth = at[1].slice(at[1].lastIndexOf('@') + 1);
+        const h = (auth.startsWith('[') ? auth : auth.replace(/:\d*$/, '')).toLowerCase();
+        if (!plainHost(h)) throw new Error("Use the server's address with one site's name, like https://mcp.example.com/mcp");
+        hosts.push(h);
+        urls.push(m.url.replace(at[1], at[1].toLowerCase()));
+      }
+      const eg = state.gardenSettings?.egress;
+      for (const h of hosts) if (eg?.hosts && !eg.hosts.includes(h)) eg.hosts.push(h);
+      const all = { higgsfield: 'https://mcp.higgsfield.ai/mcp', linear: 'https://mcp.linear.app/mcp' }; mcp[name] = [...(mcp[name] || []).filter((m) => keep.includes(m.name)), ...typed.map((m, i) => ({ name: m.name.trim().toLowerCase(), url: urls[i] })), ...more.map((n) => ({ name: n, url: all[n] }))]; return null; },
     SignInMCP: async () => { await ready; return null; },
     OpenPR: async (t, name, bundle) => { await ready; await new Promise((r) => setTimeout(r, 1200)); prs[name] = { url: 'https://github.com/acme/shop/pull/42', number: 42, title: 'Welcome email for new customers', state: 'OPEN', passed: 3, pending: 0, failing: ['lint'] }; return clone(prs[name]); },
     HelperPR: async (t, name) => { await ready; return prs[name] ? clone(prs[name]) : null; },
@@ -344,10 +466,28 @@
       g.egress.mode = mode;
       g.egress.hosts = mode === 'allowlist' ? (g.egress.hosts || []) : null;
     },
+    // As the app's AllowHost (garden.go, allowsite.go): what the person
+    // typed, a site or a domain with its subdomains, never a whole
+    // top-level name; then the greenhouse's own check.
     AllowHost: async (t, host) => {
       await ready;
+      const rest = String(host).trim().replace(/^\./, '');
+      const labels = rest.split('.');
+      const alpha = (l) => /^[a-z]{2,}$/i.test(l);
+      if (labels.length === 1 && alpha(rest)) throw new Error(`That would open every site ending in .${rest.toLowerCase()}. Name a site or a company’s domain instead.`);
+      if (labels.length < 2 || !alpha(labels[labels.length - 1]) || labels.includes('')) throw new Error('Name a site or a company’s domain, like example.com.');
       const h = String(host).trim().toLowerCase();
       if (!/^\.?([a-z0-9_]([a-z0-9_-]*[a-z0-9_])?\.)*[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?$/.test(h)) throw new Error(`not a hostname: "${host}" (write it like github.com, or .github.com for its subdomains too)`);
+      const g = state.gardenSettings;
+      if (!g.egress.hosts.includes(h)) g.egress.hosts.push(h);
+      g.refused = g.refused.filter((r) => r.host !== h);
+    },
+    // As the app's AllowSite (allowsite.go): one plain site name only,
+    // what the window allows in one click.
+    AllowSite: async (t, host) => {
+      await ready;
+      const h = String(host);
+      if (!plainHost(h)) throw new Error('Only a single site can be allowed this way.');
       const g = state.gardenSettings;
       if (!g.egress.hosts.includes(h)) g.egress.hosts.push(h);
       g.refused = g.refused.filter((r) => r.host !== h);
@@ -367,6 +507,10 @@
     // signs in without a browser.
     AgentSignIn: async (t, agent) => {
       await ready;
+      // ?signinhosts=a,b (tests): the greenhouse refuses the sign-in until
+      // these sites are on its list, naming them as the app does.
+      const need = (params.get('signinhosts') || '').split(',').filter((h) => h && !state.gardenSettings.egress.hosts.includes(h));
+      if (need.length) throw new Error(`allow-list: ${need.join(' ')}`);
       emit('signin:step', agent, 'starting');
       await new Promise((r) => setTimeout(r, 300));
       emit('signin:step', agent, 'waiting');
@@ -544,7 +688,7 @@
       const brief = ch && (req.task || '').trim() ? `You are a helper in channel #${ch.name}${ch.title ? ` (${ch.title})` : ''}.${ch.topic ? ` What this channel is for:\n${ch.topic}` : ''}\n\nYour task:\n` : '';
       state.fleet.rows.unshift({ name, channel: ch?.name, depth: 0, phase: 'starting', glyph: '◌', title, activity: '', message: '', task: brief + (req.task || ''), cpu: '', mem: '', age: 'now', paused: false, command: false, agent: req.agent || 'claude', attachable: false, stage: 'waiting for a machine' });
       if (req.task || brief) convo(name).push({ from: 'you', text: brief + (req.task || ''), at: now() });
-      later(2500, () => { const r = row(name); if (r) { r.phase = 'Running'; r.attachable = true; r.activity = req.task ? 'Reading the project' : ''; } });
+      later(2500, () => { const r = row(name); if (r) { r.phase = 'Running'; r.attachable = true; r.activity = req.task ? 'Reading the code' : ''; } });
       if (req.task) reply(name, 'Starting now. I’ll ask if anything needs your call.', 4000);
       return name;
     },
@@ -654,12 +798,17 @@
         startedAt: new Date(now).toISOString(), deadline: new Date(now + 30 * 60000).toISOString(), options: ['yes', 'no'], votes: {}, quorum: 2, open: true,
         seats: [{ name: 's-n1', who: 'Claude', state: 'pending' }, { name: 's-n2', who: 'Codex', state: 'pending' }, { name: 's-n3', who: 'Gemini', state: 'pending' }] };
       state.runs = [run, ...(state.runs || [])];
+      // Its lead and seats are helpers, starting.
+      const starting = (name, displayName, parent, agent) => ({ name, displayName, parent, depth: parent ? 1 : 0, phase: 'Pending', glyph: '○', title: r.input, activity: '', message: '', task: '', cpu: '', mem: '', age: 'now', paused: false, command: false, agent, attachable: false });
+      state.fleet.rows.push(starting(run.lead, `${run.title} lead`, undefined, 'claude'), ...run.seats.map((s) => starting(s.name, `${run.title} seat ${s.who}`, run.lead, s.who.toLowerCase())));
       return run.lead;
     },
     // The data was written at some point; a run still voting keeps 24
-    // minutes left from when the page opened.
-    Runs: async () => { await ready; if (!state.runsShifted) { state.runsShifted = true; for (const r of state.runs || []) if (r.open) { r.startedAt = new Date(Date.now() - 6 * 60000).toISOString(); r.deadline = new Date(Date.now() + 24 * 60000).toISOString(); } } return clone(state.runs || []); },
-    CleanRuns: async () => { await ready; const gone = []; for (const r of state.runs || []) if (r.over && !r.cleaned) { r.cleaned = true; gone.push(...r.seats.map((s) => s.name)); } return gone; },
+    // minutes left from when the page opened; the other greenhouses have
+    // none. ?runs=fail (tests): the runs can't be read, until a test sets
+    // window.__runsMend.
+    Runs: async (t) => { await ready; if (t?.context === OFFICE.context || added.has(t?.context)) return []; if (params.get('runs') === 'fail' && !window.__runsMend) throw new Error('the runs could not be read: the greenhouse took too long to answer'); if (!state.runsShifted) { state.runsShifted = true; for (const r of state.runs || []) if (r.open) { r.startedAt = new Date(Date.now() - 6 * 60000).toISOString(); r.deadline = new Date(Date.now() + 24 * 60000).toISOString(); } } return clone(state.runs || []); },
+    CleanRuns: async () => { await ready; const gone = []; for (const r of state.runs || []) if (r.over && !r.cleaned) { r.cleaned = true; gone.push(...r.seats.map((s) => s.name)); } state.fleet.rows = state.fleet.rows.filter((x) => !gone.includes(x.name)); return gone; },
     SetBadge: async () => {},
     // Settings stay in this page while it's open, so the switches work.
     GetSettings: async () => ({ ...appSettings }),

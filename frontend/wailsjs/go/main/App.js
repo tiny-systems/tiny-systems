@@ -34,6 +34,10 @@ export function AllowHost(arg1, arg2) {
   return window['go']['main']['App']['AllowHost'](arg1, arg2);
 }
 
+export function AllowSite(arg1, arg2) {
+  return window['go']['main']['App']['AllowSite'](arg1, arg2);
+}
+
 export function Answer(arg1, arg2, arg3) {
   return window['go']['main']['App']['Answer'](arg1, arg2, arg3);
 }

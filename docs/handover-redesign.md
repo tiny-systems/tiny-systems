@@ -2,9 +2,9 @@
 
 Written 2026-12-17 at app **v0.1.65** (tiny v0.19.50), main = `497444a`.
 For a fresh session whose job is the app's visual and interaction redesign.
-Updated after one-focus phases 1 and 2 (phase 1 merged to main at
-`4d636c6`; phase 2 on branch `one-focus-phase2`, not yet merged or
-released). The redesign's spec is
+Updated after one-focus phases 1 to 3 (phase 1 merged to main at
+`4d636c6`, phase 2 at `906dcae`; phase 3 on branch `one-focus-phase3`,
+not yet merged or released). The redesign's spec is
 `docs/superpowers/specs/2026-12-17-one-focus-redesign-design.md`, its plans
 are under `docs/superpowers/plans/`.
 
@@ -22,9 +22,11 @@ Users today: Maksym (owner, developer) and Yuliya (product owner on lumistack,
 Tailscale app don't run on it, which is why the app has Tailscale built in).
 
 Main surfaces, one at a time under a top bar with a greenhouse switcher
-and above a footer line: the helper list, one helper full window (Chat /
-Changes / Files tabs, more in the … menu), a greenhouse's page (one 44 px
-bar with Back, name, state, tabs Overview · Runs · People · Sign-ins ·
+and above a footer line: the helper list (a dense table under a row of
+project chips; a run is one row), one helper full window (Chat /
+Changes / Files tabs, more in the … menu), a run's page, a project's page,
+a greenhouse's page (one 44 px
+bar with Back, name, state, tabs Overview · People · Sign-ins ·
 Internet · Advanced, "Read N s ago" and Read again; Overview has an "About
 it" column), All greenhouses (from the switcher), Add greenhouse (a page:
 where + details on the left, setup steps, progress and log on the right),
@@ -59,11 +61,23 @@ approval card), Map, Settings (the app's own settings only), the phone page
   (the old Assistants tab); Add greenhouse as a page that can be left and
   found again through the footer line; plain words on every page, checked
   by the e2e test `no page says Kubernetes words`.
-- **Not done:** phases 3 to 5 of the spec (list as a dense table, runs as
-  rows with their own page, channels renamed projects, side sheets);
-  greenhouse Rename and "Stop setup" (both need Go bindings that don't
-  exist); channel feed and @mention routing; a real visual system pass
-  (spacing scale, component inventory); light mode never designed.
+- **Phase 3 (branch `one-focus-phase3`):** channels became **projects**
+  in every word a person sees (code and the backend still say channel):
+  a 40 px filter row of chips above the list, a project's page (topic,
+  brief, New helper here, Archive). The list is a dense table, 32 px rows
+  sorted by what needs the person, with simple answers in the row. One-click
+  Allow only for one plain site name, held in Go by `App.AllowSite`. A run
+  is one row and one full-window page; its lead and seats leave the list;
+  the greenhouse page's Runs tab is gone. A helper's repository or folder
+  is called **Code**; "project" means only the group.
+- **Not done:** phases 4 and 5 of the spec (side sheets, a New run page:
+  New run is still a dialog); Stop the run (no binding); greenhouse Rename
+  and "Stop setup" (both need Go bindings that don't exist); channel feed
+  and @mention routing; the backend's own texts that still say "channel";
+  the desktop demo (`TINY_DEMO=1`, `demo_runs.go`) has no helper rows for
+  run leads and seats, so its seat tiles read "not there"; a real visual
+  system pass (spacing scale, component inventory); light mode never
+  designed.
 
 ## What the owner has asked for (design direction, in his words or close)
 
@@ -104,12 +118,56 @@ approval card), Map, Settings (the app's own settings only), the phone page
     `renderWork`, `markFrom` / `goBack` / `pageBack`, `showList`.
   - List and helper: `renderList` (redraws ~1×/s; it **holds** while a
     press is under way — `listPressed` — don't break that),
-    `channelSections`, `helperMenu`, `MODE_ORDER`, `renderPane`, `openNew`,
-    `needsYou`, `needsRuntimeUpdate`.
+    `helperMenu`, `MODE_ORDER`, `renderPane`, `openNew`, `needsYou`,
+    `needsRuntimeUpdate`.
+  - The table (`#rows`, `role="table"`): `ROW_HEADS` / `ROW_CELLS` (Name ·
+    State · Project · Assistant · Latest · When, plus Greenhouse while
+    searching), `rowEl` (one 32 px `div.row`, `role="row"`, `tabindex=0`).
+    `sortRows` orders families by their most urgent member's group
+    (`ROW_GROUP` via `groupOf`: needs you 0, stuck 1, run 2, working 3,
+    finished 4, idle 5, resting/asleep 6; `needsYou` forces 0), then newest
+    first, children under their parent. `rowAction` picks the one in-row
+    answer (short question's options, `Allow <site>` from `rowRefusal`,
+    Resume, Wake up; first match wins; never for a run). `putRows` swaps the
+    rows in and gives keyboard focus back to the same row (`rowId`, helper
+    or run) or the same button in it; without it the ~1 s redraw drops
+    focus. A row's button never opens the helper.
+  - Projects: `#filters` (in `index.html`) holds `#chips` and the right end
+    (plan rings, "Read N s ago", `#list-reread`); `renderFilters` draws the
+    chips (holds while pressed — `filtersPressed`), `projectOf` is the
+    project a row is listed under (its own, else its parent's up the
+    chain), `dropGoneProject` falls back to All, `renderProject` /
+    `openProject` / `openProjectNew` / `archiveProject` are the page and its
+    dialog. State: `state.project`, `state.projectBy`, `state.projectSel`.
+  - Runs: `wantRuns` / `rereadRuns` read the shown greenhouse's runs
+    (`state.runs`, ≤ every 5 s); `runMembers` hides a run's lead and seats
+    from the rows; `runRows` / `runRowEl` draw one `.row.run` per run
+    (`data-run="<key>/<lead>"`, no `data-id`), whose state comes from
+    `runState` (most urgent member). `showRun` / `renderRunPane` draw the
+    run's page (`state.runSel`; redrawn only when its signature changes);
+    `openSeat` opens a seat with `state.fromRun` for "‹ back to the run";
+    `seatRun` / `placeId` keep a seat's place at its run in "N of M".
+    `listOrder` holds `<key>/<name>` and `run:<key>/<lead>`; `openListed`
+    opens either. `needCount` counts a run once. Clean up calls
+    `App.CleanRuns`, which cleans every finished run in the greenhouse; the
+    label says how many.
+  - One-click Allow: `plainHost` exists twice, in `allowsite.go` and in
+    `main.js`, and must stay the same rule. The JS one decides whether a
+    button is offered at all (`freshRefusals`, `rowRefusal`,
+    `signInNeeds`, the stuck card, the Internet tab's turned-away list);
+    the Go one is the guard: `App.AllowSite` refuses anything but one plain
+    site, because a site a helper names may have been steered by a page it
+    read, and the greenhouse reads a leading dot as a whole domain (even
+    `.com`). Every one-click path calls `AllowSite`; `AllowHost` is only for
+    what the person types (it refuses a whole top-level name). If the two
+    rules drift, the window offers a button Go refuses, or Go lets through
+    what the window would never offer. `allowsite_test.go` holds the Go
+    cases; the e2e tests hold the window's.
   - All greenhouses and a greenhouse's page: `renderGardens`, `gardenRow`,
     `gardenNotes`, `renderGardenPage`, `gpBar`, `GARDEN_TABS`, `gardenTabs`,
     `gpAbout`, `assistantsTab` (shown as Sign-ins), `internetTab`,
-    `advancedTab`, `runtimeSection`, `runsTab`, `rereadGarden`. The page
+    `advancedTab`, `runtimeSection`, `rereadGarden` (no Runs tab: an old
+    `'runs'` tab opens Overview). The page
     holds its redraw while a press is under way too (`drawPage`,
     `gpPressed`).
   - Add greenhouse page: `addGreenhouse`, `renderAdd`, `detailsForm`,
@@ -135,8 +193,10 @@ approval card), Map, Settings (the app's own settings only), the phone page
 - **Web demo / tests:** `frontend/web/shim.js` fakes every Go binding
   (query params like `?oldruntime=1`, `?asleep=1`, `?fleetfail=N`,
   `?requests=old`, `?select=s-basil`, `?setup=ok|fail|hostkey` for a fake
-  setup on the Add greenhouse page); Playwright e2e in `frontend/e2e/`
-  (`app.spec.js` ~190 tests, `feedback.spec.js` slows the backend and
+  setup on the Add greenhouse page; phase 3 added `?many=N`,
+  `?ivyhost=<site>`, `?runs=fail|orphan|over`, `?seatasks=1`,
+  `?leadasks=1`, `?seatstuck=1`, `?kidnoproject=1`, `?spawnask=1`); Playwright e2e in `frontend/e2e/`
+  (`app.spec.js` ~235 tests, about 280 Playwright tests in all, `feedback.spec.js` slows the backend and
   asserts every action shows busy, `phone.spec.js`). New screens must join
   the feedback sweep. The demo also publishes to tinysystems.io/app-demo.
 - Go bindings regenerate with `wails generate module` (revert churn in

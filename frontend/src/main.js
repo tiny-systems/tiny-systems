@@ -5,7 +5,7 @@ import * as App from '../wailsjs/go/main/App.js';
 import { EventsOn, EventsOff, BrowserOpenURL, OnFileDrop } from '../wailsjs/runtime/runtime.js';
 import { glyph, mark, plantKind, STATE, helperName, nameHelpers, labelHelpers } from './plant.js';
 import { agentMark, AGENT_NAME } from './agents.js';
-import { tipParts, tipsReset } from './tips.js';
+import { tipParts, tipsReset, tipShown } from './tips.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -58,7 +58,6 @@ const el = (tag, cls, text) => {
 const REFRESH_MS = 2500;
 // tip is a section's help ? and the slot its card shows in (see tips.js).
 const tip = (id, changed) => tipParts(el, BrowserOpenURL, id, changed);
-let listTips = new Set(); // cards already in this drawing of the list
 
 // A click is never silent. Any button's onclick that returns a promise
 // disables the button at once (no double sends) and, if the work takes
@@ -193,15 +192,21 @@ new MutationObserver((muts) => {
 
 const state = {
   view: 'helpers',
-  focus: 'list',       // helpers view: the list fills the window, or one item (helper, channel, conversation on this Mac) does
+  focus: 'list',       // helpers view: the list fills the window, or one item (helper, run, conversation on this Mac) does
   macSel: null,        // a conversation on this Mac open in the pane: { dir, agent, name, recent }
+  runSel: null,        // a run open in the pane: { key, lead } (a run is named by its lead)
+  fromRun: null,       // { key, lead, name }: helper name was opened from that run's page
   garden: null,        // key of the garden whose page is open, on the Gardens view
-  gardenTab: 'overview', // that page's tab: overview | runs | people | assistants (Sign-ins) | internet | advanced
+  gardenTab: 'overview', // that page's tab: overview | people | assistants (Sign-ins) | internet | advanced
   monitor: {},         // garden key -> { m: fleet.Monitor, at } or { err, at }
   targets: [],
   fleets: {},          // garden key -> Fleet
   plans: {},           // garden key -> { at, list }: plan limits used
-  channels: {},        // garden key -> { channels, reason }
+  channels: {},        // garden key -> { channels, reason }: its projects (channels to the backend)
+  project: null,       // the project chip on show in the list (null: All)
+  projectBy: {},       // garden key -> its project chip, kept while the app runs
+  projectSel: null,    // { key, name }: the project whose page is open
+  readAt: {},          // garden key -> when its helpers were last read (ms)
   workspace: (() => { try { return localStorage.getItem('workspace') || ''; } catch { return ''; } })(), // the greenhouse the list shows
   search: { q: '', res: {}, asking: new Set() }, // conversations holding the search
   keep: { for: '', on: false, at: 0 }, // the selected helper's keep going switch
@@ -470,6 +475,7 @@ async function readFleet(t, key) {
   if (flipped) readGardens();
   if (!f.error) {
     answered.add(key);
+    state.readAt[key] = Date.now();
     rememberCount(key, (f.rows || []).length);
     loadPlans(t);
     loadChannels(t);
@@ -478,7 +484,7 @@ async function readFleet(t, key) {
   await shown(key);
 }
 
-// loadChannels reads a greenhouse's channels alongside its helpers.
+// loadChannels reads a greenhouse's projects alongside its helpers.
 function loadChannels(t) {
   const key = keyOf(t);
   return App.Channels(t).then((res) => {
@@ -494,7 +500,7 @@ function workspaceTarget() {
 }
 
 // needsRuntimeUpdate says a greenhouse's runtime predates something this
-// app uses (channels, requests) or is behind its release. It shows as a
+// app uses (projects, requests) or is behind its release. It shows as a
 // small mark on the greenhouse page button and its Advanced tab; the update
 // itself is there, under Greenhouse runtime.
 function needsRuntimeUpdate(key) {
@@ -526,7 +532,6 @@ function ghState(t) {
   return { dot: 'wait', word: 'connecting…', where, f };
 }
 
-const needCount = (key) => (state.fleets[key]?.rows || []).filter(needsYou).length;
 
 // pageHasNews says the greenhouse page has something to look at: a
 // runtime update, or notes not read yet (from what its page last read).
@@ -586,7 +591,7 @@ function renderFoot() {
   const t = workspaceTarget();
   const f = t && state.fleets[keyOf(t)];
   const rows = (f?.rows || []).map((r) => ({ ...r, kind: plantKind(r) }));
-  const need = rows.filter(needsYou).length;
+  const need = t ? needCount(keyOf(t)) : 0;
   const counts = !f ? '' : f.error ? `${gardenName(t)} can’t be reached`
     : `${rows.length} here · ${need} need${need === 1 ? 's' : ''} you · ${rows.filter((r) => r.kind === 'grow').length} working`;
   const others = state.targets.filter((x) => keyOf(x) !== keyOf(t || {}) && needCount(keyOf(x)) > 0)
@@ -652,7 +657,7 @@ function allGreenhouses() {
 function markFrom() {
   state.from = {
     view: state.view, garden: state.garden, tab: state.gardenTab, focus: state.focus, workspace: state.workspace,
-    sel: state.sel && { ...state.sel }, chanSel: state.chanSel, macSel: state.macSel, mode: state.mode, from: state.from,
+    sel: state.sel && { ...state.sel }, projectSel: state.projectSel, macSel: state.macSel, runSel: state.runSel, fromRun: state.fromRun, mode: state.mode, from: state.from,
   };
 }
 
@@ -666,23 +671,31 @@ function goBack() {
   if (f?.view === 'gardens') {
     if (!f.garden || targetOf(f.garden)) {
       state.garden = f.garden;
-      state.gardenTab = f.tab || 'overview';
+      state.gardenTab = GARDEN_TABS.some(([id]) => id === f.tab) ? f.tab : 'overview';
       return setView('gardens');
     }
+  } else if (f?.view === 'project') {
+    state.projectSel = f.projectSel;
+    return setView('project');
   } else if (f && f.view !== 'helpers') {
     return setView(f.view);
   } else if (f?.focus === 'item' && itemThere(f)) {
     // Its greenhouse is the one on show again, as it was.
     if (f.workspace !== state.workspace && targetOf(f.workspace)) pickWorkspace(targetOf(f.workspace));
+    if (f.runSel) {
+      setView('helpers');
+      return showRun(f.runSel.key, f.runSel.lead);
+    }
     const same = state.sel?.key === f.sel?.key && state.sel?.name === f.sel?.name;
-    if (f.chanSel || f.macSel || same) {
+    if (f.macSel || same) {
       state.sel = f.sel;
-      state.chanSel = f.chanSel;
       state.macSel = f.macSel;
+      state.fromRun = f.fromRun;
       showItem();
       return setView('helpers');
     }
     setView('helpers');
+    state.fromRun = f.fromRun;
     return select(f.sel.key, f.sel.name, f.mode);
   }
   state.from = null;
@@ -691,12 +704,12 @@ function goBack() {
 }
 
 // itemThere says the item a place had open is still there, as far as the
-// app knows: a channel or helper in a greenhouse still known, a helper
-// still in it (one whose greenhouse isn't answering is taken to be), a
-// conversation on this Mac.
+// app knows: a helper still in its greenhouse (one whose greenhouse
+// isn't answering is taken to be), a conversation on this Mac, a run in
+// a greenhouse still added (its page says if it has gone).
 function itemThere(f) {
-  if (f.chanSel) return !!targetOf(f.chanSel.slice(0, f.chanSel.lastIndexOf('#')));
   if (f.macSel) return true;
+  if (f.runSel) return !!targetOf(f.runSel.key);
   return !!f.sel && helperThere(f.sel);
 }
 
@@ -782,6 +795,7 @@ function switcherMenu(anchor) {
     pickWorkspace(t);
     if (onPage) openGarden(t, state.gardenTab);
     else if (state.view === 'helpers') showList();
+    else if (state.view === 'project') goToList(t); // its page belongs to the old greenhouse
     renderTop();
   };
   draw();
@@ -835,8 +849,12 @@ function readGardens() {
 function pickWorkspace(t) {
   if (!t) return;
   const key = keyOf(t);
-  // What the pane shows belongs to the old greenhouse; let it go.
-  if (state.chanSel && !state.chanSel.startsWith(key + '#')) { state.chanSel = null; renderPane(); }
+  // Each greenhouse keeps its own project chip while the app runs.
+  const was = keyOf(workspaceTarget() || {});
+  if (key !== was) {
+    state.projectBy[was] = state.project;
+    state.project = state.projectBy[key] || null;
+  }
   state.workspace = key;
   try { localStorage.setItem('workspace', state.workspace); } catch { /* private window */ }
   renderList();
@@ -954,8 +972,6 @@ async function shown(key) {
     // The greenhouse on the page stopped or started answering: its page
     // changes shape (banner, no tabs), whichever tab was open.
     renderGardens();
-  } else if (state.garden && state.gardenTab === 'runs') {
-    refreshRuns(state.garden);
   } else if (!state.garden || state.gardenTab === 'overview') {
     // A settings tab redraws on its own changes: a refresh would wipe
     // whatever is half-typed there.
@@ -979,7 +995,7 @@ function skeletonRows(key, t) {
   for (let i = 0; i < n; i++) {
     const r = el('div', 'row skel');
     r.setAttribute('aria-hidden', 'true');
-    r.append(el('span', 'sk-tile'), el('span', 'sk-bar sk-name'), el('span', 'sk-bar sk-prev'));
+    for (const c of ROW_CELLS) { const d = el('div', c); d.append(el('span', 'sk-bar')); r.append(d); }
     out.push(r);
   }
   const label = el('div', 'skel-label');
@@ -989,78 +1005,95 @@ function skeletonRows(key, t) {
   return n ? [label, ...out] : [label];
 }
 
+// The table's columns, in order; a search adds the greenhouse after the name.
+const ROW_CELLS = ['c-name', 'c-state', 'c-project', 'c-agent', 'c-latest', 'c-when'];
+const ROW_HEADS = ['Name', 'State', 'Project', 'Assistant', 'Latest', 'When'];
+
+// tableHead is the table's 28 px header row.
+function tableHead(gh) {
+  const h = el('div', 'thead');
+  h.setAttribute('role', 'row');
+  ROW_HEADS.forEach((name, i) => {
+    const c = el('div', ROW_CELLS[i], name);
+    c.setAttribute('role', 'columnheader');
+    h.append(c);
+    if (gh && i === 0) { const g = el('div', 'c-gh', 'Greenhouse'); g.setAttribute('role', 'columnheader'); h.append(g); }
+  });
+  return h;
+}
+
 function renderList() {
   syncPhase();
   renderTop();
-  listTips = new Set();
   const rows = allRows();
   const q = state.query.toLowerCase();
   const show = rows.filter((r) => (!q || `${helperName(r.name)} ${r.title} ${r.task} ${r.activity}`.toLowerCase().includes(q)));
   const box = $('#rows');
-  const out = [];
-  // Without a search the list is one greenhouse, the workspace; a search
-  // looks through every greenhouse.
+  // Without a search the list is one greenhouse, the workspace, filtered
+  // by its project chip; a search looks through every greenhouse, in one
+  // table with a Greenhouse column.
   const ws = workspaceTarget();
+  if (ws) dropGoneProject(keyOf(ws));
+  renderFilters();
+  let told = false; // the filter row says why the list is empty
+  const skel = [], listed = [], kids = {}, project = new Map(), outside = [];
   for (const t of state.targets) {
     const key = keyOf(t);
     if (!q && ws && key !== keyOf(ws)) continue;
     const f = state.fleets[key];
-    const mine = show.filter((r) => r.key === key);
+    let mine = show.filter((r) => r.key === key);
     if (!mine.length && q) continue;
-    // Every garden header says the same three things in the same places:
-    // reachable or not, its name with what's in it, and + on the right.
-    const n = (f?.rows || []).length;
-    const asleep = !!f?.error;
-    const empty = f && !asleep && !n;
-    const g = el('div', 'group' + (empty ? ' empty' : '') + (asleep ? ' asleep' : '') + (q ? '' : ' ws'));
-    // The dot breathes while the garden is being asked: connecting the
-    // first time, or trying again to reach one that was asleep.
-    const asking = inflight.has(key) && (!f || asleep);
-    const dot = el('span', 'gdot' + (asleep ? ' asleep' : !f ? ' wait' : '') + (asking ? ' asking' : ''));
-    const gn = el('span', 'gn');
-    // Only states that need saying: the rows already show how many.
-    const meta = !f ? (q ? 'connecting…' : '') : asleep ? (asking ? 'trying again…' : 'asleep') : empty ? 'empty' : '';
-    gn.append(el('b', '', gardenName(t)));
-    if (meta) gn.append(el('span', 'gm', meta));
-    gn.classList.add('golink');
-    gn.title = `Open ${gardenName(t)}`;
-    gn.onclick = () => openGarden(t);
-    g.append(dot, gn);
-    if (f && !asleep) {
-      for (const p of state.plans[key]?.list || []) { const ring = planRing(p); if (ring) g.append(ring); }
-      const add = el('button', 'gadd');
-      add.setAttribute('aria-label', `New in ${gardenName(t)}`);
-      add.setAttribute('aria-haspopup', 'menu');
-      add.title = `New helper or run in ${gardenName(t)}`;
-      add.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-      add.onclick = (e) => { e.stopPropagation(); newMenu(e.currentTarget, t); };
-      g.append(add);
-    }
-    out.push(g);
+    if (!q && (!f || f.error)) told = true;
     // Not heard from yet: placeholder rows, as many as it had last time,
     // so its helpers don't drop in out of nowhere seconds later.
-    if (!f && !q) out.push(...skeletonRows(key, t));
-    const kids = {};
-    for (const r of f?.rows || []) if (r.parent) kids[r.parent] = (kids[r.parent] || 0) + 1;
-    const helperRows = (list) => {
-      const els = [];
-      for (const r of needsYouFirst(list)) {
-        if (r.parent && !q && state.collapsed.has(`${key}/${r.parent}`) && list.some((p) => p.name === r.parent)) continue;
-        els.push(rowEl(r, kids[r.name] || 0));
-      }
-      return els;
-    };
-    if (q || !f || asleep) { out.push(...helperRows(mine)); continue; }
-    out.push(...channelSections(t, mine, helperRows));
+    if (!f && !q) skel.push(...skeletonRows(key, t));
+    const byName = new Map((f?.rows || []).map((r) => [r.name, r]));
+    // Each run is one row in place of its lead and its seats. A search
+    // looks for helpers, so it finds them by name as helpers.
+    let members = new Set();
+    if (!q && f && !f.error) {
+      wantRuns(t);
+      members = runMembers(key);
+      if (members.size) mine = mine.filter((r) => !members.has(r.name));
+      mine.push(...runRows(key, byName));
+      // A lead folded before it led a run: its row is the run's now, which
+      // has no fold, so nothing stays folded under it.
+      for (const run of listRuns(key)) state.collapsed.delete(`${key}/${run.lead}`);
+    }
+    for (const r of mine) project.set(`${key}/${r.name}`, projectOf(r, byName));
+    if (!q && state.project) {
+      // What the chip hides but needs you stays in reach of ⌘J.
+      outside.push(...mine.filter((r) => project.get(`${key}/${r.name}`) !== state.project && rowNeedsYou(r)));
+      mine = mine.filter((r) => project.get(`${key}/${r.name}`) === state.project);
+    }
+    for (const r of f?.rows || []) if (r.parent) kids[`${key}/${r.parent}`] = (kids[`${key}/${r.parent}`] || 0) + 1;
+    // A stuck lead or seat counts too: its own page offers to allow the
+    // site it was turned away from (its run's row offers nothing).
+    if (!q) readRefusals(t, [...mine, ...(f?.rows || []).filter((r) => members.has(r.name)).map((r) => ({ ...r, kind: plantKind(r) }))]);
+    listed.push(...mine);
   }
+  // A folded helper's helpers (and theirs) stay out of the table.
+  const hidden = new Set();
+  const drawn = [];
+  for (const r of sortRows(listed)) {
+    const id = `${r.key}/${r.name}`, up = `${r.key}/${r.parent}`;
+    if (r.level && !q && (hidden.has(up) || state.collapsed.has(up))) { hidden.add(id); continue; }
+    drawn.push(r.kind === 'run' ? runRowEl(r, { project: project.get(id) || '' }) : rowEl(r, { kids: kids[id] || 0, project: project.get(id) || '', gh: !!q }));
+  }
+  const out = drawn.length || skel.length ? [tableHead(!!q), ...skel, ...drawn] : [];
+  // #rows is a table while it holds one (conversation hits sit below it).
+  box.classList.toggle('with-gh', !!q);
+  if (out.length) box.setAttribute('role', 'table'); else box.removeAttribute('role');
   const found = searchEls();
   // The first helper starts here, on the list's own page.
   const wsf = ws && state.fleets[keyOf(ws)];
   if (!q && !rows.length && (!ws || (wsf && !wsf.error))) out.push(firstRunEl());
-  else if (!out.length && !found.length) out.push(el('div', 'list-empty', q ? 'No helpers match.' : 'No helpers yet. Press + to start one.'));
+  else if (!out.length && !found.length && !told) out.push(el('div', 'list-empty', q ? 'No helpers match.' : state.project ? `No helpers in ${state.project} yet.` : 'No helpers yet. Press New to start one.'));
   out.push(...found);
-  // Previous, next and Next that needs you walk the helpers as listed here.
-  listOrder = out.filter((b) => b.classList?.contains('row') && b.dataset.id).map((b) => b.dataset.id);
+  // Previous, next and Next that needs you walk the helpers and runs as
+  // listed here.
+  listOrder = out.filter((b) => b.classList?.contains('row') && (b.dataset.id || b.dataset.run)).map(rowId);
+  hiddenNeeds = sortRows(outside).map((r) => (r.kind === 'run' ? `run:${r.key}/${r.name}` : `${r.key}/${r.name}`));
   const first = seen.rows === null;
   const now = new Set();
   for (const b of out) {
@@ -1076,7 +1109,40 @@ function renderList() {
   // the click goes nowhere: while a press is under way the new list waits
   // and goes in on release.
   if (listPressed) { listPending = out; return; }
+  putRows(out);
+}
+
+// putRows puts a drawn list in, keeping the keyboard where it was: on the
+// same row, or the same button in it.
+function putRows(out) {
+  const box = $('#rows');
+  const a = document.activeElement;
+  const row = a && box.contains(a) ? a.closest('.row[data-id], .row[data-run]') : null;
+  const what = (b) => `${b.dataset.act || ''}|${b.textContent.trim()}`;
+  const want = row && { id: rowId(row), btn: a === row ? '' : what(a) };
   box.replaceChildren(...out);
+  if (!want) return;
+  const back = [...box.querySelectorAll('.row[data-id], .row[data-run]')].find((r) => rowId(r) === want.id);
+  if (!back) return;
+  // The same button, unless its work is running (it will be disabled, and
+  // a disabled button can't keep the keyboard): then the row keeps it.
+  const b = want.btn && [...back.querySelectorAll('button')].find((x) => what(x) === want.btn && !x.disabled && !running.has(actKey(x)));
+  (b || back).focus({ preventScroll: true });
+}
+
+// readRefusals reads greenhouse t's settings, for the sites it turned
+// away, while one of its helpers shown is stuck (a stuck row may offer to
+// allow the site). At most every 30 seconds, one read at a time, and not
+// at all while its internet is last known not to be on the allow-list
+// (no row could offer anything).
+const refusalsAsking = new Set();
+function readRefusals(t, rows) {
+  const key = keyOf(t);
+  const h = state.health[key];
+  const mode = h?.gs?.egress?.mode;
+  if (!rows.some((r) => r.kind === 'fail') || refusalsAsking.has(key) || (mode && mode !== 'allowlist') || (h && Date.now() - h.at < 30000)) return;
+  refusalsAsking.add(key);
+  gardenHealth({ target: t }).finally(() => { refusalsAsking.delete(key); renderList(); });
 }
 let listPressed = false, listPending = null;
 // The pane holds the same way (renderPane): its bar carries Back, the tabs
@@ -1091,9 +1157,10 @@ function firstRunEl() {
 }
 
 /* One thing at a time: the list fills the window, or one item does (a
-   helper, a channel, a conversation on this Mac). Back returns to the list
+   helper, a run, a conversation on this Mac). Back returns to the list
    where it was scrolled to. */
-let listOrder = []; // `${key}/${name}` of each helper row the list shows, in order
+let listOrder = []; // each row the list shows, in order: `${key}/${name}` for a helper, `run:${key}/${lead}` for a run
+let hiddenNeeds = []; // ids as in listOrder: rows the project chip hides that need you
 let listScroll = 0;
 let paneScroll = null; // { for, top, end }: where the open item was scrolled to
 const idParts = (id) => { const i = id.lastIndexOf('/'); return [id.slice(0, i), id.slice(i + 1)]; };
@@ -1126,34 +1193,68 @@ function showList() {
   }
 }
 
-// listPlace is where the open helper is in the list, or -1.
-function listPlace() {
-  return state.sel ? listOrder.indexOf(`${state.sel.key}/${state.sel.name}`) : -1;
+// rowId is a row's place in listOrder; openId the open item's; openListed
+// opens the helper or run listed as id.
+const rowId = (b) => (b.dataset.run ? `run:${b.dataset.run}` : b.dataset.id);
+const openId = () => (state.runSel ? `run:${state.runSel.key}/${state.runSel.lead}` : state.sel ? `${state.sel.key}/${state.sel.name}` : '');
+// seatRun is the run the open helper was opened from (a seat or its lead):
+// it sits at its run's place in the list.
+const seatRun = () => {
+  const fr = state.fromRun;
+  return fr && !state.runSel && state.sel?.key === fr.key && state.sel?.name === fr.name ? fr : null;
+};
+const placeId = () => { const fr = seatRun(); return fr ? `run:${fr.key}/${fr.lead}` : openId(); };
+function openListed(id) {
+  if (id.startsWith('run:')) showRun(...idParts(id.slice(4)));
+  else select(...idParts(id));
 }
 
-// stepHelper opens the previous (-1) or next (1) helper in the list.
+// listPlace is where the open helper or run is in the list, or -1.
+function listPlace() {
+  const id = placeId();
+  return id ? listOrder.indexOf(id) : -1;
+}
+
+// stepHelper opens the previous (-1) or next (1) row in the list: a
+// helper or a run.
 function stepHelper(dir) {
   if (!listOrder.length) return;
+  // From the list, the row you're on opens first: the one with the
+  // keyboard, else the one last open.
+  if (state.view === 'helpers' && state.focus === 'list') {
+    const row = document.activeElement?.closest?.('#rows .row[data-id], #rows .row[data-run]');
+    const on = (row && rowId(row)) || openId();
+    if (on && listOrder.includes(on)) { openListed(on); return; }
+  }
   const at = listPlace();
   const i = at < 0 ? (dir > 0 ? 0 : listOrder.length - 1) : at + dir;
   if (i < 0 || i >= listOrder.length) return;
-  select(...idParts(listOrder[i]));
+  openListed(listOrder[i]);
 }
 
-// othersNeedingYou are the helpers in the list, other than the open one,
-// waiting on you.
+// othersNeedingYou are the helpers and runs in the list, other than the
+// open one, waiting on you: those listed, then those the project chip
+// hides (⌘J shows All to reach one).
 function othersNeedingYou() {
   const byId = new Map(allRows().map((r) => [`${r.key}/${r.name}`, r]));
-  const cur = state.sel ? `${state.sel.key}/${state.sel.name}` : '';
-  return listOrder.filter((id) => id !== cur && byId.has(id) && needsYou(byId.get(id)));
+  const cur = openId();
+  // From a seat opened from its run, that run counts only for what else in
+  // it asks you, not for the seat you are on.
+  const fr = seatRun();
+  const except = (id) => (fr && id === `run:${fr.key}/${fr.lead}` ? fr.name : '');
+  const asks = (id) => id !== cur && (id.startsWith('run:') ? runNeedsYou(...idParts(id.slice(4)), except(id)) : byId.has(id) && needsYou(byId.get(id)));
+  return [...listOrder.filter(asks), ...hiddenNeeds.filter((id) => !listOrder.includes(id) && asks(id))];
 }
 
-// nextNeedsYou opens the next helper in the list that needs you.
+// nextNeedsYou opens the next helper or run in the list that needs you.
 function nextNeedsYou() {
   const asks = othersNeedingYou();
   if (!asks.length) { toast('No helper needs you right now'); return; }
   const at = listPlace();
-  select(...idParts(asks.find((id) => listOrder.indexOf(id) > at) || asks[0]));
+  const id = asks.find((x) => listOrder.indexOf(x) > at) || asks.find((x) => !listOrder.includes(x)) || asks[0];
+  // One the chip hides: the list shows All, then it opens.
+  if (!listOrder.includes(id) && state.project) { state.project = null; renderList(); }
+  openListed(id);
 }
 
 // Esc and ⌘[ go back to the list, unless something else has them: a
@@ -1184,7 +1285,19 @@ function backBtn() {
   return b;
 }
 
-// stepper is the open helper's place in the list, previous and next, and
+// backToRun is "‹ back to the run" on a seat's chat opened from its run.
+function backToRun(fr) {
+  const b = el('button', 'back-btn to-run');
+  b.id = 'back-run';
+  b.type = 'button';
+  b.innerHTML = SVG_BACK;
+  b.append('back to the run');
+  b.title = 'Back to the run this helper sits in';
+  b.onclick = () => showRun(fr.key, fr.lead);
+  return b;
+}
+
+// stepper is the open item's place in the list, previous and next, and
 // Next that needs you.
 function stepper() {
   const n = listOrder.length;
@@ -1219,7 +1332,7 @@ const releaseList = () => {
   if (!listPressed) return;
   listPressed = false;
   // After the click has been dispatched to the button still in place.
-  setTimeout(() => { if (listPending && !listPressed) { const out = listPending; listPending = null; $('#rows').replaceChildren(...out); } }, 0);
+  setTimeout(() => { if (listPending && !listPressed) { const out = listPending; listPending = null; putRows(out); } }, 0);
 };
 window.addEventListener('pointerup', releaseList, true);
 window.addEventListener('pointercancel', releaseList, true);
@@ -1233,264 +1346,343 @@ window.addEventListener('pointerup', releasePane, true);
 window.addEventListener('pointercancel', releasePane, true);
 window.addEventListener('blur', releasePane);
 
-// channelSections is a greenhouse's list: its channels, each with its
-// helpers under it, then Direct, the helpers with no channel. A helper
-// born of another sits with its parent.
-function channelSections(t, mine, helperRows) {
-  const key = keyOf(t);
+// projectOf is the project a helper is listed under: its own, else its
+// parent's (and so on up). rows are its greenhouse's rows, or a Map of
+// them by name. '' for none.
+function projectOf(r, rows) {
+  const byName = rows instanceof Map ? rows : new Map((rows || []).map((x) => [x.name, x]));
+  for (let x = r, i = 0; x && i < 8; x = x.parent ? byName.get(x.parent) : null, i++) if (x.channel) return x.channel;
+  return '';
+}
+
+// liveProjects are a greenhouse's projects not archived, once read; null
+// while they haven't been, or when its runtime has none.
+function liveProjects(key) {
   const ch = state.channels[key];
-  const live = (ch?.channels || []).filter((c) => !c.archived);
-  const byName = Object.fromEntries(mine.map((r) => [r.name, r]));
-  const home = (r, seen = 0) => r.channel || (r.parent && byName[r.parent] && seen < 8 ? home(byName[r.parent], seen + 1) : '');
-  const out = [];
-  // A runtime too old for channels is marked on the greenhouse page button
-  // and Advanced tab (needsRuntimeUpdate), never in the list.
-  if (ch?.reason) {
-    // nothing here
-  } else if (ch?.channels?.length) {
-    const head = el('div', 'chan-head');
-    const [q, slot] = listTip('channels');
-    const label = el('span', 'chan-label', 'Channels');
-    if (q) label.append(q);
-    head.append(label);
-    const add = el('button', 'chan-add');
-    add.setAttribute('aria-label', 'New channel');
-    add.title = 'New channel';
-    add.innerHTML = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-    add.onclick = (e) => { e.stopPropagation(); return openChannelNew(t); };
-    head.append(add);
-    if (slot) head.append(slot);
-    out.push(head);
-  }
-  const placed = new Set();
-  for (const c of live) {
-    const rows = mine.filter((r) => home(r) === c.name);
-    rows.forEach((r) => placed.add(r.name));
-    out.push(chanRow(t, c, rows.length, rows.some(needsYou)));
-    if (!state.collapsed.has(`${key}#${c.name}`)) out.push(...helperRows(rows));
-  }
-  const archived = (ch?.channels || []).filter((c) => c.archived);
-  if (archived.length) {
-    const tog = el('button', 'chan-archived', `${state.showArchived ? 'Hide' : 'Show'} archived (${archived.length})`);
-    tog.type = 'button';
-    tog.onclick = () => { state.showArchived = !state.showArchived; renderList(); };
-    out.push(tog);
-    if (state.showArchived) for (const c of archived) out.push(chanRow(t, c, 0));
-  }
-  const direct = mine.filter((r) => !placed.has(r.name));
-  if (live.length || ch?.channels?.length) {
-    const head = el('div', 'chan-head');
-    const [q, slot] = listTip('direct');
-    const label = el('span', 'chan-label', 'Direct');
-    if (q) label.append(q);
-    head.append(label);
-    if (slot) head.append(slot);
-    out.push(head);
-  }
-  out.push(...helperRows(direct));
-  // No channels yet: the helpers stand alone, and one quiet row offers
-  // the first channel.
-  if (ch && !ch.reason && !ch.channels?.length) {
-    const b = el('button', 'chan-start');
-    b.type = 'button';
-    b.innerHTML = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-    b.append('New channel');
-    b.title = 'Group helpers by project, each channel with a topic its helpers read first';
-    b.onclick = () => openChannelNew(t);
-    out.push(b);
-  }
-  return out;
+  if (!ch || ch.reason) return null;
+  return (ch.channels || []).filter((c) => !c.archived);
 }
 
-// listTip is a list section's help, once per drawing of the list: with
-// several greenhouses showing, only the first one's Channels has it.
-function listTip(id) {
-  if (listTips.has(id)) return [null, null];
-  listTips.add(id);
-  return tip(id);
+// dropGoneProject puts the filter back on All when the project it shows
+// has gone (archived, or not there any more) once its greenhouse's
+// projects have been read.
+function dropGoneProject(key) {
+  if (!state.project) return;
+  const ch = state.channels[key];
+  if (!ch) return;
+  if (ch.reason || !(ch.channels || []).some((c) => !c.archived && c.name === state.project)) state.project = null;
 }
 
-// openChannel shows a channel in the pane: its topic and its helpers.
-function openChannel(t, name) {
-  closeTerminal();
-  state.chanSel = `${keyOf(t)}#${name}`;
-  state.macSel = null;
-  setView('helpers');
-  showItem();
-  renderList();
-  renderPane();
+// ghMeta is how a greenhouse the list can't show yet stands: its dot and
+// a word, as its header used to say it.
+function ghMeta(t, f) {
+  const key = keyOf(t);
+  const asleep = !!f?.error;
+  // The dot breathes while it's being asked: connecting the first time,
+  // or trying again to reach one that was asleep.
+  const asking = inflight.has(key) && (!f || asleep);
+  const dot = 'gdot' + (asleep ? ' asleep' : !f ? ' wait' : '') + (asking ? ' asking' : '');
+  const meta = !f ? 'connecting…' : asleep ? (asking ? 'trying again…' : 'asleep') : '';
+  return { dot, meta, asleep };
 }
 
-function renderChannelPane(body) {
-  const [key, name] = [state.chanSel.slice(0, state.chanSel.lastIndexOf('#')), state.chanSel.slice(state.chanSel.lastIndexOf('#') + 1)];
-  const t = targetOf(key);
-  const c = (state.channels[key]?.channels || []).find((x) => x.name === name);
-  body.dataset.for = state.chanSel;
-  body.dataset.kind = 'chan';
-  if (!t || !c) {
-    const e = el('div', 'pane-empty');
-    e.append(el('p', '', 'This channel is gone.'), backBtn());
-    body.replaceChildren(e);
+/* The filter row: All, a chip per project with its helpers, Brief beside
+   the one on show, + Project; at its right end the plan rings, how fresh
+   the list is, and Read again. It is updated in place, and holds while a
+   press on it is under way, so a chip under the pointer stays the same
+   element through the list's redraws. */
+const filterEls = new Map(); // id -> element, kept across redraws
+let filtersPressed = false, filtersPending = false;
+let filterTip = null; // { b, slot }: the projects card's ? and its slot
+const PLUS_SVG = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+
+function filterEl(id, make) {
+  if (!filterEls.has(id)) filterEls.set(id, make());
+  return filterEls.get(id);
+}
+
+// projectChip is All ('') or a project's chip, with how many helpers it lists.
+function projectChip(name, n, hint, asks = 0) {
+  const b = filterEl(`chip:${name}`, () => {
+    const c = el('button', 'chip');
+    c.type = 'button';
+    c.dataset.project = name;
+    c.onclick = () => { state.project = c.dataset.project || null; renderList(); };
+    return c;
+  });
+  const sig = `${n}/${asks}`;
+  if (b.dataset.sig !== sig) {
+    b.dataset.sig = sig;
+    const mark = asks ? [el('span', 'chip-need')] : [];
+    mark.forEach((m) => m.setAttribute('aria-hidden', 'true'));
+    b.replaceChildren(...mark, el('span', 'chip-name', name || 'All'), ' ', el('span', 'chip-n', String(n)));
+  }
+  b.classList.toggle('needs', !!asks);
+  b.setAttribute('aria-pressed', String((state.project || '') === name));
+  // An amber mark, and words, when a row it lists needs you.
+  const says = asks ? ` — ${asks} ${asks === 1 ? 'needs' : 'need'} you` : '';
+  if (says) b.setAttribute('aria-label', `${name}${says}`); else b.removeAttribute('aria-label');
+  const title = name ? (hint ? `${name}: ${hint}` : `Only ${name}’s helpers`) : 'Every helper in this greenhouse';
+  setTitle(b, title + says);
+  return b;
+}
+
+function renderFilters() {
+  if (filtersPressed) { filtersPending = true; return; }
+  const q = state.query.toLowerCase();
+  const ws = workspaceTarget();
+  const key = ws ? keyOf(ws) : '';
+  const f = ws && state.fleets[key];
+  const ok = !!f && !f.error;
+  const live = ok ? liveProjects(key) : null;
+  const items = [];
+  if (ok && !q) {
+    // A chip counts the rows it lists: a run once, its lead and seats not.
+    const byName = new Map((f.rows || []).map((r) => [r.name, r]));
+    const members = runMembers(key);
+    const all = [...(f.rows || []).filter((r) => !members.has(r.name)), ...runRows(key, byName)];
+    items.push(projectChip('', all.length));
+    for (const c of live || []) {
+      const its = all.filter((r) => projectOf(r, byName) === c.name);
+      items.push(projectChip(c.name, its.length, c.title, its.filter(rowNeedsYou).length));
+      if (state.project === c.name) {
+        const brief = filterEl('brief', () => {
+          const b = el('button', 'btn small ghost filter-brief', 'Brief');
+          b.id = 'filter-brief';
+          b.type = 'button';
+          b.onclick = () => { const t = workspaceTarget(); if (t && state.project) openProject(t, state.project); };
+          return b;
+        });
+        setTitle(brief, `Open ${c.name}: its topic and brief, New helper here, Archive`);
+        items.push(brief);
+      }
+    }
+    if (live) {
+      items.push(filterEl('new', () => {
+        const b = el('button', 'chip add');
+        b.id = 'filter-new';
+        b.type = 'button';
+        b.title = 'New project: helpers started in it read its brief first';
+        b.innerHTML = PLUS_SVG;
+        b.append('Project');
+        b.onclick = () => { const t = workspaceTarget(); if (t) openProjectNew(t); };
+        return b;
+      }));
+      const archived = (state.channels[key].channels || []).filter((c) => c.archived);
+      if (archived.length) {
+        const b = filterEl('archived', () => {
+          const a = el('button', 'chip quiet');
+          a.id = 'filter-archived';
+          a.type = 'button';
+          a.setAttribute('aria-haspopup', 'menu');
+          a.onclick = (e) => {
+            e.stopPropagation();
+            const t = workspaceTarget();
+            const gone = t ? (state.channels[keyOf(t)]?.channels || []).filter((c) => c.archived) : [];
+            openMenu(a, gone.map((c) => [c.name, '', () => openProject(t, c.name)]));
+          };
+          return a;
+        });
+        const label = `Archived ${archived.length}`;
+        if (b.textContent !== label) b.textContent = label;
+        setTitle(b, 'Archived projects: open one to bring it back');
+        items.push(b);
+      }
+      // The card that says what a project is: its ? here, the card under the row.
+      if (!filterTip || !!filterTip.slot.firstChild !== tipShown('projects')) {
+        const [b, slot] = tip('projects');
+        filterTip = { b, slot };
+        $('#filter-tip').replaceChildren(slot);
+      }
+      items.push(filterTip.b);
+    }
+  }
+  const chips = $('#chips');
+  const cur = chips.children;
+  if (cur.length !== items.length || items.some((e, i) => cur[i] !== e)) chips.replaceChildren(...items);
+  chips.hidden = !items.length;
+  $('#filter-tip').hidden = !(items.length && live);
+  // Not read yet, asleep or unreachable: the row says so where the chips go.
+  const st = $('#filter-state');
+  const m = ws && !q && !ok ? ghMeta(ws, f) : null;
+  const sig = m ? `${m.dot}|${m.meta}|${gardenName(ws)}` : '';
+  if (st.dataset.sig !== sig) {
+    st.dataset.sig = sig;
+    st.replaceChildren(...(m ? [el('span', m.dot), el('b', '', gardenName(ws)), el('span', 'gm', m.meta)] : []));
+  }
+  st.hidden = !m;
+  // The runs couldn't be read: their helpers are listed one by one, and
+  // one note says why, with Try again.
+  const rn = $('#runs-note');
+  const rerr = ok && !q ? state.runs[key]?.err || '' : '';
+  rn.hidden = !rerr;
+  setTitle(rn.querySelector('.runs-why'), rerr ? `Couldn’t read the runs: ${rerr}` : '');
+  // The plan rings of the greenhouse on show, before how fresh it is.
+  const plans = $('#filter-plans');
+  const list = ok ? state.plans[key]?.list || [] : [];
+  const psig = `${key}|${JSON.stringify(list)}|${Math.floor(Date.now() / 60000)}`;
+  if (plans.dataset.sig !== psig) {
+    plans.dataset.sig = psig;
+    plans.replaceChildren(...list.map(planRing).filter(Boolean));
+  }
+  const read = $('#list-read');
+  const at = ok && state.readAt[key];
+  if (at) { read.dataset.at = String(at); read.textContent = readAgo(at); } else { delete read.dataset.at; read.textContent = ''; }
+  const again = $('#list-reread');
+  again.hidden = !ws;
+  if (ws) setTitle(again, `Read ${gardenName(ws)}’s helpers and projects again`);
+}
+$('#runs-again').onclick = () => {
+  const t = workspaceTarget();
+  return t ? rereadRuns(t) : undefined;
+};
+$('#list-reread').onclick = () => {
+  const t = workspaceTarget();
+  if (!t) return undefined;
+  return run(null, () => Promise.all([askFleet(t), loadChannels(t)]));
+};
+$('#filters').addEventListener('pointerdown', () => { filtersPressed = true; });
+const releaseFilters = () => {
+  if (!filtersPressed) return;
+  filtersPressed = false;
+  setTimeout(() => { if (filtersPending && !filtersPressed) { filtersPending = false; renderFilters(); } }, 0);
+};
+window.addEventListener('pointerup', releaseFilters, true);
+window.addEventListener('pointercancel', releaseFilters, true);
+window.addEventListener('blur', releaseFilters);
+
+/* A project's page: one sub-bar (Back, its name, New helper here,
+   Archive), then its topic and brief to edit. It is drawn when it opens
+   and after its own changes, never under someone typing. */
+function openProject(t, name) {
+  if (state.view !== 'project') markFrom();
+  closeSwitcher();
+  state.projectSel = { key: keyOf(t), name };
+  setView('project');
+}
+
+function renderProject() {
+  const box = $('#project-view');
+  const sel = state.projectSel;
+  const t = sel && targetOf(sel.key);
+  const c = t && (state.channels[sel.key]?.channels || []).find((x) => x.name === sel.name);
+  const bar = el('header', 'gp-bar');
+  bar.append(pageBack());
+  if (!c) {
+    const body = el('div', 'pv-body');
+    body.append(el('p', 'hint', 'This project is gone.'));
+    box.replaceChildren(bar, body);
     return;
   }
-  // Don't redraw under someone editing the topic.
-  if (body.querySelector('.chan-pane') && document.activeElement?.closest('.chan-pane textarea')) return;
-  const pane = el('div', 'chan-pane');
-  const head = el('header', 'chan-top');
-  const [q, slot] = tip('channel');
-  head.append(backBtn(), el('h2', '', '#' + c.name), el('span', 'hint', c.title || ''));
-  if (c.archived) head.append(el('span', 'chan-tag', 'archived'));
-  head.append(el('span', 'chan-fill'));
-  pane.append(head, slot);
-  // The topic reads as text; Edit topic opens it for editing.
-  const editing = state.chanEdit === state.chanSel || !c.topic;
-  const topicBox = el('section', 'chan-topic-box');
-  if (!editing) {
-    const top = el('div', 'chan-topic-head');
-    const edit = el('button', 'linkish', 'Edit topic');
-    edit.type = 'button';
-    edit.onclick = () => { state.chanEdit = state.chanSel; renderPane(); requestAnimationFrame(() => $('.chan-pane textarea')?.focus()); };
-    top.append(el('span', 'chan-label', 'Topic'), edit);
-    topicBox.append(top, el('p', 'chan-topic-text', c.topic));
-  } else {
-    const form = el('form', 'chan-topic');
-    const ta = el('textarea');
-    ta.name = 'topic';
-    ta.rows = 4;
-    ta.value = c.topic || '';
-    ta.placeholder = 'What this channel is for: the project, the repo, the conventions. Every helper started here reads it first.';
-    const count = el('span', 'hint');
-    const save = el('button', 'btn small primary', 'Save topic');
-    save.type = 'submit';
-    const sync = () => {
-      const n = ta.value.length;
-      count.textContent = n > 4000 ? `${n} of 4000 characters: too long` : `${n} of 4000`;
-      count.classList.toggle('warn', n > 4000);
-      save.disabled = n > 4000 || ta.value === (c.topic || '');
-    };
-    ta.oninput = sync;
-    sync();
-    form.onsubmit = async (e) => {
-      e.preventDefault();
-      try {
-        await App.UpdateChannel(t, c.name, c.title || '', ta.value.trim());
-        c.topic = ta.value.trim();
-        state.chanEdit = null;
-        toast('Topic saved');
-        ta.blur();
-        await loadChannels(t);
-        renderPane();
-      } catch (err) { toast(friendly(err), true); sync(); }
-    };
-    const l = el('label', 'field');
-    l.append('Topic', ta);
-    const btns = [save, count];
-    if (c.topic) {
-      const cancel = el('button', 'btn small ghost', 'Cancel');
-      cancel.type = 'button';
-      cancel.onclick = () => { state.chanEdit = null; renderPane(); };
-      btns.splice(1, 0, cancel);
-    }
-    form.append(l, gsRow(...btns));
-    topicBox.append(form);
-  }
-  pane.append(topicBox);
-  const rows = allRows().filter((r) => r.key === key && r.channel === c.name);
-  const list = el('section', 'chan-helpers');
-  list.append(el('div', 'chan-label', rows.length ? `Helpers · ${rows.length}` : 'No helpers here yet'));
-  for (const r of rows) {
-    const b = el('button', 'chan-helper');
-    b.type = 'button';
-    const k = plantKind(r);
-    b.append(el('span', `chan-dot ${k}`), el('b', '', helperName(r.name)), el('span', `chan-st ${k}`, STATE[k] || ''), el('span', 'hint', r.title || ''));
-    b.onclick = () => select(key, r.name);
-    list.append(b);
-  }
-  pane.append(list);
-  const acts = [];
-  if (!c.archived) acts.push(gsBtn('New helper here', () => openNew(t, c.name), 'btn small primary'));
-  acts.push(gsBtn(c.archived ? 'Unarchive' : 'Archive', async () => {
+  const name = el('h1', 'gp-name', c.name);
+  name.title = c.name;
+  const [q, slot] = tip('project');
+  bar.append(name);
+  if (c.archived) bar.append(el('span', 'pill off', 'Archived'));
+  bar.append(q, el('span', 'gp-bar-fill'));
+  if (!c.archived) bar.append(gsBtn('New helper here', () => openNew(t, c.name), 'btn small primary'));
+  bar.append(gsBtn(c.archived ? 'Unarchive' : 'Archive', () => archiveProject(t, c)));
+  const form = el('form', 'pv-form');
+  const topic = el('input');
+  topic.name = 'title';
+  topic.maxLength = 80;
+  topic.autocomplete = 'off';
+  topic.value = c.title || '';
+  topic.placeholder = 'One line, e.g. The marketing site';
+  const brief = el('textarea');
+  brief.name = 'topic';
+  brief.rows = 10;
+  brief.value = c.topic || '';
+  brief.placeholder = 'What this project is: its code, the conventions, what done means. Every helper started here reads it first.';
+  const count = el('span', 'hint');
+  const save = el('button', 'btn small primary', 'Save');
+  save.type = 'submit';
+  const sync = () => {
+    const n = brief.value.length;
+    count.textContent = n > 4000 ? `${n} of 4000 characters: too long` : `${n} of 4000`;
+    count.classList.toggle('warn', n > 4000);
+    save.disabled = n > 4000 || (brief.value === (c.topic || '') && topic.value === (c.title || ''));
+  };
+  topic.oninput = brief.oninput = sync;
+  sync();
+  form.onsubmit = async (e) => {
+    e.preventDefault();
     try {
-      await App.ArchiveChannel(t, c.name, !c.archived);
-      toast(c.archived ? `#${c.name} is back` : `#${c.name} archived; nothing was deleted`);
+      await App.UpdateChannel(t, c.name, topic.value.trim(), brief.value.trim());
+      toast(`${c.name} saved`);
       await loadChannels(t);
-      renderPane();
+      if (state.view === 'project' && state.projectSel === sel) renderProject();
     } catch (err) { toast(friendly(err), true); }
-  }));
-  // Actions sit in the header, beside the name.
-  head.append(gsRow(...acts), q);
-  body.replaceChildren(pane);
+  };
+  const field = (label, input) => { const l = el('label', 'field'); l.append(label, input); return l; };
+  form.append(
+    field('Topic', topic),
+    field('Brief', brief),
+    el('p', 'hint pv-hint', 'A helper reads the brief once, when it starts here. Helpers already in the project keep the one they read.'),
+    gsRow(save, count));
+  const body = el('div', 'pv-body');
+  body.append(slot, form);
+  box.replaceChildren(bar, body);
 }
 
-// openChannelNew asks for a new channel's name, title and topic.
+// archiveProject archives a project (back to the list, on All) or brings
+// an archived one back (its page, live again). Nothing is deleted.
+async function archiveProject(t, c) {
+  const archiving = !c.archived;
+  try {
+    await App.ArchiveChannel(t, c.name, archiving);
+    toast(archiving ? `${c.name} archived; nothing was deleted` : `${c.name} is back`);
+    await loadChannels(t);
+  } catch (err) { toast(friendly(err), true); return; }
+  if (state.view !== 'project' || state.projectSel?.name !== c.name) return;
+  if (archiving) {
+    if (state.project === c.name) state.project = null;
+    goToList(t);
+  } else renderProject();
+}
+
+// openProjectNew asks for a new project's name; its topic and brief are
+// written on its page.
 const CHANNEL_NAME = /^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$/;
-function openChannelNew(t) {
+function openProjectNew(t) {
   const d = $('#chan-dialog');
-  const form = el('form', 'chan-new');
-  form.append(el('h2', '', `New channel in ${gardenName(t)}`));
+  const form = el('form', 'proj-form');
+  form.append(el('h2', '', `New project in ${gardenName(t)}`));
   const name = el('input');
   name.name = 'name'; name.required = true; name.placeholder = 'website'; name.autocomplete = 'off'; name.spellcheck = false;
   const nameHint = el('span', 'hint', 'Lowercase letters, digits and dashes, at most 40.');
-  const title = el('input');
-  title.name = 'title'; title.placeholder = 'optional, e.g. Website'; title.maxLength = 80;
-  const topic = el('textarea');
-  topic.name = 'topic'; topic.rows = 4; topic.placeholder = 'What this channel is for. Every helper started here reads it first.';
-  const topicHint = el('span', 'hint', '');
-  const go = el('button', 'btn small primary', 'Create channel');
+  const go = el('button', 'btn small primary', 'Create project');
   go.type = 'submit';
   const sync = () => {
     const v = name.value.trim();
     const okName = CHANNEL_NAME.test(v);
     nameHint.classList.toggle('warn', !!v && !okName);
     nameHint.textContent = v && !okName ? 'Use lowercase letters, digits and dashes (not at either end), at most 40.' : 'Lowercase letters, digits and dashes, at most 40.';
-    const long = topic.value.length > 4000;
-    topicHint.textContent = long ? `${topic.value.length} of 4000 characters: too long` : '';
-    topicHint.classList.toggle('warn', long);
-    go.disabled = !okName || long;
+    go.disabled = !okName;
   };
-  name.oninput = topic.oninput = sync;
-  const f = (label, input, hint) => { const l = el('label', 'field'); l.append(label, input); if (hint) l.append(hint); return l; };
-  form.append(f('Name', name, nameHint), f('Title', title), f('Topic', topic, topicHint), gsRow(go, gsBtn('Cancel', () => dismiss(d))));
+  name.oninput = sync;
+  const l = el('label', 'field');
+  l.append('Name', name, nameHint);
+  form.append(l, el('p', 'hint', 'Its topic and brief go on its page: Brief, beside its chip.'), gsRow(go, gsBtn('Cancel', () => dismiss(d))));
   form.onsubmit = async (e) => {
     e.preventDefault();
-    go.disabled = true;
     const n = name.value.trim();
     try {
-      await App.CreateChannel(t, n, title.value.trim(), topic.value.trim());
+      await App.CreateChannel(t, n, '', '');
       d.close();
-      toast(`#${n} created`);
+      toast(`${n} created`);
       await loadChannels(t);
       pickWorkspace(t);
-      openChannel(t, n);
+      state.project = n;
+      if (state.view !== 'helpers') { state.from = null; setView('helpers'); }
+      showList();
+      renderList();
     } catch (err) { toast(friendly(err), true); sync(); }
   };
   sync();
   $('#chan-body').replaceChildren(form);
   openModal(d);
   name.focus();
-}
-
-// chanRow is a channel in the list: its name and how many helpers call it
-// home. Clicking opens it; the arrow folds its helpers away.
-function chanRow(t, c, n, asking = false) {
-  const key = keyOf(t);
-  const id = `${key}#${c.name}`;
-  const folded = state.collapsed.has(id);
-  const b = el('div', 'chan' + (state.chanSel === id ? ' on' : '') + (asking ? ' ask' : ''));
-  b.dataset.id = id;
-  b.dataset.kind = 'chan';
-  b.setAttribute('role', 'button');
-  b.tabIndex = 0;
-  const fold = el('button', 'chan-fold' + (folded ? ' folded' : ''));
-  fold.setAttribute('aria-label', folded ? `Show #${c.name}'s helpers` : `Hide #${c.name}'s helpers`);
-  fold.append(caret());
-  fold.onclick = (e) => { e.stopPropagation(); if (folded) state.collapsed.delete(id); else state.collapsed.add(id); renderList(); };
-  b.append(fold, el('span', 'chan-hash', '#'), el('span', 'chan-name', c.name), el('span', 'chan-n', n ? String(n) : ''));
-  if (c.title) b.title = c.title;
-  if (asking) b.title = `${c.title ? c.title + ': ' : ''}a helper here needs you`;
-  b.onclick = () => openChannel(t, c.name);
-  b.onkeydown = (e) => { if (e.key === 'Enter') openChannel(t, c.name); };
-  return b;
 }
 
 // searchConversations asks every garden that answers for helpers whose
@@ -1593,57 +1785,176 @@ function searchEls() {
   return out;
 }
 
-// needsYouFirst puts the helpers waiting on you at the top of a greenhouse,
-// each with the helpers it started still under it; otherwise the order
-// stays as it was (oldest first), so nothing jumps around needlessly.
-function needsYouFirst(rows) {
-  const families = [];
-  for (const r of rows) {
-    if (!r.depth || !families.length) families.push([r]);
-    else families[families.length - 1].push(r);
-  }
-  const asks = (f) => f.some(needsYou);
-  return [...families.filter(asks), ...families.filter((f) => !asks(f))].flat();
+// The table's groups, in order: needs you, stuck, runs, working,
+// finished, idle, paused. A run needs you as a whole (r.needs).
+const ROW_GROUP = { ask: 0, fail: 1, run: 2, seed: 3, grow: 3, wake: 3, done: 4, wait: 5, rest: 6, sleep: 6 };
+const groupOf = (r) => (r.kind === 'run' ? (r.needs ? 0 : r.stuck ? ROW_GROUP.fail : ROW_GROUP.run) : needsYou(r) ? 0 : ROW_GROUP[r.kind] ?? 3);
+// ageSecs reads a row's age ("45s", "12m", "3h", "2d") as seconds.
+function ageSecs(age) {
+  const m = /^(\d+)([smhd])$/.exec(age || '');
+  return m ? Number(m[1]) * { s: 1, m: 60, h: 3600, d: 86400 }[m[2]] : age === 'now' ? 0 : Infinity;
 }
 
-function rowEl(r, kids = 0) {
-  const b = el('button', 'row' + (r.depth > 0 ? ' child' : ''));
-  b.dataset.id = `${r.key}/${r.name}`;
+// sortRows orders the table by what needs you: by group, newest first
+// inside a group. A helper someone started stays directly under its
+// parent (when that is shown too), each family sorted by its most urgent
+// member, and gets r.level, how deep under a shown parent it sits.
+function sortRows(rows) {
+  const id = (r) => `${r.key}/${r.name}`;
+  const byId = new Map(rows.map((r) => [id(r), r]));
+  const under = new Map(); // parent id -> its shown children, in the order given
+  const roots = [];
+  for (const r of rows) {
+    const up = r.parent && `${r.key}/${r.parent}`;
+    if (up && byId.has(up) && up !== id(r)) { if (!under.has(up)) under.set(up, []); under.get(up).push(r); } else roots.push(r);
+  }
+  const family = (r, level, out, seen) => {
+    if (seen.has(id(r))) return out;
+    seen.add(id(r));
+    r.level = level;
+    out.push(r);
+    for (const c of under.get(id(r)) || []) family(c, level + 1, out, seen);
+    return out;
+  };
+  const seen = new Set();
+  const head = (r, i) => {
+    const members = family(r, 0, [], seen);
+    return { members, i, group: Math.min(...members.map(groupOf)), age: ageSecs(r.age) };
+  };
+  const fams = roots.map(head);
+  // A row caught in a loop of parents (never expected) heads its own family.
+  for (const r of rows) if (!seen.has(id(r))) fams.push(head(r, fams.length));
+  fams.sort((a, b) => a.group - b.group || a.age - b.age || a.i - b.i);
+  return fams.flatMap((f) => f.members);
+}
+
+// rowAction is the single most useful answer to "what does this need
+// from me" that a row can give in place, as 0–4 buttons ({ label, run }):
+// a question's options when it has at most four, each at most 24
+// characters (a request draft, a permission card or anything longer
+// opens the helper instead); "Allow <site>" for a helper stuck on the one
+// site its greenhouse turned away that it names itself (rowRefusal);
+// Resume for a resting helper; Wake up for a sleeping one. Each carries a
+// key (act) that stays the same across redraws, so a button pressed stays
+// busy in the new row.
+const ROW_OPTIONS = 4, ROW_OPTION_LEN = 24;
+function rowAction(r) {
+  const t = targetOf(r.key);
+  const id = `${r.key}/${r.name}`;
+  const who = helperName(r.name);
+  const q = r.question;
+  if (needsYou(r)) {
+    const opts = q?.options || [];
+    if (!q || q.idle || q.action || q.request || q.permission || !opts.length || opts.length > ROW_OPTIONS || opts.some((o) => o.length > ROW_OPTION_LEN)) return [];
+    const m = { question: q.name, text: q.text, idle: false };
+    return opts.map((o) => ({ label: o, act: `answer:${q.name}`, run: () => answer(r, m, o) }));
+  }
+  if (r.kind === 'fail') {
+    const h = rowRefusal(r);
+    if (!h) return [];
+    return [{
+      label: `Allow ${h}`, title: `Let ${gardenName(t)}’s helpers reach ${h}`, act: `allow:${r.key}|${h}`,
+      run: () => run(`${h} allowed: helpers reach it within a minute or two`, async () => { await App.AllowSite(t, h); delete state.health[r.key]; }),
+    }];
+  }
+  const wake = (label) => [{ label, act: `${label}:${id}`, run: () => run(`${who} is waking up`, () => App.Resume(t, r.name)) }];
+  if (r.paused) return wake('Resume');
+  if (r.asleep) return wake('Wake up');
+  return [];
+}
+
+// rowRefusal is the site a stuck helper's row may offer to allow, or ''.
+// The greenhouse's refusal records name only the host (no helper), so a
+// refusal is tied to this helper only when its own failure message names
+// that host; exactly one such host, and short enough (32 characters) to
+// be shown whole on the button. Anything less certain opens the helper,
+// whose card explains.
+const ROW_HOST_LEN = 32;
+function rowRefusal(r) {
+  const msg = (r.message || '').toLowerCase();
+  if (!msg) return '';
+  const esc = (h) => h.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // The host whole: a dot after it only where it ends a sentence.
+  const named = freshRefusals(r.key, true).filter((h) => new RegExp(`(^|[^a-z0-9.-])${esc(h.toLowerCase())}($|[^a-z0-9.-]|\\.(\\s|$))`).test(msg));
+  return named.length === 1 && named[0].length <= ROW_HOST_LEN && plainHost(named[0]) ? named[0] : '';
+}
+
+// rowEl is one helper's row of the table: one focusable row (Enter or a
+// click opens the helper), with real buttons inside for its fold toggle
+// and its in-row answer, which never open it.
+function rowEl(r, { kids = 0, project = '', gh = false } = {}) {
+  const id = `${r.key}/${r.name}`;
+  const b = el('div', 'row' + (r.level > 0 ? ' child' : '') + (needsYou(r) ? ' needs' : ''));
+  b.setAttribute('role', 'row');
+  b.tabIndex = 0;
+  b.dataset.id = id;
   b.dataset.kind = r.kind;
   b.setAttribute('aria-current', String(state.sel?.key === r.key && state.sel?.name === r.name));
-  const name = el('div', 'rname');
+  const cell = (cls, text) => { const c = el('div', cls, text); c.setAttribute('role', 'cell'); return c; };
+  const name = cell('c-name');
+  if (r.level) name.style.setProperty('--level', String(Math.min(r.level, 4)));
   const rn = el('span', 'rn', helperName(r.name));
   rn.title = helperName(r.name);
-  name.append(rn, agentMark(r.agent));
+  name.append(rn);
   const chipText = repoLabel(r.task) || (r.command ? 'command' : '');
   if (chipText) name.append(el('span', 'chip', chipText));
   if (r.collabOpen) name.append(collabMark(r));
-  // The state is spelled out, in its colour, before what it's doing (a
-  // grey tile alone didn't say "resting"), except plain waiting: a helper
-  // that finished its turn is the quiet default, and says nothing.
-  const detail = r.question && r.kind === 'ask' ? (r.question.idle ? 'finished its turn' : r.question.request ? 'a request message waits for you' : r.question.text)
-    : r.kind === 'fail' ? (r.message || '') : (r.kind === 'grow' && r.stage ? cap(r.stage) : '') || r.activity || r.title || r.task || '';
-  const preview = el('div', 'preview');
-  if (r.kind !== 'wait') preview.append(el('span', `st st-${r.kind}`, STATE[r.kind] || r.phase));
-  if (detail) preview.append(...(r.kind !== 'wait' ? [el('span', 'sep', ' · ')] : []), detail);
-  b.append(glyph(r.kind, 20, { tile: true }), name, el('span', 'time', r.age), preview);
-  if (r.question) b.append(el('span', 'badge', '1'));
   if (kids) {
     // A helper that started helpers: fold them away or show them.
-    const id = `${r.key}/${r.name}`;
     const folded = state.collapsed.has(id);
-    const t = el('span', 'kids' + (folded ? ' folded' : ''), String(kids));
-    t.setAttribute('role', 'button');
-    t.tabIndex = 0;
+    const t = el('button', 'kids' + (folded ? ' folded' : ''));
+    t.type = 'button';
+    t.innerHTML = SVG_FOLD;
+    t.append(String(kids));
+    t.setAttribute('aria-expanded', String(!folded));
     t.title = folded ? `Show the ${kids} helper${kids === 1 ? '' : 's'} it started` : `Hide the helper${kids === 1 ? '' : 's'} it started`;
-    const flip = (e) => { e.stopPropagation(); if (folded) state.collapsed.delete(id); else state.collapsed.add(id); renderList(); };
-    t.onclick = flip;
-    t.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') flip(e); };
+    t.setAttribute('aria-label', t.title);
+    t.onclick = () => { if (folded) state.collapsed.delete(id); else state.collapsed.add(id); renderList(); };
     name.append(t);
   }
-  b.onclick = () => select(r.key, r.name);
+  const st = cell('c-state');
+  st.append(glyph(r.kind, 14));
+  // The state in its colour, except plain waiting: a helper that finished
+  // its turn is the quiet default, and says nothing.
+  if (r.kind !== 'wait') st.append(el('span', `st st-${r.kind}`, STATE[r.kind] || r.phase));
+  st.title = STATE[r.kind] || r.phase;
+  const ag = cell('c-agent');
+  ag.append(agentMark(r.agent), el('span', 'agent-name', AGENT_NAME[r.agent] || AGENT_NAME.claude));
+  const detail = r.question && r.kind === 'ask' ? (r.question.idle ? 'finished its turn' : r.question.request ? 'a request message waits for you' : r.question.text)
+    : r.kind === 'fail' ? (r.message || '') : (r.kind === 'grow' && r.stage ? cap(r.stage) : '') || r.activity || r.title || r.task || '';
+  const latest = cell('c-latest');
+  const lt = el('span', 'latest', detail);
+  lt.title = detail;
+  latest.append(lt);
+  const acts = rowAction(r);
+  if (acts.length) {
+    const box = el('span', 'row-acts');
+    for (const a of acts) {
+      const btn = el('button', 'row-act', a.label);
+      btn.type = 'button';
+      btn.dataset.act = a.act;
+      if (a.title) btn.title = a.title;
+      else if (a.label.length > 12) btn.title = a.label;
+      // A busy button is disabled and can't keep the keyboard: it goes to
+      // the row, which stays where it is through redraws.
+      btn.onclick = () => { if (document.activeElement === btn) b.focus({ preventScroll: true }); return a.run(); };
+      box.append(btn);
+    }
+    latest.append(box);
+  }
+  b.append(name);
+  if (gh) b.append(cell('c-gh', gardenName(targetOf(r.key))));
+  b.append(st, cell('c-project', project), ag, latest, cell('c-when', r.age));
+  // A press on a button inside is the button's alone.
+  b.onclick = (e) => { if (!e.target.closest('button')) select(r.key, r.name); };
+  b.onkeydown = (e) => {
+    if (e.target !== b || e.metaKey || e.altKey || e.ctrlKey || (e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault();
+    select(r.key, r.name);
+  };
   return b;
 }
+const SVG_FOLD = '<svg viewBox="0 0 24 24" width="10" height="10" aria-hidden="true"><path d="m6 9.5 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 function repoLabel(task) {
   const m = /github\.com\/[^/\s]+\/([^/\s]+)/.exec(task || '');
@@ -1651,10 +1962,12 @@ function repoLabel(task) {
 }
 
 function select(key, name, mode = 'chat') {
+  // "‹ back to the run" stays only on the seat opened from the run's page.
+  if (state.fromRun && !(state.fromRun.key === key && state.fromRun.name === name)) state.fromRun = null;
   // The helper already open, in the same tab: nothing to load again (the
   // refresh keeps it current), and a second click mustn't start a second
   // read on top of the first.
-  if (state.sel?.key === key && state.sel?.name === name && state.mode === mode && !state.macSel && !state.chanSel && state.view === 'helpers') {
+  if (state.sel?.key === key && state.sel?.name === name && state.mode === mode && !state.macSel && !state.runSel && state.view === 'helpers') {
     if (state.focus !== 'item') { showItem(); renderPane(); }
     return;
   }
@@ -1662,7 +1975,7 @@ function select(key, name, mode = 'chat') {
   if (state.term && (state.term.key !== key || state.term.name !== name || state.term.kind !== mode)) closeTerminal();
   state.sel = { key, name };
   state.macSel = null;
-  state.chanSel = null;
+  state.runSel = null;
   // The list shows one greenhouse: opening a helper elsewhere (a question,
   // the map, a new helper, a search) switches to its greenhouse so its row
   // is there when you go back.
@@ -1722,7 +2035,8 @@ let macView = { for: '', v: null, err: '' };
 function openMac(m) {
   closeTerminal();
   state.sel = null;
-  state.chanSel = null;
+  state.runSel = null;
+  state.fromRun = null;
   state.macSel = { dir: m.dir, agent: m.agent || 'claude', name: m.name || m.dir.split('/').pop(), recent: !!m.recent };
   if (macView.for !== macKey(state.macSel)) macView = { for: '', v: null, err: '' };
   showItem();
@@ -2328,8 +2642,8 @@ function renderPane() {
   // on a button a redraw has replaced: the redraw waits for the release.
   if (panePressed) { panePending = true; return; }
   const body = $('#pane-body');
+  if (state.runSel) { paneDrawn = ''; renderRunPane(body); return; }
   if (state.macSel) { paneDrawn = ''; renderMacPane(body); return; }
-  if (state.chanSel) { paneDrawn = ''; renderChannelPane(body); return; }
   const r = selectedRow();
   // The open helper's greenhouse isn't answering (or is still connecting):
   // the helper stays as it is, chat, typing and terminal untouched, with
@@ -2575,10 +2889,10 @@ function tabbar(r) {
   // open shows as a fourth tab while it's open.
   const modes = [
     ['chat', 'Chat', ''],
-    ['changes', 'Changes', 'What it changed in the project'],
-    ['files', 'Files', 'Its project folder and the files you sent it'],
+    ['changes', 'Changes', 'What it changed in its code'],
+    ['files', 'Files', 'Its code and the files you sent it'],
     ['terminal', 'Assistant', `${agentName} itself, live: its own screen, where you can type to it directly`],
-    ['shell', 'Shell', 'A plain command line in its project folder, beside the assistant. Doesn’t disturb it.'],
+    ['shell', 'Shell', 'A plain command line in its code folder, beside the assistant. Doesn’t disturb it.'],
     ['monitor', 'Monitoring', 'Processor, memory, its model’s memory and effort, and the plan'],
   ];
   const offTab = (m) => modeOff(r, m);
@@ -2608,7 +2922,10 @@ function tabbar(r) {
   q.classList.add('in-bar');
   // Resources live in Monitoring; the bar keeps only a warning when its
   // model's memory is nearly full, since that needs acting on.
-  bar.append(backBtn(), who, st, el('div', 'fill'), ...(use?.classList.contains('full') ? [use] : []), find, q, seg, more, ...stepper());
+  // Opened from a run's page: the way back to it, beside the way to the list.
+  const fr = state.fromRun;
+  const toRun = fr && fr.key === r.key && fr.name === r.name ? backToRun(fr) : null;
+  bar.append(backBtn(), ...(toRun ? [toRun] : []), who, st, el('div', 'fill'), ...(use?.classList.contains('full') ? [use] : []), find, q, seg, more, ...stepper());
   return bar;
 }
 
@@ -2896,7 +3213,7 @@ function usagePill(r) {
 // a message: writing to it wakes it, or the button does.
 function asleepEl(r) {
   const n = el('div', 'resting');
-  n.append(el('span', '', `${helperName(r.name)} fell asleep after waiting a while, so it costs nothing now. Its project and conversation are kept. Writing to it wakes it up (about a minute).`));
+  n.append(el('span', '', `${helperName(r.name)} fell asleep after waiting a while, so it costs nothing now. Its code and conversation are kept. Writing to it wakes it up (about a minute).`));
   const b = el('button', 'btn small', 'Wake up');
   b.onclick = () => run(`${helperName(r.name)} is waking up`, () => App.Resume(targetOf(r.key), r.name), b, 'Waking…');
   n.append(b);
@@ -2915,7 +3232,7 @@ function helperMenu(r) {
   const items = [];
   items.push(['Rename…', '', () => renameDialog(r)]);
   const chans = state.channels[r.key];
-  if (chans && !chans.reason && (chans.channels || []).some((c) => !c.archived)) items.push(['Move to channel…', '', () => moveToChannelDialog(r)]);
+  if (chans && !chans.reason && (chans.channels || []).some((c) => !c.archived)) items.push(['Move to project…', '', () => moveToChannelDialog(r)]);
   if (!r.command) {
     if (r.paused) items.push(['Resume', '', () => run(`${helperName(r.name)} is waking up`, () => App.Resume(t, r.name))]);
     else if (r.asleep) items.push(['Wake up', '', () => run(`${helperName(r.name)} is waking up`, () => App.Resume(t, r.name))]);
@@ -2942,21 +3259,21 @@ function helperMenu(r) {
   return items;
 }
 
-// moveToChannelDialog picks a helper's home channel; its pod keeps running.
+// moveToChannelDialog picks a helper's own project; it keeps working.
 function moveToChannelDialog(r) {
   const t = targetOf(r.key);
   const d = $('#chan-dialog');
-  const form = el('form', 'chan-new');
+  const form = el('form', 'proj-form');
   form.append(el('h2', '', `Move ${helperName(r.name)}`));
   const sel = el('select');
   sel.name = 'channel';
   const live = (state.channels[r.key]?.channels || []).filter((c) => !c.archived);
-  sel.append(new Option('No channel (direct)', ''), ...live.map((c) => new Option('#' + c.name, c.name)));
-  // Its channel may be archived: keep it as the choice, not "direct".
-  if (r.channel && !live.some((c) => c.name === r.channel)) sel.append(new Option(`#${r.channel} (archived)`, r.channel));
+  sel.append(new Option('No project', ''), ...live.map((c) => new Option(c.name, c.name)));
+  // Its project may be archived: keep it as the choice, not "none".
+  if (r.channel && !live.some((c) => c.name === r.channel)) sel.append(new Option(`${r.channel} (archived)`, r.channel));
   sel.value = r.channel || '';
   const l = el('label', 'field');
-  l.append('Channel', sel);
+  l.append('Project', sel);
   const go = el('button', 'btn small primary', 'Move');
   go.type = 'submit';
   form.append(l, el('p', 'hint', 'Only where it’s listed changes; the helper keeps working.'), gsRow(go, gsBtn('Cancel', () => dismiss(d))));
@@ -2966,7 +3283,7 @@ function moveToChannelDialog(r) {
     try {
       await App.SetHelperChannel(t, r.name, sel.value);
       d.close();
-      toast(sel.value ? `${helperName(r.name)} moved to #${sel.value}` : `${helperName(r.name)} is a direct helper now`);
+      toast(sel.value ? `${helperName(r.name)} moved to ${sel.value}` : `${helperName(r.name)} is in no project now`);
       await askFleet(t);
       await loadChannels(t);
     } catch (err) { toast(friendly(err), true); go.disabled = false; }
@@ -3429,22 +3746,24 @@ function stuckEl(r) {
     gardenHealth({ target: t }).then((h) => { if (h.gs && selectedRow()?.name === r.name) { $('#pane-body').dataset.for = ''; renderPane(); } });
   }
   const eg = hh?.gs?.egress;
-  // The sites turned away around the same time as the newest one: older
-  // refusals are most likely some other helper's.
-  const fresh = eg?.mode === 'allowlist'
-    ? (hh.gs.refused || []).filter((x) => !x.lookup && !allowedBy(eg.hosts, x.host) && !dismissedRefusal(t, x))
-    : [];
-  const newest = Math.max(0, ...fresh.map((x) => Date.parse(x.last) || 0));
-  const hosts = fresh.filter((x) => newest - (Date.parse(x.last) || 0) < 10 * 60 * 1000).slice(0, 3).map((x) => x.host);
+  const hosts = freshRefusals(r.key);
   const acts = el('div', 'opts');
   if (hosts.length) {
     box.append(el('p', 'hint', hosts.length === 1
       ? `${gardenName(t)} turned away ${hosts[0]} lately. If ${helperName(r.name)} needs it, allow it and start again.`
       : `${gardenName(t)} turned away these sites lately: ${hosts.join(', ')}. Allow the ones ${helperName(r.name)} needs, then start again.`));
-    for (const h of hosts) {
+    // A site that isn't one plain name is listed, not offered.
+    const wide = hosts.filter((h) => !plainHost(h));
+    if (wide.length) {
+      const p = el('p', 'hint');
+      wide.forEach((h, i) => p.append(i ? ', ' : '', el('span', 'tech', h)));
+      p.append(`: ${NOT_PLAIN}`);
+      box.append(p);
+    }
+    for (const h of hosts.filter(plainHost)) {
       const b = el('button', 'btn small', `Allow ${h}`);
       b.onclick = () => run(`${h} allowed: helpers reach it within a minute or two`, async () => {
-        await App.AllowHost(t, h);
+        await App.AllowSite(t, h);
         delete state.health[r.key];
         $('#pane-body').dataset.for = '';
       }, b, 'Allowing…');
@@ -3462,6 +3781,61 @@ function stuckEl(r) {
   }
   box.append(acts);
   return box;
+}
+
+// plainHost: h is one ordinary site name, safe to allow in one click from
+// a refusal. Lowercase letters, digits and hyphens in dot-separated
+// labels; at least one dot; no empty label, no leading or trailing dot or
+// hyphen in a label; each label at most 63 characters; the last label
+// alphabetic, two letters or more (no bare top-level name, no IP
+// address); at most 253 characters. A leading dot (a whole domain and its
+// subdomains), a wildcard, a port, a scheme, a user, brackets or spaces
+// all fail. The Go side's plainHost (allowsite.go), behind App.AllowSite,
+// is the same rule: keep the two in step.
+function plainHost(h) {
+  if (typeof h !== 'string' || !h || h.length > 253) return false;
+  const labels = h.split('.');
+  return labels.length >= 2 && labels.every((l) => l.length <= 63 && /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(l)) && /^[a-z]{2,}$/.test(labels[labels.length - 1]);
+}
+// A refused site that isn't one plain name is shown, with this, and no
+// button: allowing it would open more than the one site.
+const NOT_PLAIN = 'This would open more than one site; add it by hand under Internet if you mean to.';
+
+// signInNeeds lays out the sites a sign-in needs, as the greenhouse's own
+// error named them: plain ones listed, any wider one shown with NOT_PLAIN.
+// wide: some are wider, so nothing is offered in one click (signing in
+// would only be refused again).
+function signInNeeds(hosts) {
+  const plain = hosts.filter(plainHost), wide = hosts.filter((h) => !plainHost(h));
+  const els = [];
+  if (plain.length) {
+    const list = el('ul', 'hostlist');
+    for (const h of plain) { const li = el('li'); li.append(el('code', '', h)); list.append(li); }
+    els.push(list);
+  }
+  if (wide.length) {
+    const p = el('p', 'hint not-plain');
+    wide.forEach((h, i) => p.append(i ? ', ' : '', el('span', 'tech', h)));
+    p.append(`: ${NOT_PLAIN}`);
+    els.push(p);
+  }
+  return { els, wide: wide.length > 0 };
+}
+
+// freshRefusals are the sites greenhouse key turned away, not allowed or
+// put aside since, around the same time as the newest one (older refusals
+// are most likely some other helper's): at most three, once its settings
+// have been read and while it lets helpers reach only sites you allow.
+// all: every one of them, not only three.
+function freshRefusals(key, all = false) {
+  const t = targetOf(key);
+  const gs = state.health[key]?.gs;
+  const eg = gs?.egress;
+  if (!t || eg?.mode !== 'allowlist') return [];
+  const fresh = (gs.refused || []).filter((x) => !x.lookup && !allowedBy(eg.hosts, x.host) && !dismissedRefusal(t, x));
+  const newest = Math.max(0, ...fresh.map((x) => Date.parse(x.last) || 0));
+  const recent = fresh.filter((x) => newest - (Date.parse(x.last) || 0) < 10 * 60 * 1000);
+  return (all ? recent : recent.slice(0, 3)).map((x) => x.host);
 }
 
 // Restart on demand: a fresh container on today's helper image, for a
@@ -3607,7 +3981,7 @@ function runShortcut(id, arg, from) {
   const onHelper = () => {
     if (state.view !== 'helpers' || !selectedRow()) return false;
     if (state.focus === 'item') return true;
-    if (state.chanSel || state.macSel) return false;
+    if (state.macSel) return false;
     showItem();
     renderPane();
     return true;
@@ -3781,18 +4155,18 @@ const SLASH = {
     ['/model opus', 'Switch to Opus'],
     ['/effort high', 'Set how hard it thinks: low, medium, high, xhigh or max'],
     ['/review', 'Review the changes so far'],
-    ['/init', 'Write a CLAUDE.md that explains the project'],
+    ['/init', 'Write a CLAUDE.md that explains the code'],
   ],
   codex: [
     ['/compact', 'Shorten the conversation to free up room'],
     ['/new', 'Start a fresh conversation'],
     ['/review', 'Review the changes so far'],
-    ['/init', 'Write an AGENTS.md that explains the project'],
+    ['/init', 'Write an AGENTS.md that explains the code'],
   ],
   gemini: [
     ['/compress', 'Shorten the conversation to free up room'],
     ['/clear', 'Start a fresh conversation'],
-    ['/init', 'Write a GEMINI.md that explains the project'],
+    ['/init', 'Write a GEMINI.md that explains the code'],
   ],
 };
 
@@ -4138,7 +4512,7 @@ async function deleteGarden(g, f, btn) {
 // gets a warning; parameters the app doesn't know are shown as they are.
 const ACTION_LABELS = {
   exposePort: { title: (p) => `Open port ${p.port || '?'}`, fields: { port: 'Port', name: 'Name', pod: 'Where it runs', session: 'Helper' } },
-  createSession: { title: () => 'Start another helper', fields: { task: 'Task', repo: 'Project', image: 'Container image', cpu: 'CPUs', memory: 'Memory', user: 'Runs as user', name: 'Name' } },
+  createSession: { title: () => 'Start another helper', fields: { task: 'Task', repo: 'Code', image: 'Container image', cpu: 'CPUs', memory: 'Memory', user: 'Runs as user', name: 'Name' } },
   enableFeature: { title: (p) => `Turn on ${p.feature || 'a feature'}`, fields: { feature: 'Feature' } },
 };
 
@@ -4215,6 +4589,8 @@ function isDraft(m) { return m?.action?.type === 'sendRequest'; }
 // counts though its helper still shows as working (plantKind), so every
 // count (Dock, top bar, title, notifications) agrees with its row.
 function needsYou(r) { return (r.kind || plantKind(r)) === 'ask' || isDraft(r.question); }
+// rowNeedsYou is needsYou for a list row: a run row by its state.
+function rowNeedsYou(r) { return r.kind === 'run' ? !!r.needs : needsYou(r); }
 
 // loadRequests reads a greenhouse's requests: at most every 10 s in the
 // background (for the top bar's count), on every refresh while the Requests
@@ -4745,7 +5121,7 @@ function patchEl(p) {
    places: its project, what you sent it, and its outbox. Sign-ins and the
    assistant's own files sit beside them and aren't shown. */
 
-const FILE_ROOTS = [['repo', 'Project'], ['uploads', 'Sent to it'], ['outbox', 'Outbox']];
+const FILE_ROOTS = [['repo', 'Code'], ['uploads', 'Sent to it'], ['outbox', 'Outbox']];
 
 async function loadFiles(r, dir) {
   const f = state.files;
@@ -5000,7 +5376,7 @@ function deliverDialog(r) {
   ta.rows = 3;
   ta.placeholder = `What ${helperName(r.name)} found, or what to do next`;
   note.append('Note', ta);
-  const file = field('File from ' + helperName(r.name), 'file', { placeholder: 'notes/findings.md (in its project) or a full path' }, 'optional');
+  const file = field('File from ' + helperName(r.name), 'file', { placeholder: 'notes/findings.md (in its code) or a full path' }, 'optional');
   const send = el('button', 'btn primary', 'Send');
   send.type = 'submit';
   form.append(to, note, file, el('p', 'hint', 'The file is copied into the other helper’s uploads folder, and it’s told where. Up to 25 MB.'),
@@ -5048,7 +5424,7 @@ function copiedList(c) {
   if (c.unknown) {
     box.append(el('p', '', 'The copy finished, but its contents couldn’t be read back. Open Files to look.'));
   } else if (!c.files && !(c.entries || []).length) {
-    box.append(el('p', '', 'The project folder was empty.'));
+    box.append(el('p', '', 'The code folder was empty.'));
   } else {
     let line = `${plural(c.files, 'file')}, ${bytesLabel(c.bytes)}`;
     if (c.git) line += c.branch ? ` · git, on ${c.branch}` : ' · git history';
@@ -5123,7 +5499,7 @@ function copyDialog(r) {
   const go = el('button', 'btn primary', 'Copy');
   go.type = 'submit';
   form.append(to,
-    el('p', 'hint', `A new helper there gets ${helperName(r.name)}’s project (uncommitted changes included) and conversation, and carries on where it left off, with that greenhouse’s sign-ins. ${helperName(r.name)} is paused, not removed: remove it once you’re happy. You’ll see what arrived above the new helper’s conversation.`),
+    el('p', 'hint', `A new helper there gets ${helperName(r.name)}’s code (uncommitted changes included) and conversation, and carries on where it left off, with that greenhouse’s sign-ins. ${helperName(r.name)} is paused, not removed: remove it once you’re happy. You’ll see what arrived above the new helper’s conversation.`),
     actionsRow(wbtn('Cancel', 'ghost', () => dismiss($('#wizard'))), go));
   form.onsubmit = async (e) => {
     e.preventDefault();
@@ -5398,6 +5774,7 @@ async function gardenHealth(g) {
 // openGarden opens greenhouse t's page on one of its tabs. From anywhere
 // but another greenhouse's page it records where you were, for its Back.
 function openGarden(t, tab = 'overview') {
+  if (!GARDEN_TABS.some(([id]) => id === tab)) tab = 'overview';
   if (state.view !== 'gardens' || !state.garden) markFrom();
   state.garden = keyOf(t);
   state.gardenTab = tab;
@@ -5641,8 +6018,10 @@ function readAgo(at) {
   return s < 5 ? 'Read just now' : s < 60 ? `Read ${s} s ago` : `Read ${Math.floor(s / 60)} min ago`;
 }
 setInterval(() => {
-  const r = document.getElementById('gp-read');
-  if (r?.dataset.at) r.textContent = readAgo(Number(r.dataset.at));
+  for (const id of ['gp-read', 'list-read']) {
+    const r = document.getElementById(id);
+    if (r?.dataset.at) r.textContent = readAgo(Number(r.dataset.at));
+  }
 }, 1000);
 
 // gpBar is a greenhouse page's one sub-bar. at is when what the page
@@ -5760,11 +6139,6 @@ async function renderGardenPage(g) {
     acts.push(del);
     n.append(gsRow(...acts));
     body.append(n);
-    draw(gs);
-    return;
-  }
-  if (tab === 'runs') {
-    body.append(runsTab(t));
     draw(gs);
     return;
   }
@@ -6008,7 +6382,7 @@ const EGRESS = {
 
 /* Garden settings: tabs on the garden's own page */
 
-const GARDEN_TABS = [['overview', 'Overview'], ['runs', 'Runs'], ['people', 'People'], ['assistants', 'Sign-ins'], ['internet', 'Internet'], ['advanced', 'Advanced']];
+const GARDEN_TABS = [['overview', 'Overview'], ['people', 'People'], ['assistants', 'Sign-ins'], ['internet', 'Internet'], ['advanced', 'Advanced']];
 
 // gardenSettings opens a garden's page on one of its settings tabs.
 function gardenSettings(t, tab = 'assistants') {
@@ -6237,7 +6611,7 @@ function assistCard(t, agent, gs, mac) {
     const w = el('div', 'as-warn');
     const say = el('span', '', missing.length === 1 ? `Needs ${missing[0]}, which this greenhouse doesn’t allow yet.` : `Needs ${missing.length} sites this greenhouse doesn’t allow yet.`);
     say.title = missing.join('\n');
-    w.append(say, gsBtn(missing.length === 1 ? 'Allow it' : 'Allow them', gsAct(t, async () => { for (const h of missing) await App.AllowHost(t, h); }, 'Allowed: live in a minute or two')));
+    w.append(say, gsBtn(missing.length === 1 ? 'Allow it' : 'Allow them', gsAct(t, async () => { for (const h of missing) await App.AllowSite(t, h); }, 'Allowed: live in a minute or two')));
     card.append(w);
   }
 
@@ -6250,12 +6624,11 @@ function assistCard(t, agent, gs, mac) {
     return card;
   }
   if (ui?.mode === 'allow') {
-    const list = el('ul', 'hostlist');
-    for (const h of ui.hosts) list.append(el('li', '', el('code', '', h)));
-    card.append(el('p', '', 'Signing in needs these sites, which this greenhouse doesn’t allow yet:'), list,
-      el('p', 'hint', `${a.name} helpers need them too. The change takes about a minute to reach the greenhouse.`),
-      gsRow(gsBtn('Allow and sign in', async () => {
-        try { for (const h of ui.hosts) await App.AllowHost(t, h); } catch (e) { toast(friendly(e), true); return; }
+    const need = signInNeeds(ui.hosts);
+    card.append(el('p', '', 'Signing in needs these sites, which this greenhouse doesn’t allow yet:'), ...need.els,
+      need.wide ? '' : el('p', 'hint', `${a.name} helpers need them too. The change takes about a minute to reach the greenhouse.`),
+      gsRow(need.wide ? null : gsBtn('Allow and sign in', async () => {
+        try { for (const h of ui.hosts) await App.AllowSite(t, h); } catch (e) { toast(friendly(e), true); return; }
         signInHere(t, agent);
       }, 'btn small primary'), gsBtn('Cancel', () => setAssistUI(t, agent, null))));
     return card;
@@ -6459,10 +6832,12 @@ function internetTab(t, gs) {
     for (const r of refused.slice(0, 20)) {
       const li = el('li');
       const what = el('div');
-      what.append(el('b', '', r.host), el('span', 'hint', `${r.count}× · last ${clock(r.last)}${r.lookup ? ' · looked up, not connected: allowing it may not help' : ''}`));
+      const plain = plainHost(r.host);
+      what.append(el('b', plain ? '' : 'tech', r.host), el('span', 'hint', `${r.count}× · last ${clock(r.last)}${r.lookup ? ' · looked up, not connected: allowing it may not help' : ''}`));
+      if (!plain) what.append(el('span', 'hint not-plain', NOT_PLAIN));
       const no = gsBtn('Dismiss', () => { dismissRefusal(t, r); toast(`${r.host} dismissed: it comes back only if a helper is turned away from it again`); renderGardens(); }, 'btn small ghost');
       no.title = 'Keep it blocked and take it off this list';
-      li.append(what, gsRow(gsBtn('Allow', gsAct(t, () => App.AllowHost(t, r.host), `${r.host} allowed`)), no));
+      li.append(what, plain ? gsRow(gsBtn('Allow', gsAct(t, () => App.AllowSite(t, r.host), `${r.host} allowed`)), no) : gsRow(no));
       rl.append(li);
     }
     right.append(rl, el('p', 'hint', 'A helper asking for a site nobody expected is worth a look before you allow it.'));
@@ -6602,8 +6977,9 @@ function setView(v) {
   renderTop();
   // Gardens and Settings are whole pages: no helper list beside them.
   if (v !== 'add') leaveAdd();
-  $('#app').classList.toggle('gardens', v === 'gardens' || v === 'settings' || v === 'map' || v === 'requests' || v === 'add');
+  $('#app').classList.toggle('gardens', v === 'gardens' || v === 'settings' || v === 'map' || v === 'requests' || v === 'add' || v === 'project');
   $('#gardens-view').hidden = v !== 'gardens';
+  $('#project-view').hidden = v !== 'project';
   $('#add-view').hidden = v !== 'add';
   $('#map-view').hidden = v !== 'map';
   $('#requests-view').hidden = v !== 'requests';
@@ -6611,7 +6987,7 @@ function setView(v) {
   // Each section button marks its own view; a greenhouse's page marks
   // the sliders button beside the switcher (renderTop), nothing here.
   for (const b of document.querySelectorAll('.top-btn[data-view]')) b.setAttribute('aria-current', String(b.dataset.view === v));
-  if (v === 'gardens') { closeTerminal(); renderGardens(); } else if (v === 'map') { closeTerminal(); renderMap(); } else if (v === 'requests') { closeTerminal(); renderRequests(); for (const t of state.targets) loadRequests(t, true); } else if (v === 'settings') { closeTerminal(); renderSettings(); } else if (v === 'add') { closeTerminal(); renderAdd(); } else { renderPane(); }
+  if (v === 'gardens') { closeTerminal(); renderGardens(); } else if (v === 'map') { closeTerminal(); renderMap(); } else if (v === 'requests') { closeTerminal(); renderRequests(); for (const t of state.targets) loadRequests(t, true); } else if (v === 'settings') { closeTerminal(); renderSettings(); } else if (v === 'add') { closeTerminal(); renderAdd(); } else if (v === 'project') { closeTerminal(); renderProject(); } else { renderPane(); }
 }
 for (const b of document.querySelectorAll('.top-btn[data-view]')) {
   b.onclick = () => { state.from = null; state.garden = null; setView(b.dataset.view); if (b.dataset.view === 'helpers') showList(); };
@@ -6807,7 +7183,7 @@ async function renderSettings() {
 // renderBadge counts what needs you: the Helpers button for the
 // greenhouse on show, the Dock and the window title for all of them.
 function renderBadge() {
-  const n = allRows().filter(needsYou).length;
+  const n = state.targets.reduce((a, x) => a + needCount(keyOf(x)), 0);
   const here = needCount(keyOf(workspaceTarget() || {}));
   const b = $('#helpers-badge');
   b.hidden = !here;
@@ -6884,7 +7260,7 @@ async function readRuns(key, t) {
 }
 
 // watchRuns rereads, every half minute, the greenhouses with a run still
-// voting, so its decision notifies even when the Runs tab is closed.
+// voting, so its decision notifies even when its greenhouse isn't on show.
 function watchRuns() {
   for (const t of state.targets) {
     const key = keyOf(t);
@@ -6901,86 +7277,266 @@ function voteWords(r) {
   return `${r.votes?.[r.decision] || 0} of ${n}, quorum ${r.quorum}`;
 }
 
-function runsTab(t) {
+// The list reads the runs of the greenhouse on show at most every 5 s
+// (wantRuns), one read at a time; rereadRuns reads them now. Either way
+// the list, and the run's page if one is open, follow.
+const RUNS_EVERY = 5000;
+function wantRuns(t) {
+  const r = state.runs[keyOf(t)];
+  if (r?.reading || (r && Date.now() - r.at < RUNS_EVERY)) return;
+  rereadRuns(t);
+}
+function rereadRuns(t) {
   const key = keyOf(t);
-  const box = el('div', 'runs');
-  const head = el('section', 'gp-sec runs-head');
-  const [rq, rslot] = tip('runs');
-  const rh = el('h2', '', 'Runs');
-  rh.append(rq);
-  head.append(rh, rslot,
-    el('p', '', 'A run puts one question or pull request to several assistants, and teammates if you add them. Each votes on its own and the run counts the votes.'));
-  const acts = el('div', 'gs-acts');
-  const nb = gsBtn('New run', () => openRun(t), 'btn small primary');
-  acts.append(nb);
-  head.append(acts);
-  box.append(head);
-  const list = el('div', 'runs-list');
-  list.id = 'runs-list';
-  box.append(list);
-  fillRuns(list, key, t);
-  return box;
+  const r = state.runs[key];
+  state.runs[key] = { ...(r || {}), reading: true, at: r?.at || 0 };
+  return readRuns(key, t).finally(() => {
+    if (state.runs[key]) state.runs[key].reading = false;
+    renderList();
+    if (state.view === 'helpers' && state.runSel?.key === key) renderPane();
+  });
 }
 
-async function fillRuns(list, key, t) {
-  let r = state.runs[key];
-  if (r) drawRuns(list, key, t, r);
-  else list.append(pageLoading('Reading runs…'));
-  if (!r || Date.now() - r.at > 4000) {
-    r = await readRuns(key, t);
-    if (list.isConnected) drawRuns(list, key, t, r);
+// listRuns are greenhouse key's runs as last read: none before the first
+// read, and a read that failed keeps the ones read before it.
+const listRuns = (key) => state.runs[key]?.list || [];
+
+// runMembers are the helpers that lead or sit in one of greenhouse key's
+// runs, by name: the list shows their run in their place.
+function runMembers(key) {
+  const out = new Set();
+  for (const run of listRuns(key)) {
+    out.add(run.lead);
+    for (const s of run.seats || []) if (!s.human) out.add(s.name);
   }
+  return out;
 }
 
-function refreshRuns(key) {
-  const list = document.getElementById('runs-list');
-  const t = state.targets.find((x) => keyOf(x) === key);
-  if (list && t) fillRuns(list, key, t);
+const runName = (run) => run.title || run.playbook;
+const runOptions = (run) => (run.options?.length ? run.options : Object.keys(run.votes || {}));
+const votedCount = (run) => (run.seats || []).filter((s) => s.state === 'voted').length;
+function runStatus(run) {
+  if (run.decided) return { text: `Decided: ${run.decision}`, cls: 'ok' };
+  if (run.open) return { text: `Voting · ${left(run.deadline)}`, cls: 'live' };
+  return { text: 'No decision', cls: 'off' };
 }
 
-function drawRuns(list, key, t, r) {
+// runState is how a run stands for you, taking the most urgent state of
+// its lead and seats (they have no rows of their own to say so), open or
+// finished: one of them asks you (a question, a draft, a permission
+// prompt): needs; else one of them is stuck: stuck; else, while it
+// votes, a teammate's seat waits: waits (grey, not counted as needing
+// you). why says it in words, who names the helper.
+// except leaves one helper out (the seat you are on).
+function runState(run, byName, except = '') {
+  const members = [run.lead, ...(run.seats || []).filter((s) => !s.human).map((s) => s.name)]
+    .filter((n) => n !== except && byName.has(n)).map((n) => ({ ...byName.get(n), kind: plantKind(byName.get(n)) }));
+  const role = (r) => (r.name === run.lead ? 'the lead' : 'a seat');
+  const asks = members.find(needsYou);
+  if (asks) return { needs: true, why: `${role(asks)} asks you`, who: asks.name };
+  const stuck = members.find((r) => r.kind === 'fail');
+  if (stuck) return { stuck: true, why: `${role(stuck)} is stuck`, who: stuck.name };
+  // A teammate's seat is theirs to answer, not yours: said, in grey.
+  if (run.open && (run.seats || []).some((s) => s.human && s.state === 'pending')) return { waits: true, why: 'waiting on a teammate', who: '' };
+  return {};
+}
+const fleetByName = (key) => new Map((state.fleets[key]?.rows || []).map((r) => [r.name, r]));
+function runNeedsYou(key, lead, except = '') {
+  const run = listRuns(key).find((x) => x.lead === lead);
+  return !!run && !!runState(run, fleetByName(key), except).needs;
+}
+
+// runRows are greenhouse key's runs as rows for sortRows: kind run, named
+// by the lead, in the lead's project, as old as the run, standing as its
+// most urgent member does.
+function runRows(key, byName) {
+  return listRuns(key).map((run) => ({
+    key, name: run.lead, kind: 'run', run, ...runState(run, byName),
+    channel: byName.has(run.lead) ? projectOf(byName.get(run.lead), byName) : '', age: ago(run.startedAt),
+  }));
+}
+
+// needCount is how many things in greenhouse key need you, each once: a
+// helper, or a run (however many of its lead and seats ask).
+function needCount(key) {
+  const rows = state.fleets[key]?.rows || [];
+  const byName = new Map(rows.map((r) => [r.name, r]));
+  const members = runMembers(key);
+  return rows.filter((r) => !members.has(r.name) && needsYou(r)).length + runRows(key, byName).filter((r) => r.needs).length;
+}
+
+// The run mark: a lead with seats around it, as the map draws a run.
+function runMark(size = 14) {
+  const m = el('span', 'run-mark');
+  m.innerHTML = `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="13" r="3"/><circle cx="12" cy="3.8" r="1.8"/><circle cx="4" cy="18.6" r="1.8"/><circle cx="20" cy="18.6" r="1.8"/><path d="M12 5.6V10M5.6 17.6l3.8-2.6M18.4 17.6l-3.8-2.6"/></svg>`;
+  return m;
+}
+
+// voteBar is a run's votes in a row: each option's share of the seats in
+// its colour, and the quorum line.
+function voteBar(run) {
+  const opts = runOptions(run);
+  const total = (run.seats || []).length || 1;
+  const bar = el('span', 'run-vote');
+  bar.setAttribute('aria-hidden', 'true');
+  opts.forEach((o, i) => {
+    const n = run.votes?.[o] || 0;
+    if (!n) return;
+    const seg = el('span', `run-vote-seg o${i % 4}`);
+    seg.style.width = `${(n / total) * 100}%`;
+    bar.append(seg);
+  });
+  const q = el('span', 'run-vote-q');
+  q.style.left = `${Math.min(run.quorum / total, 1) * 100}%`;
+  bar.append(q);
+  return bar;
+}
+
+// The assistant a seat runs, from the name the run gives it.
+const seatAgent = (s) => (/codex/i.test(s.who) ? 'codex' : /gemini/i.test(s.who) ? 'gemini' : 'claude');
+
+// runRowEl is a run's row of the table: its mark, name and seats; the
+// vote and how many have voted; its assistants; how it stands and its
+// question. A click (or Enter) opens the run's page. No buttons.
+function runRowEl(r, { project = '' } = {}) {
+  const run = r.run;
+  const b = el('div', 'row run' + (r.needs ? ' needs' : ''));
+  b.setAttribute('role', 'row');
+  b.tabIndex = 0;
+  b.dataset.run = `${r.key}/${run.lead}`;
+  b.dataset.kind = 'run';
+  b.setAttribute('aria-current', String(state.runSel?.key === r.key && state.runSel?.lead === run.lead));
+  if (r.stuck) b.dataset.kind = 'run-fail';
+  const cell = (cls, text) => { const c = el('div', cls, text); c.setAttribute('role', 'cell'); return c; };
+  const seats = (run.seats || []).length;
+  const name = cell('c-name');
+  const rn = el('span', 'rn', runName(run));
+  rn.title = runName(run);
+  name.append(runMark(), rn, el('span', 'run-sub', `run · ${seats} seat${seats === 1 ? '' : 's'}`));
+  const st = cell('c-state');
+  const voted = votedCount(run);
+  const votes = `${voted} of ${seats} seats have voted; ${run.quorum} votes decide`;
+  // One of its helpers asks you or is stuck: that, in words, before the vote.
+  if (r.needs || r.stuck) {
+    const kind = r.needs ? 'ask' : 'fail';
+    st.append(glyph(kind, 14), el('span', `st st-${kind}`, r.why));
+    st.title = `${cap(r.why)}${r.who ? ` (${helperName(r.who)})` : ''}. ${votes}`;
+  } else if (r.waits) {
+    st.append(glyph('wait', 14), el('span', 'st st-wait', r.why));
+    st.title = `A teammate’s seat is waiting for an answer. ${votes}`;
+  } else {
+    st.append(voteBar(run), el('span', 'run-count', `${voted} of ${seats}`));
+    st.title = votes;
+  }
+  const ag = cell('c-agent');
+  for (const a of [...new Set((run.seats || []).filter((s) => !s.human).map(seatAgent))]) ag.append(agentMark(a));
+  const status = runStatus(run);
+  const detail = `${status.text} · ${run.inputKind === 'pr' ? `on ${run.input}` : run.input}`;
+  const latest = cell('c-latest');
+  const lt = el('span', 'latest', detail);
+  lt.title = detail;
+  latest.append(lt);
+  b.append(name, st, cell('c-project', project), ag, latest, cell('c-when', r.age));
+  b.onclick = () => showRun(r.key, run.lead);
+  b.onkeydown = (e) => {
+    if (e.target !== b || e.metaKey || e.altKey || e.ctrlKey || (e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault();
+    showRun(r.key, run.lead);
+  };
+  return b;
+}
+
+// showRun fills the window with a run, where a helper would be: from its
+// row, previous and next, the map, or back from one of its seats.
+function showRun(key, lead) {
+  if (state.view !== 'helpers') { state.garden = null; setView('helpers'); }
+  closeTerminal();
+  showItem();
+  state.sel = null;
+  state.macSel = null;
+  state.fromRun = null;
+  state.runSel = { key, lead };
+  if (key !== keyOf(workspaceTarget() || {})) pickWorkspace(targetOf(key) || workspaceTarget());
+  const t = targetOf(key);
+  if (t) wantRuns(t);
+  renderList();
+  renderPane();
+}
+
+// openSeat opens a helper of the run (a seat, or its lead) with a way
+// back to the run.
+function openSeat(key, lead, name) {
+  state.fromRun = { key, lead, name };
+  select(key, name);
+}
+
+// renderRunPane draws the open run: its sub-bar (back to the list, the
+// run's mark, name and state, its place in the list) and its page.
+function renderRunPane(body) {
+  const { key, lead } = state.runSel;
+  const t = targetOf(key);
+  const got = state.runs[key];
+  const run = (got?.list || []).find((x) => x.lead === lead);
+  // A read that answered without it: the run has gone (its lead was
+  // deleted). The list is the page again.
+  if (!t || (!run && got?.list && !got.err && !got.reading)) {
+    state.runSel = null;
+    body.dataset.for = '';
+    body.replaceChildren();
+    if (state.focus === 'item') showList();
+    renderList();
+    return;
+  }
+  const id = `run:${key}/${lead}`;
+  // Drawn again only when what it shows has changed, so the keyboard stays
+  // where it is (and what you read stays put) through the refreshes.
+  const rows = state.fleets[key]?.rows || [];
+  const sig = JSON.stringify([run || null, run ? '' : got?.err || '', run && runStatus(run).text, gardenName(t),
+    rows.filter((r) => r.name === lead || run?.seats?.some((s) => s.name === r.name)).map((r) => `${r.name}:${needsYou(r) ? 1 : 0}:${plantKind(r)}`).sort(),
+    listRuns(key).filter((x) => x.over && !x.cleaned).length,
+    listPlace(), listOrder.length, othersNeedingYou().length]);
+  if (body.dataset.for === id && body.dataset.sig === sig && body.querySelector('#run-page')) return;
+  body.dataset.sig = sig;
+  const keep = body.dataset.for === id ? body.querySelector('#run-page')?.scrollTop : null;
+  body.dataset.for = id;
+  body.dataset.kind = 'run';
+  const bar = el('div', 'tabbar run-tabbar');
+  const who = el('div', 'who');
+  const nm = el('span', 'who-name', run ? runName(run) : helperName(lead));
+  who.append(runMark(16), nm, el('span', 'where', `· ${gardenName(t)}`));
+  const st = run ? runStatus(run) : null;
+  bar.append(backBtn(), who, st ? el('span', `pill run-pill ${st.cls}`, st.text) : '', el('div', 'fill'), ...stepper());
+  const page = el('div', 'run-page');
+  page.id = 'run-page';
+  const col = el('div', 'run-col');
+  if (run) col.append(...runPage(key, t, run));
+  else if (got?.err) col.append(el('p', 'hint warn', `Couldn’t read the runs: ${got.err}`), gsRow(gsBtn('Try again', () => rereadRuns(t))));
+  else col.append(pageLoading('Reading the run…'));
+  page.append(col);
+  body.replaceChildren(bar, page);
+  if (keep != null) page.scrollTop = keep;
+}
+
+// runPage is a run's page: what a run is, its question, the votes against
+// the quorum, a tile per seat (the lead's first), the lead's summary, and
+// what you can do.
+function runPage(key, t, run) {
   const out = [];
-  if (r.err) out.push(el('div', 'gv-note', `Couldn’t read the runs: ${r.err}`));
-  const runs = r.list || [];
-  if (!runs.length && !r.err) out.push(el('p', 'runs-empty', 'No runs here yet. Start one with New run.'));
-  const done = runs.filter((x) => x.over && !x.cleaned);
-  if (done.length) {
-    const row = el('div', 'runs-clean');
-    row.append(el('span', '', `${done.length === 1 ? 'A finished run still holds' : `${done.length} finished runs still hold`} its seats.`),
-      gsBtn('Clean up', async (e) => {
-        e.target.disabled = true;
-        try { const gone = await App.CleanRuns(t); toast(gone?.length ? `Deleted ${gone.length} finished ${gone.length === 1 ? 'seat' : 'seats'}; the counts are kept` : 'Nothing to clean'); } catch (err) { toast(friendly(err), true); }
-        await readRuns(key, t);
-        refreshRuns(key);
-      }));
-    out.push(row);
-  }
-  for (const run of runs) out.push(runCard(key, run));
-  list.replaceChildren(...out);
-}
+  const byName = new Map((state.fleets[key]?.rows || []).map((r) => [r.name, r]));
+  const [rq, rslot] = tip('runs');
+  const what = el('p', 'run-what', 'A run puts one question to several assistants: each seat votes on its own, and enough matching votes decide.');
+  what.append(rq);
+  out.push(what, rslot);
+  out.push(el('p', 'run-kind', run.inputKind === 'pr' ? 'Pull request' : 'Question'), el('h2', 'run-q', run.input));
 
-// runCard draws a run as its table: one tile per seat, coloured by its
-// vote, and a bar per option filling toward the quorum line.
-function runCard(key, run) {
-  const card = el('article', 'run');
-  const top = el('div', 'run-top');
-  const name = el('div', 'run-name');
-  name.append(el('b', '', run.title || run.playbook), el('span', '', run.inputKind === 'pr' ? `on ${run.input}` : run.input));
-  let status, cls;
-  if (run.decided) { status = `Decided: ${run.decision}`; cls = 'ok'; }
-  else if (run.open) { status = `Voting · ${left(run.deadline)}`; cls = 'live'; }
-  else { status = 'No decision'; cls = 'off'; }
-  top.append(name, el('span', `pill run-pill ${cls}`, status));
-  card.append(top);
-
-  const opts = run.options?.length ? run.options : Object.keys(run.votes || {});
+  const opts = runOptions(run);
   const total = (run.seats || []).length || 1;
   const bars = el('div', 'run-bars');
-  for (const o of opts) {
+  opts.forEach((o, i) => {
     const n = run.votes?.[o] || 0;
     const b = el('div', 'run-bar' + (run.decided && run.decision === o ? ' won' : ''));
     const track = el('div', 'run-track');
-    const fill = el('div', `run-fill o${opts.indexOf(o) % 4}`);
+    const fill = el('div', `run-fill o${i % 4}`);
     fill.style.width = `${(n / total) * 100}%`;
     const q = el('div', 'run-quorum');
     q.style.left = `${Math.min(run.quorum / total, 1) * 100}%`;
@@ -6988,30 +7544,82 @@ function runCard(key, run) {
     track.append(fill, q);
     b.append(el('span', 'run-opt', o), track, el('span', 'run-n', String(n)));
     bars.append(b);
-  }
-  card.append(bars, el('p', 'hint', `Needs ${run.quorum} of ${total} votes to decide.`));
+  });
+  out.push(bars, el('p', 'hint', `${votedCount(run)} of ${total} seats have voted. ${run.quorum} votes for one answer decide.`));
 
+  // What makes its row amber (or stuck), said above the tiles: the tile
+  // it names is marked, one click away.
+  const why = runState(run, byName);
+  if (why.who) {
+    const whom = why.who === run.lead ? 'The lead' : `${(run.seats || []).find((s) => s.name === why.who)?.who || helperName(why.who)}’s seat`;
+    out.push(el('p', `run-needs ${why.needs ? 'ask' : 'fail'}`, why.needs ? `${whom} asks you: open its tile to answer.` : `${whom} is stuck: open its tile to see why.`));
+  } else if (why.waits) out.push(el('p', 'run-needs wait', 'A teammate’s seat is waiting for an answer.'));
   const seats = el('div', 'run-seats');
-  for (const s of run.seats || []) {
-    const voted = s.state === 'voted';
-    const c = el('div', `run-seat ${voted ? `o${Math.max(0, opts.indexOf(s.decision)) % 4}` : 's-' + s.state.replace(/\s+/g, '-')}`);
-    c.title = [s.role, s.state, voted && !s.human ? `confidence ${s.confidence}, ${s.findings} findings` : '', s.by ? `by ${s.by}` : ''].filter(Boolean).join(' · ');
-    c.append(el('b', '', s.human ? (s.by ? `Teammate ${s.by}` : 'Teammate') : s.who), el('span', '', voted ? s.decision : s.state));
-    seats.append(c);
-  }
-  card.append(seats);
+  seats.append(seatTile(key, run, { name: run.lead, lead: true }, byName));
+  for (const s of run.seats || []) seats.append(seatTile(key, run, s, byName));
+  out.push(seats);
 
   if (run.summary) {
-    const d = el('details', 'run-summary');
-    d.open = run.decided || !run.open;
-    d.append(el('summary', '', 'Lead’s summary'), el('p', '', run.summary));
-    card.append(d);
+    const sum = el('section', 'run-summary');
+    sum.append(el('h3', '', 'Lead’s summary'), el('p', '', run.summary));
+    out.push(sum);
   }
-  if (run.error) card.append(el('p', 'hint warn', run.error));
-  const acts = el('div', 'gs-acts');
-  acts.append(gsBtn('Open the lead', () => openHelper(key, run.lead)));
-  card.append(acts);
-  return card;
+  if (run.error) out.push(el('p', 'hint warn', run.error));
+  const open = gsBtn('Open the lead’s chat', () => openSeat(key, run.lead, run.lead));
+  if (!byName.has(run.lead)) { open.disabled = true; open.title = 'Its lead isn’t in the greenhouse any more'; }
+  // A finished run still holding its seats: delete them (each lead keeps
+  // the count and its conversation).
+  // Clean up deletes the seats of every finished run in the greenhouse,
+  // and says so: this run's alone only when it is the only one.
+  const held = listRuns(key).filter((x) => x.over && !x.cleaned);
+  const only = held.length === 1 && held[0].lead === run.lead;
+  const clean = run.over && held.length ? gsBtn(only ? 'Clean up this run’s seats' : `Clean up all finished runs’ seats (${held.length} run${held.length === 1 ? '' : 's'})`, () => cleanRuns(t, held.length)) : null;
+  if (clean) clean.title = `Delete the seats of ${only ? 'this finished run' : `the ${held.length} finished runs in this greenhouse`}; each run keeps its count and its lead`;
+  out.push(gsRow(open, clean));
+  return out;
+}
+
+// seatTile is one seat of a run (or its lead, marked): who, and how it
+// voted. A seat whose helper is in the greenhouse opens its chat; one
+// that isn't (not started, or removed) and a teammate's seat don't.
+function seatTile(key, run, s, byName) {
+  const opts = runOptions(run);
+  const voted = s.state === 'voted';
+  const there = !s.human && byName.has(s.name);
+  const cls = s.lead ? 'lead' : voted ? `o${Math.max(0, opts.indexOf(s.decision)) % 4}` : `s-${(s.state || '').replace(/\s+/g, '-')}`;
+  const tile = el(there ? 'button' : 'div', `run-seat ${cls}${there ? '' : ' off'}`);
+  const who = s.lead ? helperName(run.lead) : s.human ? (s.by ? `Teammate ${s.by}` : 'Teammate') : s.who;
+  tile.append(el('b', '', who), el('span', '', s.lead ? 'lead · counts the votes' : voted ? s.decision : s.state));
+  if (!there && !s.human) tile.append(el('em', 'seat-gone', 'not there'));
+  // A lead or seat that asks you or is stuck says so on its tile.
+  const row = there ? byName.get(s.name) : null;
+  const mark = row && (needsYou(row) ? 'asks' : plantKind(row) === 'fail' ? 'stuck' : '');
+  if (mark) {
+    tile.classList.add(mark);
+    tile.append(el('em', 'seat-flag', mark === 'asks' ? 'asks you' : 'stuck'));
+  }
+  const about = s.lead ? '' : [s.role, s.state, voted && !s.human ? `confidence ${s.confidence}, ${s.findings} findings` : '', s.by ? `by ${s.by}` : ''].filter(Boolean).join(' · ');
+  if (there) {
+    tile.type = 'button';
+    tile.title = [about, `Open ${s.lead ? 'the lead' : who}’s chat`].filter(Boolean).join('\n');
+    tile.onclick = () => openSeat(key, run.lead, s.name);
+  } else {
+    tile.title = [about, s.human ? 'A teammate’s seat: it is answered as a question, not by a helper'
+      : run.cleaned ? 'Its helper was deleted when the finished seats were cleaned up'
+        : 'No helper by this name in the greenhouse: it hasn’t started yet, or it was removed'].filter(Boolean).join('\n');
+  }
+  return tile;
+}
+
+// cleanRuns deletes the seats of greenhouse t's finished runs (runs of
+// them), says what it did, and reads the runs and helpers again.
+async function cleanRuns(t, runs) {
+  try {
+    const gone = await App.CleanRuns(t);
+    toast(gone?.length ? `Deleted ${gone.length} finished ${gone.length === 1 ? 'seat' : 'seats'} from ${runs} run${runs === 1 ? '' : 's'}; the counts are kept` : 'Nothing to clean');
+  } catch (err) { toast(friendly(err), true); }
+  await rereadRuns(t);
+  await askFleet(t);
 }
 
 function left(deadline) {
@@ -7106,7 +7714,9 @@ function runForm(t, redraw, done) {
       toast('Run started');
       runForms[key] = { books: st.books };
       done();
-      await readRuns(key, t);
+      // Its row takes the place of its lead and seats: the runs first.
+      await rereadRuns(t);
+      await askFleet(t);
       return;
     } catch (err) {
       st.starting = false; st.check = ''; st.checkErr = friendly(err);
@@ -7117,8 +7727,8 @@ function runForm(t, redraw, done) {
   return sec;
 }
 
-// The New run dialog: opened from any New menu or the Runs tab, so a run
-// starts wherever you are. After it starts, its greenhouse's Runs tab shows it.
+// The New run dialog: opened from any New menu, so a run starts wherever
+// you are. After it starts, its greenhouse's list shows it as a row.
 let runFor = null;
 function openRun(target) {
   const live = state.targets.filter((t) => !state.fleets[keyOf(t)]?.error);
@@ -7153,7 +7763,7 @@ function drawRun(loaded) {
   }
   box.append(runForm(t, drawRun, () => {
     d.close();
-    openGarden(t, 'runs');
+    goToList(t);
   }));
   $('#run-body').replaceChildren(box);
   // Playbooks just arrived: what they preselect isn't something typed.
@@ -7254,7 +7864,7 @@ function runStar(key, run) {
   const W = 220, H = 196, cx = W / 2, cy = 92, R = 64;
   const wrap = el('button', 'mv-star');
   wrap.title = `${run.title || run.playbook}: ${run.input}`;
-  wrap.onclick = () => { const t = targetOf(key); if (t) openGarden(t, 'runs'); };
+  wrap.onclick = () => { if (targetOf(key)) showRun(key, run.lead); };
   const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img', 'aria-label': `${run.title || run.playbook}, ${run.decided ? `decided ${run.decision}` : run.open ? 'voting' : 'no decision'}` });
   const opts = run.options?.length ? run.options : Object.keys(run.votes || {});
   const seats = run.seats || [];
@@ -7371,8 +7981,10 @@ function openNew(target, channel) {
   if (!live.length) { toast('Add a greenhouse first: that’s where helpers live.', true); return; }
   // One greenhouse: nothing to choose, so no field for it.
   $('#new-garden-row').hidden = live.length < 2;
-  const inPane = state.chanSel?.startsWith(sel.value + '#') ? state.chanSel.slice(sel.value.length + 1) : '';
-  channelOptions(channel ?? inPane);
+  // The project on show (its page, or its chip on the list) is the one picked.
+  const onShow = state.view === 'project' && state.projectSel?.key === sel.value ? state.projectSel.name
+    : sel.value === keyOf(workspaceTarget() || {}) ? state.project || '' : '';
+  channelOptions(channel ?? onShow);
   showWhere();
   sizeLimits();
   setSource('git');
@@ -7445,13 +8057,13 @@ function showWhere() {
   $('#new-where').hidden = $('#new-garden-row').hidden && $('#new-preset-row').hidden && $('#new-channel-row').hidden;
 }
 
-// channelOptions fills the New helper form's channel choice for the
-// picked greenhouse; no channels there, no field.
+// channelOptions fills the New helper form's project choice for the
+// picked greenhouse; no projects there, no field.
 function channelOptions(pick = '') {
   const key = $('#new-garden').value;
   const live = (state.channels[key]?.channels || []).filter((c) => !c.archived);
   const sel = $('#new-channel');
-  sel.replaceChildren(new Option('No channel', ''), ...live.map((c) => new Option('#' + c.name, c.name)));
+  sel.replaceChildren(new Option('No project', ''), ...live.map((c) => new Option(c.name, c.name)));
   sel.value = live.some((c) => c.name === pick) ? pick : '';
   $('#new-channel-row').hidden = !live.length;
 }
@@ -7870,15 +8482,18 @@ async function accountSignIn(t, agent, done, back) {
 // allowForSignIn explains that the garden's allowed sites block the
 // sign-in and offers to allow the hosts it needs.
 function allowForSignIn(t, agent, hosts, done, back) {
-  const list = el('ul', 'hostlist');
-  for (const h of hosts) list.append(el('li', '', el('code', '', h)));
-  wizard(el('h2', '', 'Allow the sign-in'),
-    el('p', 'lead', `${gardenName(t)} only lets helpers reach sites you allow. Signing in with ${SIGN_IN[agent].account} needs:`), list,
-    el('p', 'hint', 'Helpers need these too once they’re signed in. The change takes about a minute to reach the greenhouse.'),
-    actionsRow(wbtn('Back', 'ghost', back), wbtn('Allow and sign in', 'primary', async () => {
-      try { for (const h of hosts) await App.AllowHost(t, h); } catch (e) { toast(friendly(e), true); return; }
+  const need = signInNeeds(hosts);
+  const acts = actionsRow(wbtn('Back', 'ghost', back));
+  if (!need.wide) {
+    acts.append(wbtn('Allow and sign in', 'primary', async () => {
+      try { for (const h of hosts) await App.AllowSite(t, h); } catch (e) { toast(friendly(e), true); return; }
       accountSignIn(t, agent, done, back);
-    })));
+    }));
+  }
+  wizard(el('h2', '', 'Allow the sign-in'),
+    el('p', 'lead', `${gardenName(t)} only lets helpers reach sites you allow. Signing in with ${SIGN_IN[agent].account} needs:`), ...need.els,
+    need.wide ? '' : el('p', 'hint', 'Helpers need these too once they’re signed in. The change takes about a minute to reach the greenhouse.'),
+    acts);
 }
 
 /* Add a greenhouse: a page under the top bar. Left, where it lives and

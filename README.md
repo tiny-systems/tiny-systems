@@ -40,18 +40,49 @@ it, and a thin line at the bottom.
   need you (click one to switch to it); and work that's under way, such
   as a copy or an update, with how long it has taken.
 
-- **Channels.** A greenhouse works like a Slack workspace. The list
-  shows the greenhouse picked in the top bar. **Channels** groups helpers by
-  project, each channel with a topic every helper started in it reads
-  first, and **Direct** lists helpers with no channel. A channel with a
-  helper that needs you is marked. Open a channel to edit its topic,
-  start a helper there (**New helper here**) or archive it; a helper's
-  **More** menu has **Move to channel…** (its work keeps running). A
+- **The helper list.** It shows the greenhouse picked in the top bar, as a
+  table: one row per helper, 32 pixels high, with **Name**, **State**,
+  **Project**, **Assistant**, **Latest** (what it last said) and **When**
+  (while searching, a **Greenhouse** column too). Rows are in order of what
+  needs you: questions for you first, then stuck helpers, runs, working,
+  finished, idle, and resting or asleep last; newest first within each,
+  and helpers a helper started sit indented under it. A row can answer the
+  one simple thing it needs without opening the helper: a short question's
+  options (up to four short ones), **Resume** for a resting helper, **Wake
+  up** for an asleep one, and **Allow** and the site's name for a stuck
+  helper whose error names one site its greenhouse turned away. A button in
+  a row never opens the helper; anything longer opens it with a click.
+- **Projects.** A project groups helpers around one piece of work. A row of
+  chips above the list picks what it shows: **All** with how many, then one
+  chip per project. **Brief**, beside the chip on show, opens the project's
+  page: its topic, its brief (every helper started in the project reads it
+  first), **New helper here** and **Archive** (nothing is deleted).
+  **+ Project** makes one; **Archived** lists archived ones to bring back.
+  A helper started by another helper is listed under its parent's project
+  when it has none of its own. A helper's **More** menu has **Move to
+  project…** (its work keeps running). The right end of the row has the
+  plan rings, how long ago the list was read and **Read again**. A
   greenhouse on an older runtime says to update it. See
-  [channels](https://tinysystems.dev/docs/channels/).
+  [projects](https://tinysystems.dev/docs/channels/).
+- **Runs.** A run puts one question or pull request to several assistants
+  at once (and teammates you add); each looks on its own and votes, and the
+  lead counts the votes. **New → New run** starts one. A run is one row in
+  the list: the run's title, its vote so far ("2 of 3"), its status
+  (voting and the time left, decided, or no decision), what it's deciding
+  and its project; the lead and seats have no rows of their own, and the
+  run takes the most urgent state among them (a seat that asks you
+  something makes the run row amber). A run waiting only on a teammate's
+  seat says "waiting on a teammate" in grey: that is theirs to answer, so
+  it isn't counted as needing you. Click the row for the run's page,
+  which fills the window: the question, the vote, a tile per seat (click
+  one for its chat, which has **‹ back to the run**), the lead's summary
+  and **Open the lead’s chat**. A finished run's page has **Clean up**,
+  which deletes the seats of every finished run in the greenhouse and
+  keeps the counts; its label says which ("Clean up this run’s seats", or
+  "Clean up all finished runs’ seats (2 runs)").
 
 - **One thing at a time.** The helper list fills the window. Opening a
-  helper (or a channel, or a conversation on this Mac) fills the window
+  helper (or a run, a project, or a conversation on this Mac) fills the window
   with it; **‹ Helpers**, Esc or ⌘[ goes back to the list where you were.
   Beside its tabs, an open helper shows its place in the list ("3 of 8"),
   previous and next (⌥⌘↑/↓), and **Next that needs you** (⌘J) with how
@@ -60,8 +91,8 @@ it, and a thin line at the bottom.
   helper's greenhouse stops answering, the helper stays open with a note
   and **Try again**.
 
-- **Help cards.** Each part of the app (Channels, Direct, a channel, a
-  helper's chat, Runs, Map, All greenhouses) has a **?** beside its name that
+- **Help cards.** Each part of the app (Projects, a project, a helper's
+  chat, a run, Map, All greenhouses) has a **?** beside its name that
   explains it in a few lines, with **Read more** for the docs. A part's
   card opens by itself the first time you see it, one at a time; **Got
   it** puts it away for good on this Mac. **Settings → Help → Show tips
@@ -71,7 +102,7 @@ it, and a thin line at the bottom.
   shows its state: working, needs you, finished, stuck, resting, asleep (a
   helper that waited 30 minutes for a message sleeps and costs nothing;
   writing to it wakes it in about a minute); the ones
-  that need you are listed first in each greenhouse. A helper goes by the
+  that need you are listed first. A helper goes by the
   name Claude Code gave its conversation (or the one set with `/rename`);
   **… → Rename…**, or a double-click on its name, gives it yours. **Chat**
   shows the whole conversation, read from the helper's own Claude Code or
@@ -116,15 +147,16 @@ it, and a thin line at the bottom.
   question right in the conversation, send a message, open **Assistant**
   to watch its own screen live and type to it (closing it leaves it
   running), let it rest, or remove it. **Changes** shows what it changed
-  in the project, file by file, and keeps itself current; **Files**
-  browses its project, the files you sent it and its outbox, tagging
+  in its code, file by file, and keeps itself current; **Files**
+  browses its code (**Code**), the files you sent it and its outbox, tagging
   what's uncommitted, what came with a copy and what it showed you, and
   opens or saves any file; **Shell** opens a plain command line on its
   files. A helper that stopped on an error says what to do in its chat:
   **Allow** the sites its greenhouse turned away around then, and **Start
   again** from scratch with the same files and conversation. Drop files on the conversation (or press the
   paper clip) to send them. When a helper asks permission to open a port
-  or start another helper, the card says exactly what Allow does.
+  or start another helper, the card says exactly what Allow does (the code
+  a new helper would work on shows as **Code**).
   Helpers a helper started sit under it. Message several helpers at once
   (finished and stopped ones are left out, and the window says so),
   pass a note or a file from one helper to another, start a helper from
@@ -133,12 +165,12 @@ it, and a thin line at the bottom.
   ones by their last few lines, with the assistant's mark, and opens the
   one you pick read-only with **Copy to greenhouse** under it), copy a helper to another greenhouse or back to
   this Mac (a card lists what arrived), and
-  export a conversation as Markdown. Save New helper choices (project,
+  export a conversation as Markdown. Save New helper choices (code,
   assistant, model, size, sandbox) as a **preset** and pick it next time.
   When a helper wants to show you something (a screenshot,
   a chart, a report) it appears in the conversation, images inline; the
-  file stays on the greenhouse until you open or save it. Every **New** button,
-  and the + beside a greenhouse's name, asks: a helper or a run of several
+  file stays on the greenhouse until you open or save it. Every **New** button
+  asks: a helper or a run of several
   (New run opens a window to pick a playbook and type the question; a playbook the greenhouse can't run yet is greyed out with the reason, and **Check** looks a pull request up with your git access before anything starts). A small mark beside each helper's
   name says which assistant runs it. **New helper** asks which assistant
   to run, Claude Code, Codex or Gemini, remembers the last one picked on each
@@ -189,7 +221,7 @@ it, and a thin line at the bottom.
   assistant's own screen, a shell and **Monitoring** open from **…** (and
   ⌘4–⌘6) and show as a fourth tab while open. Restarts by the greenhouse
   show as one grey line ("Restarted 3 times by the greenhouse"), not as
-  messages from you. A channel's topic reads as text with **Edit topic**.
+  messages from you.
 - **Every click answers.** A button whose work takes a moment spins, then
   shows how long it has been going, and can't be clicked twice; the state
   survives the list redrawing. Work whose button has gone (a menu item, a
@@ -213,7 +245,6 @@ it, and a thin line at the bottom.
     sandboxed, what they may reach on the internet, whether its runtime is
     up to date, who uses it, and **Put to sleep** for a greenhouse on this
     Mac (it asks first while helpers are working).
-  - **Runs**: start and follow runs of several helpers.
   - **People**: for now, only you. Inviting a person comes later.
   - **Sign-ins**: how each assistant signs in. Claude: where the key is
     kept, replace or remove it, more Claude accounts that take over when
@@ -227,7 +258,10 @@ it, and a thin line at the bottom.
     command with **Allow once** and **Decline**.
   - **Internet**: what helpers may reach (anywhere, web only, or only the
     sites you allow), that list, and the sites helpers were turned away
-    from, each with **Allow** and **Dismiss**.
+    from, each with **Allow** and **Dismiss**. One click allows only one
+    plain site name (the app itself refuses anything wider, wherever it
+    comes from); a whole domain is added by typing it, like
+    `.example.com`, and a whole top-level name like `.com` is refused.
   - **Advanced**: the sandbox switch, keeping the Claude key out of
     helpers (in the site filter), Claude Console federation (no key
     stored at all), the greenhouse's runtime with **Update runtime** (a
