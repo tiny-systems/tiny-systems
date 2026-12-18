@@ -327,3 +327,29 @@ Phase 2 (greenhouse page, Add greenhouse page, plain words) is on main as of
   adds a Greenhouse column instead.
 - An in-row answer is offered only for a question with at most four short
   options; anything longer opens the helper.
+
+## Carried forward from phase 3 (found in review, not fixed)
+
+Phase 4 (feedback sweep):
+- A passing `App.Channels` error resets the project filter to All (treated as gone).
+- Picking a chip rebuilds the chip row and drops keyboard focus.
+- Project page: typing during a save is lost; leaving with unsaved edits drops them silently; no redraw when the project is archived elsewhere (no test for that case).
+- Read again reads only the shown greenhouse during a search; the fold count includes children the project filter hides.
+- Search-hit buttons sit inside `role="table"` (accessibility pass); a marked chip's aria-label drops its row count.
+- `readRefusals` never re-reads when the last known mode was not the allow-list.
+- Stuck card's "allow it and start again" reads oddly when the only refusal is not a plain site; `.not-plain` has no CSS.
+- Hand-typed IPv4 gets the generic error; the not-plain note says "add it by hand" even for a bare top-level name the hand field refuses.
+- From the Map, a run page's Back returns to the list, not the Map.
+- Footer, switcher and Overview count every helper while All counts a run once; Overview's "need you" and notifications use Go `f.needsYou`, not `needCount`; switcher overcounts run members in greenhouses not shown this session.
+- Run page redraw drops keyboard focus on tiles; missing-seat explanation only in a title; a stuck run row has no row-level style.
+- Clean up's N can understate (deadline passes between read and click; a half-finished earlier clean); the seat count in its toast includes teammate seats.
+- "Sixty helpers fit at 900 px" measures helper rows only, not run rows.
+- Leads and seats flash as plain helpers until the first runs read (rows carry no run marker; needs a Go field).
+- ⌘J to a row a chip hides switches to All, not to that row's project.
+- MCP address: `LOCALHOST` / `localhost.` get the one-site message instead of "on this Mac"; `127.x` prefix also refuses names like `127.0.0.1.nip.io`; userinfo stays in the stored URL.
+
+Needs Go or the runtime (own branch):
+- Stop the run; a per-run Clean up; greenhouse Rename; Stop setup.
+- Backend texts, the command line and the helper's first-message prefix still say "channel"; website keeps `/docs/channels/` until a redirect lands.
+- The Go desktop demo has no helper rows behind its runs (every seat tile says "not there").
+- The engine keeps only the newest open question per session: a teammate question for someone else can hide the lead's own question.
