@@ -542,8 +542,15 @@ function unreadPageNotes(t) {
   const c = state.health[key];
   const f = state.fleets[key];
   if (!g || !c || f?.error) return [];
-  return unreadNotes(t, gardenNotes(g, f, c.h, c.gs));
+  // The notes are built from what was read; built again only when that
+  // changes (every list redraw asks).
+  const sig = `${c.at}|${state.monitor[key]?.at || 0}|${needsRuntimeUpdate(key)}`;
+  const cache = unreadPageNotes.cache[key];
+  const notes = cache?.sig === sig && cache.f === f && cache.g === g ? cache.notes : gardenNotes(g, f, c.h, c.gs);
+  unreadPageNotes.cache[key] = { sig, f, g, notes };
+  return unreadNotes(t, notes);
 }
+unreadPageNotes.cache = {};
 
 function renderTop() {
   const sw = $('#gh-switch');
@@ -630,8 +637,10 @@ function renderGhBar() {
     const label = b.dataset.label;
     const here = onPage && state.gardenTab === id;
     b.setAttribute('aria-selected', String(here));
+    // A tab that can't open stays focusable, so its reason is heard and
+    // shown; a click on it says why (the click handler).
     const why = ghTabWhy(t, id);
-    b.disabled = !!why;
+    if (why) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled');
     let mark = null;
     let says = '';
     if (!here && !why) {
@@ -667,8 +676,11 @@ function renderGhBar() {
     at = p?.key === key && p.tab === state.gardenTab ? p.at : 0;
     what = asleep ? '' : `Read ${name} again`;
   } else if (state.view === 'requests') {
-    at = state.requests[key]?.at || 0;
-    what = 'Read the requests again';
+    // Every greenhouse's requests are listed and read again: as fresh as
+    // the oldest of them.
+    const ats = state.targets.map((x) => state.requests[keyOf(x)]?.at || 0);
+    at = ats.length && ats.every(Boolean) ? Math.min(...ats) : 0;
+    what = 'Read every greenhouse’s requests again';
   } else {
     at = f && !f.error ? state.readAt[key] || 0 : 0;
     what = `Read ${name}’s helpers and projects again`;
@@ -1475,7 +1487,10 @@ function dropGoneProject(key) {
 // a word, as its header used to say it.
 function ghMeta(t, f) {
   const key = keyOf(t);
-  const asleep = !!f?.error;
+  // Not answered yet but its computer is known to be off: asleep, as the
+  // switcher and the greenhouse bar say, not "connecting…".
+  const g = state.gardens.find((x) => keyOf(x.target) === key);
+  const asleep = !!f?.error || (!f && !!g && vmStopped(g));
   // The dot breathes while it's being asked: connecting the first time,
   // or trying again to reach one that was asleep.
   const asking = inflight.has(key) && (!f || asleep);
@@ -4094,7 +4109,7 @@ function runShortcut(id, arg, from) {
   };
   switch (id) {
     case 'new': openNew(); break;
-    case 'settings': if (state.view !== 'settings') markFrom(); state.garden = null; setView('settings'); break;
+    case 'settings': if (state.view !== 'settings' && state.view !== 'map') markFrom(); state.garden = null; setView('settings'); break;
     case 'search': helpersView(); $('#search').focus(); $('#search').select(); break;
     case 'find': if (onHelper()) { if (state.mode !== 'chat') tabTo(0); openFind(); } break;
     case 'prev': helpersView(); stepHelper(-1); break;
@@ -6518,6 +6533,8 @@ for (const [id, label] of GARDEN_TABS) {
   b.onclick = () => {
     const t = workspaceTarget();
     if (!t) return undefined;
+    const why = ghTabWhy(t, id);
+    if (why) { toast(why); return undefined; }
     if (state.view !== 'gardens' || state.garden !== keyOf(t)) { openGarden(t, id); return undefined; }
     if (state.gardenTab === id) return undefined;
     state.gardenTab = id;
@@ -7088,7 +7105,7 @@ for (const b of document.querySelectorAll('.top-btn[data-view]')) {
     // Map and Settings are about every greenhouse: the greenhouse bar
     // hides, and their Back returns to where you were.
     const v = b.dataset.view;
-    if (v === 'map' || v === 'settings') { if (state.view !== v) markFrom(); } else state.from = null;
+    if (v === 'map' || v === 'settings') { if (state.view !== 'map' && state.view !== 'settings') markFrom(); } else state.from = null;
     state.garden = null; setView(v); if (v === 'helpers') showList();
   };
 }
@@ -7902,24 +7919,27 @@ async function renderMap() {
   const stale = mapState.found && Object.keys(mapState.found.errors || {}).length && Date.now() - mapState.at > 30000;
   if ((!mapState.found || stale) && !mapState.finding) findGreenhouses();
 
-  const out = [];
-  const head = el('header', 'gv-head mv-head');
-  const hd = el('div');
-  const mh = el('h1', '', 'Map');
-  const [mq, mslot] = tip('map');
-  mh.append(mq);
-  const mt = el('div', 'gv-title');
-  mt.append(pageBack(), mh);
-  hd.append(mt, el('p', '', 'Every greenhouse you’ve added, live: who is working, which runs are voting, and who has answered.'));
-  head.append(hd);
-  out.push(head, mslot);
-
+  // Its heading, with Back, is built once and stays: the map redraws on
+  // every refresh, and a Back with focus or under a press must survive.
+  if (!renderMap.head) {
+    const head = el('header', 'gv-head mv-head');
+    const hd = el('div');
+    const mh = el('h1', '', 'Map');
+    const [mq, mslot] = tip('map');
+    mh.append(mq);
+    const mt = el('div', 'gv-title');
+    mt.append(pageBack(), mh);
+    hd.append(mt, el('p', '', 'Every greenhouse you’ve added, live: who is working, which runs are voting, and who has answered.'));
+    head.append(hd);
+    renderMap.head = [head, mslot];
+  }
+  const [head, mslot] = renderMap.head;
   const zones = el('div', 'mv-zones');
   for (const t of targets) zones.append(mapZone(t));
   if (!targets.length) zones.append(el('p', 'runs-empty', 'No greenhouses yet.'));
-  out.push(zones);
-  out.push(mapFound());
-  mv.replaceChildren(...out);
+  if (mv.firstChild !== head || head.nextSibling !== mslot) mv.replaceChildren(head, mslot);
+  while (mslot.nextSibling) mslot.nextSibling.remove();
+  mv.append(zones, mapFound());
 }
 
 function mapZone(t) {

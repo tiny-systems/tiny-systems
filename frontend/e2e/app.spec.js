@@ -3025,7 +3025,7 @@ test.describe('greenhouse page', () => {
     const again = page.locator('#gp').getByRole('button', { name: 'Try again' });
     await expect(again).toBeVisible({ timeout: 10000 });
     // Its tabs stay, those that need it answering held until it does.
-    await expect(page.locator('#gh-bar').getByRole('tab', { name: 'Internet' })).toBeDisabled();
+    await expect(page.locator('#gh-bar').getByRole('tab', { name: 'Internet' })).toHaveAttribute('aria-disabled', 'true');
     await expect(page.locator('#gh-bar').getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
     // Answering again, it shows Overview, not the tab it was on.
     await page.evaluate(() => window.__reachable());

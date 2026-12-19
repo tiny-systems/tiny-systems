@@ -89,8 +89,8 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 /* Greenhouse bar: the greenhouse picked in the switcher. Its helpers and
    requests, a divider, its page's tabs, then how fresh what is showing
    is, Read again and New at the right. One 40 px row at any width: the
-   tabs scroll sideways when the window is narrow, and how fresh goes
-   before any button does. */
+   tabs scroll sideways when the window is narrow, and how fresh shrinks,
+   then goes, before any button does. */
 .gh-bar {
   grid-row: 2; display: flex; align-items: center; gap: 4px; height: 40px; min-width: 0; padding: 0 10px; overflow: hidden;
   background: var(--bg); border-bottom: 1px solid var(--line); white-space: nowrap; box-sizing: border-box;
@@ -102,12 +102,13 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 .gh-bar .gp-tablist::-webkit-scrollbar { display: none; }
 .gh-bar .gp-tab { flex: none; white-space: nowrap; }
 .gh-bar .gp-tab[aria-selected="true"]::after { bottom: 0; }
-.gh-bar .gp-tab:disabled { color: var(--text-3); opacity: .45; cursor: default; }
+.gh-bar .gp-tab[aria-disabled="true"] { color: var(--text-3); opacity: .45; cursor: default; }
 .gh-bar-fill { flex: 1 1 0; min-width: 8px; }
 .gh-read { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-3); font-size: var(--fs-2); font-variant-numeric: tabular-nums; }
 .gh-bar #gh-reread { flex: none; margin-left: 6px; }
 .gh-bar .new-btn { height: 28px; margin-left: 6px; }
-@media (max-width: 1000px) { .gh-read { display: none; } }
+/* The window is at least 900 px wide; narrower (the web demo) it goes. */
+@media (max-width: 899px) { .gh-read { display: none; } }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* Footer line: this greenhouse's counts, the others that need you, and

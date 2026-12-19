@@ -157,9 +157,15 @@ test('an asleep greenhouse keeps its bar; the tabs that need it awake are disabl
   await expect(bar(page).locator('.pill')).toHaveText('Asleep');
   await expect(tab(page, 'Overview')).toBeEnabled();
   for (const name of ['People', 'Sign-ins', 'Internet', 'Advanced']) {
-    await expect(tab(page, name)).toBeDisabled();
+    await expect(tab(page, name)).toHaveAttribute('aria-disabled', 'true');
     await expect(tab(page, name)).toHaveAttribute('title', /asleep/i);
   }
+  // Still reachable from the keyboard, so why is heard; pressed, it says why.
+  await tab(page, 'Internet').focus();
+  await expect(tab(page, 'Internet')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#toast')).toContainText('asleep');
+  await expect(page.locator('#gp .gs-hosts')).toHaveCount(0);
   await tab(page, 'Overview').click();
   await expect(page.locator('#gp').getByRole('button', { name: 'Wake' })).toBeVisible();
 });
@@ -180,4 +186,53 @@ test('at 760 px each bar stays one row', async ({ page }) => {
   await expect(page.locator('#gp .gp-people')).toBeVisible();
   expect(await heights()).toEqual([44, 40]);
   await expect(page.locator('#new-btn')).toBeInViewport();
+});
+
+test('Map’s Back keeps focus and a held press through the map’s refreshes', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#rows .row').first()).toBeVisible();
+  await page.locator('#top .top-btn[data-view=map]').click();
+  const back = page.locator('#map-view .back');
+  await back.focus();
+  await back.evaluate((b) => { b.dataset.mark = '1'; });
+  await page.waitForTimeout(6000); // past two refreshes
+  await expect(back).toBeFocused();
+  await expect(back).toHaveAttribute('data-mark', '1');
+  // A press held past a refresh still goes back.
+  const box = await back.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(3500);
+  await page.mouse.up();
+  await expect(page.locator('#list')).toBeVisible();
+  await expect(bar(page)).toBeVisible();
+});
+
+test('going between Map and Settings does not stack Backs', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#rows .row').first()).toBeVisible();
+  await tab(page, 'People').click();
+  await expect(page.locator('#gp .gp-people')).toBeVisible();
+  for (let i = 0; i < 3; i++) {
+    await page.locator('#top .top-btn[data-view=map]').click();
+    await expect(page.locator('#map-view')).toBeVisible();
+    await page.locator('#settings-btn').click();
+    await expect(page.locator('#settings-view')).toBeVisible();
+  }
+  // One Back returns to the greenhouse page it all started from.
+  await page.locator('#settings-view .back').click();
+  await expect(page.locator('#gp .gp-people')).toBeVisible();
+  await expect(tab(page, 'People')).toHaveAttribute('aria-selected', 'true');
+  await page.locator('#top .top-btn[data-view=map]').click();
+  await page.locator('#map-view .back').click();
+  await expect(page.locator('#gp .gp-people')).toBeVisible();
+});
+
+test('on Requests, how fresh is the oldest of the greenhouses read', async ({ page }) => {
+  await page.goto('/?second=1');
+  await expect(page.locator('#rows .row').first()).toBeVisible();
+  await bar(page).locator('.top-btn[data-view=requests]').click();
+  await expect(page.locator('#requests-view')).toBeVisible();
+  await expect(page.locator('#gh-reread')).toHaveAttribute('title', /every greenhouse/);
+  await expect(page.locator('#gh-read')).toHaveText(/^Read (just now|\d+ s ago)$/);
 });
