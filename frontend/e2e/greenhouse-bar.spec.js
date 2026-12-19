@@ -236,3 +236,16 @@ test('on Requests, how fresh is the oldest of the greenhouses read', async ({ pa
   await expect(page.locator('#gh-reread')).toHaveAttribute('title', /every greenhouse/);
   await expect(page.locator('#gh-read')).toHaveText(/^Read (just now|\d+ s ago)$/);
 });
+
+test('Requests with none shows only the note, no empty thread box', async ({ page }) => {
+  await page.goto('/?requests=none');
+  await page.locator('#gh-bar [data-view=requests]').click();
+  await expect(page.locator('#rq .rq-note')).toContainText('No requests yet');
+  await expect(page.locator('#rq .rq-thread')).toHaveCount(0);
+});
+
+test('the top bar icon button sits flat like its text neighbours', async ({ page }) => {
+  await page.goto('/');
+  const bg = await page.locator('#many-btn').evaluate((b) => getComputedStyle(b).backgroundColor);
+  expect(bg).toBe('rgba(0, 0, 0, 0)');
+});
