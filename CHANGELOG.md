@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - **Two bars.** The top bar keeps only what is about the whole app: the greenhouse switcher, search, **Map**, **Message several helpers**, **Settings** and **?**. Under it, a greenhouse bar holds what is about the greenhouse you picked: **Helpers**, **Requests**, its page's tabs (**Overview**, **People**, **Sign-ins**, **Internet**, **Advanced**), how long ago what is showing was read with one **Read again**, and **New**. The sliders button and the greenhouse page's own bar and **Back** are gone: a tab opens that part of the page, **Helpers** goes back to the list, and the dot that was on the sliders button is now a mark on the tab it is about. **Map** and **Settings**, where the greenhouse bar hides, now have **Back**, and choosing a greenhouse in the switcher from them goes to its helpers.
 
