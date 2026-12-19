@@ -4844,8 +4844,10 @@ function renderRequests() {
   const sel = state.rqSel && requestByName(state.rqSel.key, state.rqSel.name);
   if (sel) pane.append(...requestEl(state.rqSel.key, sel));
   else pane.append(el('p', 'rq-note', all.length ? 'Pick a request to read its thread.' : ''));
-  const grid = el('div', 'rq-grid');
-  grid.append(list, pane);
+  const grid = el('div', 'rq-grid' + (all.length ? '' : ' empty'));
+  // With no requests there is no thread to show: the note takes the row
+  // and no empty box stands beside it.
+  if (all.length) grid.append(list, pane); else grid.append(list);
   page.replaceChildren(head, grid);
 }
 

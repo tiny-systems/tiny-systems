@@ -776,8 +776,10 @@
     SetHelperChannel: async (t, name, channel) => { const r = row(name); if (r) r.channel = channel || undefined; },
     // Requests: one in the demo, between your emails helper and Sam's website helper.
     // ?requests=old (tests): a greenhouse whose runtime has no Request kind.
+    // ?requests=none (tests): no requests at all.
     Requests: async () => {
       await ready;
+      if (new URLSearchParams(location.search).get('requests') === 'none') return [];
       if (new URLSearchParams(location.search).get('requests') === 'old') throw new Error('no matches for kind "Request" in version "agents.tinysystems.io/v1alpha1"');
       // Read now, answer later: a held read is as stale as a slow server's.
       const list = clone(state.requests || []);
