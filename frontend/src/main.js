@@ -501,17 +501,18 @@ function workspaceTarget() {
 
 // needsRuntimeUpdate says a greenhouse's runtime predates something this
 // app uses (projects, requests) or is behind its release. It shows as a
-// small mark on the greenhouse page button and its Advanced tab; the update
-// itself is there, under Greenhouse runtime.
+// small mark on the Advanced tab in the greenhouse bar; the update itself
+// is there, under Greenhouse runtime.
 function needsRuntimeUpdate(key) {
   const h = state.health[key]?.h;
   return /update the runtime/i.test(state.channels[key]?.reason || '') || !!state.requests[key]?.old ||
     !!(h && (h.runtimeOutdated || (h.runtimeMissing || []).length));
 }
 
-// The top bar: which greenhouse the window shows (the switcher), its
-// page, and the sections. renderTop redraws what changes in it, in place,
-// so a button under the pointer or with focus stays the same element.
+// The top bar: which greenhouse the window shows (the switcher), and what
+// is about the whole app. renderTop redraws what changes in it and in the
+// greenhouse bar under it, in place, so a button under the pointer or with
+// focus stays the same element.
 let targetsKnown = false; // Targets has answered at least once
 let appVersion = '';
 const CHEVRON = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -533,16 +534,15 @@ function ghState(t) {
 }
 
 
-// pageHasNews says the greenhouse page has something to look at: a
-// runtime update, or notes not read yet (from what its page last read).
-function pageHasNews(t) {
+// unreadPageNotes are the notes on a greenhouse's Overview not read yet
+// (from what its page last read): counted on its Overview tab.
+function unreadPageNotes(t) {
   const key = keyOf(t);
-  if (needsRuntimeUpdate(key)) return 'update';
   const g = state.gardens.find((x) => keyOf(x.target) === key);
   const c = state.health[key];
   const f = state.fleets[key];
-  if (!g || !c || f?.error) return false;
-  return unreadNotes(t, gardenNotes(g, f, c.h, c.gs)).length > 0;
+  if (!g || !c || f?.error) return [];
+  return unreadNotes(t, gardenNotes(g, f, c.h, c.gs));
 }
 
 function renderTop() {
@@ -569,18 +569,113 @@ function renderTop() {
     setTitle(sw, `${gardenName(t)}${st.where ? `, ${st.where}` : ''}, ${st.word}${others ? '. Another greenhouse needs you' : ''}. Switch greenhouse`);
   }
   sw.setAttribute('aria-label', sw.dataset.heldTitle || sw.title || 'Greenhouses');
-  const page = $('#gh-page');
-  page.hidden = !t;
-  if (t) {
-    const news = pageHasNews(t);
-    $('#gh-page-dot').hidden = !news;
-    const label = `${gardenName(t)}’s page${news === 'update' ? ': its runtime needs an update' : news ? ': something to look at' : ''}`;
-    setTitle(page, label);
-    page.setAttribute('aria-label', label);
-    page.setAttribute('aria-current', String(state.view === 'gardens' && state.garden === keyOf(t)));
-  }
+  renderGhBar();
   renderBadge();
   renderFoot();
+}
+
+// The greenhouse bar, under the top bar: the greenhouse picked in the
+// switcher. It shows while that greenhouse's helpers, its requests or its
+// page are on show, and not on the pages about every greenhouse (Map,
+// Settings, All greenhouses, Add greenhouse, a project's page).
+function ghBarShows() {
+  if (!workspaceTarget()) return false;
+  return state.view === 'helpers' || state.view === 'requests' || (state.view === 'gardens' && !!state.garden);
+}
+
+// ghTabWhy says why a tab of greenhouse t's page can't open now (it isn't
+// answering), or '' when it can.
+function ghTabWhy(t, id) {
+  if (id === 'overview') return '';
+  const key = keyOf(t);
+  const g = state.gardens.find((x) => keyOf(x.target) === key);
+  const f = state.fleets[key];
+  if (g && vmStopped(g)) return `${gardenName(t)} is asleep: wake it from Overview to open this`;
+  if (f?.error) return g?.local ? `${gardenName(t)} is asleep: wake it from Overview to open this` : `${gardenName(t)} can’t be reached, so this can’t be read: try again from Overview`;
+  return '';
+}
+
+// renderGhBar redraws the greenhouse bar in place: which button or tab
+// is on show, the state pill, the marks on the tabs, how fresh what is
+// showing is. Its buttons are never replaced, so a press or focus on one
+// survives every redraw.
+function renderGhBar() {
+  const bar = $('#gh-bar');
+  const tabs = $('#gh-tabs');
+  if (!bar || !tabs) return;
+  bar.hidden = !ghBarShows();
+  const t = workspaceTarget();
+  if (!t) return;
+  const key = keyOf(t);
+  const name = gardenName(t);
+  bar.setAttribute('aria-label', `Greenhouse: ${name}`);
+  const g = state.gardens.find((x) => keyOf(x.target) === key);
+  const f = state.fleets[key];
+  const asleep = !!f?.error || !!(g && vmStopped(g));
+  const waking = [...running.keys()].some((k) => k.startsWith(`${key}|`) && k.endsWith('|Wake'));
+  // Asleep, unreachable or waking: said beside the tabs, on every page
+  // the bar shows on. Awake is the usual state, and the switcher's dot.
+  const pill = $('#gh-bar-pill');
+  const word = waking ? 'Waking…' : asleep ? (g?.local ? 'Asleep' : 'Unreachable') : '';
+  if (pill.textContent !== word) pill.textContent = word;
+  pill.hidden = !word;
+  if (waking) pill.setAttribute('aria-busy', 'true'); else pill.removeAttribute('aria-busy');
+  // The page's tabs: the one on show marked; marks for what is new on
+  // each (notes not read on Overview, sites turned away on Internet, no
+  // sign-in on Sign-ins, a runtime update on Advanced).
+  const onPage = state.view === 'gardens' && state.garden === key;
+  const gs = state.health[key]?.gs;
+  for (const b of tabs.children) {
+    const id = b.dataset.tab;
+    const label = b.dataset.label;
+    const here = onPage && state.gardenTab === id;
+    b.setAttribute('aria-selected', String(here));
+    const why = ghTabWhy(t, id);
+    b.disabled = !!why;
+    let mark = null;
+    let says = '';
+    if (!here && !why) {
+      if (id === 'overview') {
+        const unread = unreadPageNotes(t);
+        if (unread.length) {
+          mark = el('span', 'gp-badge' + (unread.some((n) => n.classList.contains('bad')) ? ' bad' : ''), String(unread.length));
+          says = `${unread.length} to look at`;
+        }
+      } else if (id === 'internet') {
+        const n = unseenRefusals(t, gs).length;
+        if (n) { mark = el('span', 'gp-badge', String(n)); says = `${n} site${n === 1 ? '' : 's'} turned away`; }
+      }
+    }
+    if (!why && id === 'assistants' && gs?.model?.mode === 'none') { mark = el('span', 'gp-dot'); says = 'no sign-in yet'; }
+    if (!why && id === 'advanced' && needsRuntimeUpdate(key)) { mark = el('span', 'gp-dot'); says = 'its runtime needs an update'; }
+    const sig = mark ? `${mark.className}|${mark.textContent}` : '';
+    if (b.dataset.sig !== sig) {
+      b.dataset.sig = sig;
+      b.replaceChildren(label, ...(mark ? [mark] : []));
+    }
+    const full = says ? `${label}, ${says}` : label;
+    if (says) b.setAttribute('aria-label', full); else b.removeAttribute('aria-label');
+    setTitle(b, why || (says ? `${name}’s ${label}: ${says}` : `${name}’s ${label}`));
+  }
+  // How fresh what is showing is, and one Read again for it.
+  const read = $('#gh-read');
+  const again = $('#gh-reread');
+  let at = 0;
+  let what = '';
+  if (onPage) {
+    const p = renderGhBar.page;
+    at = p?.key === key && p.tab === state.gardenTab ? p.at : 0;
+    what = asleep ? '' : `Read ${name} again`;
+  } else if (state.view === 'requests') {
+    at = state.requests[key]?.at || 0;
+    what = 'Read the requests again';
+  } else {
+    at = f && !f.error ? state.readAt[key] || 0 : 0;
+    what = `Read ${name}’s helpers and projects again`;
+  }
+  if (at && what) { read.dataset.at = String(at); read.textContent = readAgo(at); } else { delete read.dataset.at; read.textContent = ''; }
+  again.hidden = !what;
+  if (what) setTitle(again, what);
 }
 
 // renderFoot draws the footer line's counts for the greenhouse on show,
@@ -628,7 +723,6 @@ $('#gh-switch').onclick = (e) => {
   if (!$('#gh-menu').hidden) { closeSwitcher(); return; }
   switcherMenu(e.currentTarget);
 };
-$('#gh-page').onclick = () => { const t = workspaceTarget(); if (t) openGarden(t); };
 $('#gv-back').onclick = () => goBack();
 
 // addGreenhouse opens the Add greenhouse page; its Back returns to where
@@ -670,6 +764,7 @@ function goBack() {
   state.garden = null;
   if (f?.view === 'gardens') {
     if (!f.garden || targetOf(f.garden)) {
+      if (f.garden && f.garden !== keyOf(workspaceTarget() || {})) pickWorkspace(targetOf(f.garden));
       state.garden = f.garden;
       state.gardenTab = GARDEN_TABS.some(([id]) => id === f.tab) ? f.tab : 'overview';
       return setView('gardens');
@@ -793,9 +888,12 @@ function switcherMenu(anchor) {
     closeSwitcher();
     const onPage = state.view === 'gardens' && state.garden;
     pickWorkspace(t);
+    // On its page, the same tab of the one chosen; on its helpers or
+    // requests, those; from a page about every greenhouse (or a project,
+    // which belongs to the old one), the chosen one's helpers.
     if (onPage) openGarden(t, state.gardenTab);
     else if (state.view === 'helpers') showList();
-    else if (state.view === 'project') goToList(t); // its page belongs to the old greenhouse
+    else if (state.view !== 'requests') goToList(t);
     renderTop();
   };
   draw();
@@ -1387,8 +1485,8 @@ function ghMeta(t, f) {
 }
 
 /* The filter row: All, a chip per project with its helpers, Brief beside
-   the one on show, + Project; at its right end the plan rings, how fresh
-   the list is, and Read again. It is updated in place, and holds while a
+   the one on show, + Project; at its right end the plan rings. It is
+   updated in place, and holds while a
    press on it is under way, so a chip under the pointer stays the same
    element through the list's redraws. */
 const filterEls = new Map(); // id -> element, kept across redraws
@@ -1525,20 +1623,23 @@ function renderFilters() {
     plans.dataset.sig = psig;
     plans.replaceChildren(...list.map(planRing).filter(Boolean));
   }
-  const read = $('#list-read');
-  const at = ok && state.readAt[key];
-  if (at) { read.dataset.at = String(at); read.textContent = readAgo(at); } else { delete read.dataset.at; read.textContent = ''; }
-  const again = $('#list-reread');
-  again.hidden = !ws;
-  if (ws) setTitle(again, `Read ${gardenName(ws)}’s helpers and projects again`);
+  renderGhBar();
 }
 $('#runs-again').onclick = () => {
   const t = workspaceTarget();
   return t ? rereadRuns(t) : undefined;
 };
-$('#list-reread').onclick = () => {
+// Read again, on the greenhouse bar, reads what is showing again: the
+// greenhouse's page, the requests, or its helpers and projects.
+$('#gh-reread').onclick = () => {
   const t = workspaceTarget();
   if (!t) return undefined;
+  const key = keyOf(t);
+  if (state.view === 'gardens' && state.garden === key) {
+    const g = state.gardens.find((x) => keyOf(x.target) === key);
+    return g ? run(null, () => rereadGarden(g)) : undefined;
+  }
+  if (state.view === 'requests') return run(null, () => Promise.all(state.targets.map((x) => loadRequests(x, true))));
   return run(null, () => Promise.all([askFleet(t), loadChannels(t)]));
 };
 $('#filters').addEventListener('pointerdown', () => { filtersPressed = true; });
@@ -3993,7 +4094,7 @@ function runShortcut(id, arg, from) {
   };
   switch (id) {
     case 'new': openNew(); break;
-    case 'settings': state.garden = null; setView('settings'); break;
+    case 'settings': if (state.view !== 'settings') markFrom(); state.garden = null; setView('settings'); break;
     case 'search': helpersView(); $('#search').focus(); $('#search').select(); break;
     case 'find': if (onHelper()) { if (state.mode !== 'chat') tabTo(0); openFind(); } break;
     case 'prev': helpersView(); stepHelper(-1); break;
@@ -4598,13 +4699,13 @@ const RQ_OLD = /predates requests|no matches for kind|could not find the request
 function isDraft(m) { return m?.action?.type === 'sendRequest'; }
 // needsYou: a helper with a card waiting on you. A parked request draft
 // counts though its helper still shows as working (plantKind), so every
-// count (Dock, top bar, title, notifications) agrees with its row.
+// count (Dock, greenhouse bar, title, notifications) agrees with its row.
 function needsYou(r) { return (r.kind || plantKind(r)) === 'ask' || isDraft(r.question); }
 // rowNeedsYou is needsYou for a list row: a run row by its state.
 function rowNeedsYou(r) { return r.kind === 'run' ? !!r.needs : needsYou(r); }
 
 // loadRequests reads a greenhouse's requests: at most every 10 s in the
-// background (for the top bar's count), on every refresh while the Requests
+// background (for the greenhouse bar's count), on every refresh while the Requests
 // page is open, and at once when forced (after an answer). A forced read
 // while one is under way reads again after it: the one under way started
 // before the answer and can't show it.
@@ -5782,11 +5883,13 @@ async function gardenHealth(g) {
   return h;
 }
 
-// openGarden opens greenhouse t's page on one of its tabs. From anywhere
-// but another greenhouse's page it records where you were, for its Back.
+// openGarden opens greenhouse t's page on one of its tabs, and makes t
+// the greenhouse on show: the greenhouse bar above the page is its. From
+// anywhere but another greenhouse's page it records where you were.
 function openGarden(t, tab = 'overview') {
   if (!GARDEN_TABS.some(([id]) => id === tab)) tab = 'overview';
   if (state.view !== 'gardens' || !state.garden) markFrom();
+  if (keyOf(t) !== keyOf(workspaceTarget() || {})) pickWorkspace(t);
   state.garden = keyOf(t);
   state.gardenTab = tab;
   setView('gardens');
@@ -6029,36 +6132,21 @@ function readAgo(at) {
   return s < 5 ? 'Read just now' : s < 60 ? `Read ${s} s ago` : `Read ${Math.floor(s / 60)} min ago`;
 }
 setInterval(() => {
-  for (const id of ['gp-read', 'list-read']) {
-    const r = document.getElementById(id);
-    if (r?.dataset.at) r.textContent = readAgo(Number(r.dataset.at));
-  }
+  const r = document.getElementById('gh-read');
+  if (r?.dataset.at) r.textContent = readAgo(Number(r.dataset.at));
 }, 1000);
 
-// gpBar is a greenhouse page's one sub-bar. at is when what the page
-// shows was read (none while it's first being read).
-function gpBar(g, asleep, gs, at) {
-  const t = g.target;
-  const key = keyOf(t);
-  const bar = el('header', 'gp-bar');
-  const name = el('h1', 'gp-name', gardenName(t));
-  name.title = gardenName(t);
-  const waking = [...running.keys()].some((k) => k.startsWith(`${key}|`) && k.endsWith('|Wake'));
-  const pill = el('span', 'pill' + (asleep ? ' off' : ''), waking ? 'Waking…' : asleep ? (g.local ? 'Asleep' : 'Unreachable') : 'Awake');
-  if (waking) pill.setAttribute('aria-busy', 'true');
-  bar.append(pageBack(), glyph(asleep ? 'rest' : 'grow', 18), name, pill);
-  if (asleep) return bar;
-  bar.append(gardenTabs(t, gs), el('span', 'gp-bar-fill'));
-  const read = el('span', 'gp-read');
-  read.id = 'gp-read';
-  if (at) { read.dataset.at = String(at); read.textContent = readAgo(at); }
-  const again = el('button', 'btn small', 'Read again');
-  again.id = 'gp-reread';
-  again.type = 'button';
-  again.title = `Read ${gardenName(t)} again`;
-  again.onclick = () => run(null, () => rereadGarden(g));
-  bar.append(read, again);
-  return bar;
+// gpHead is a greenhouse page's heading, for screen readers: the
+// greenhouse bar above says which greenhouse it is.
+function gpHead(t) {
+  return el('h1', 'sr-only', gardenName(t));
+}
+
+// gpRead tells the greenhouse bar when what the page shows was read (0
+// while it's first being read), and redraws the bar.
+function gpRead(key, tab, at) {
+  renderGhBar.page = { key, tab, at };
+  renderGhBar();
 }
 
 // rereadGarden reads a greenhouse's health, settings and computer again
@@ -6090,7 +6178,8 @@ async function renderGardenPage(g) {
   if (shownFor !== key && (!state.health[key] || (!asleep && !state.monitor[key]))) {
     const body = el('div', 'gp-body');
     body.append(pageLoading('Reading this greenhouse…'));
-    drawPage(key, [gpBar(g, asleep, state.health[key]?.gs, 0), body]);
+    gpRead(key, state.gardenTab, 0);
+    drawPage(key, [gpHead(t), body]);
   }
   $('#gp').dataset.key = key;
   const hh = await gardenHealth(g);
@@ -6109,10 +6198,8 @@ async function renderGardenPage(g) {
     // Overview shows the computer's numbers too: it is as fresh as the
     // older of the two reads.
     const at = tab === 'overview' && !asleep && mo ? Math.min(hh.at, mo.at) : hh.at;
-    const bar = gpBar(g, asleep, gs, at);
-    const unread = tab === 'overview' ? [] : unreadNotes(t, notes);
-    if (unread.length) bar.querySelector('.gp-tab')?.append(el('span', 'gp-badge' + (unread.some((n) => n.classList.contains('bad')) ? ' bad' : ''), String(unread.length)));
-    drawPage(key, [bar, body]);
+    gpRead(key, tab, at);
+    drawPage(key, [gpHead(t), body]);
   };
 
   let gs = hh.gs;
@@ -6132,8 +6219,8 @@ async function renderGardenPage(g) {
     if (g.local) {
       const b = el('button', 'btn small primary', 'Wake');
       b.onclick = () => {
-        const pill = $('#gp .gp-bar .pill');
-        if (pill) { pill.textContent = 'Waking…'; pill.setAttribute('aria-busy', 'true'); }
+        const pill = $('#gh-bar-pill');
+        if (pill) { pill.textContent = 'Waking…'; pill.hidden = false; pill.setAttribute('aria-busy', 'true'); }
         return run(`${gardenName(t)} is awake`, () => App.StartVM(t.context));
       };
       acts.push(b);
@@ -6418,32 +6505,28 @@ function pageLoading(text) {
   return p;
 }
 
-// gardenTabs are a greenhouse page's tabs, in its sub-bar.
-function gardenTabs(t, gs) {
-  const bar = el('div', 'gp-tablist');
-  bar.setAttribute('role', 'tablist');
-  bar.setAttribute('aria-label', `${gardenName(t)} sections`);
-  for (const [id, label] of GARDEN_TABS) {
-    const b = el('button', 'gp-tab', label);
-    b.type = 'button';
-    b.setAttribute('role', 'tab');
-    b.setAttribute('aria-selected', String(state.gardenTab === id));
-    const n = id === 'internet' && state.gardenTab !== 'internet' ? unseenRefusals(t, gs).length : 0;
-    if (n) b.append(el('span', 'gp-badge', String(n)));
-    if (id === 'assistants' && gs?.model?.mode === 'none') b.append(el('span', 'gp-dot', ''));
-    if (id === 'advanced' && needsRuntimeUpdate(keyOf(t))) b.append(el('span', 'gp-dot', ''));
-    b.onclick = () => {
-      if (state.gardenTab === id) return;
-      state.gardenTab = id;
-      // The tab answers the click at once; its content follows when read.
-      for (const x of bar.children) x.setAttribute('aria-selected', String(x === b));
-      gpPending = null; // a page held for the press belongs to the old tab
-      $('#gp .gp-body')?.replaceChildren(pageLoading('Loading…'));
-      return renderGardens();
-    };
-    bar.append(b);
-  }
-  return bar;
+// The greenhouse bar's tabs, one per tab of a greenhouse's page. A tab
+// opens that tab of the page of the greenhouse picked in the switcher;
+// on its page already, it answers at once and its content follows.
+for (const [id, label] of GARDEN_TABS) {
+  const b = el('button', 'gp-tab', label);
+  b.type = 'button';
+  b.setAttribute('role', 'tab');
+  b.setAttribute('aria-selected', 'false');
+  b.dataset.tab = id;
+  b.dataset.label = label;
+  b.onclick = () => {
+    const t = workspaceTarget();
+    if (!t) return undefined;
+    if (state.view !== 'gardens' || state.garden !== keyOf(t)) { openGarden(t, id); return undefined; }
+    if (state.gardenTab === id) return undefined;
+    state.gardenTab = id;
+    renderGhBar();
+    gpPending = null; // a page held for the press belongs to the old tab
+    $('#gp .gp-body')?.replaceChildren(pageLoading('Loading…'));
+    return renderGardens();
+  };
+  $('#gh-tabs').append(b);
 }
 
 // rereadSettings fetches a garden's settings and health again after a
@@ -6996,12 +7079,18 @@ function setView(v) {
   $('#requests-view').hidden = v !== 'requests';
   $('#settings-view').hidden = v !== 'settings';
   // Each section button marks its own view; a greenhouse's page marks
-  // the sliders button beside the switcher (renderTop), nothing here.
+  // its tab in the greenhouse bar (renderGhBar), nothing here.
   for (const b of document.querySelectorAll('.top-btn[data-view]')) b.setAttribute('aria-current', String(b.dataset.view === v));
   if (v === 'gardens') { closeTerminal(); renderGardens(); } else if (v === 'map') { closeTerminal(); renderMap(); } else if (v === 'requests') { closeTerminal(); renderRequests(); for (const t of state.targets) loadRequests(t, true); } else if (v === 'settings') { closeTerminal(); renderSettings(); } else if (v === 'add') { closeTerminal(); renderAdd(); } else if (v === 'project') { closeTerminal(); renderProject(); } else { renderPane(); }
 }
 for (const b of document.querySelectorAll('.top-btn[data-view]')) {
-  b.onclick = () => { state.from = null; state.garden = null; setView(b.dataset.view); if (b.dataset.view === 'helpers') showList(); };
+  b.onclick = () => {
+    // Map and Settings are about every greenhouse: the greenhouse bar
+    // hides, and their Back returns to where you were.
+    const v = b.dataset.view;
+    if (v === 'map' || v === 'settings') { if (state.view !== v) markFrom(); } else state.from = null;
+    state.garden = null; setView(v); if (v === 'helpers') showList();
+  };
 }
 $('#help').onclick = (e) => {
   e.stopPropagation();
@@ -7169,7 +7258,9 @@ async function renderSettings() {
   };
   const head = el('header', 'gv-head');
   const words = el('div');
-  words.append(el('h1', '', 'Settings'), el('p', '', 'How Tiny Systems behaves on this Mac.'));
+  const st = el('div', 'gv-title');
+  st.append(pageBack(), el('h1', '', 'Settings'));
+  words.append(st, el('p', '', 'How Tiny Systems behaves on this Mac.'));
   head.append(words);
   const section = (title, ...body) => {
     const sc = el('section', 'sv-card');
@@ -7817,7 +7908,9 @@ async function renderMap() {
   const mh = el('h1', '', 'Map');
   const [mq, mslot] = tip('map');
   mh.append(mq);
-  hd.append(mh, el('p', '', 'Every greenhouse you’ve added, live: who is working, which runs are voting, and who has answered.'));
+  const mt = el('div', 'gv-title');
+  mt.append(pageBack(), mh);
+  hd.append(mt, el('p', '', 'Every greenhouse you’ve added, live: who is working, which runs are voting, and who has answered.'));
   head.append(hd);
   out.push(head, mslot);
 
@@ -8964,8 +9057,8 @@ function drawSetup() {
   // has its new size.
   const log = $('#add-log');
   const follow = log.scrollHeight - log.scrollTop - log.clientHeight < 24;
-  // With no greenhouse yet there is nowhere to go back to.
-  $('#add-view .add-bar .back').hidden = !state.targets.length;
+  // With no greenhouse yet, Back goes to the empty helper list, which
+  // says how to start: the greenhouse bar's Helpers isn't there then.
   const typed = $('#add-details input[name=name]')?.value.trim();
   const name = s ? title(s.req.name) : typed ? title(slug(typed)) : '';
   const file = !s && addPage.where === 'file';

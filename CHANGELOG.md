@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Two bars.** The top bar keeps only what is about the whole app: the greenhouse switcher, search, **Map**, **Message several helpers**, **Settings** and **?**. Under it, a greenhouse bar holds what is about the greenhouse you picked: **Helpers**, **Requests**, its page's tabs (**Overview**, **People**, **Sign-ins**, **Internet**, **Advanced**), how long ago what is showing was read with one **Read again**, and **New**. The sliders button and the greenhouse page's own bar and **Back** are gone: a tab opens that part of the page, **Helpers** goes back to the list, and the dot that was on the sliders button is now a mark on the tab it is about. **Map** and **Settings**, where the greenhouse bar hides, now have **Back**, and choosing a greenhouse in the switcher from them goes to its helpers.
+
 ## 0.1.67
 
 - **Run once, then finish.** New helper has a **Run once, then finish** option for Claude Code (tiny 0.19.52 on the greenhouse): the task runs as one turn of `claude -p` and the helper goes Done or Failed by itself. A task is required; nobody can message it or open its screen or shell. Its row and header carry a small *once* mark, and its chat shows what it did with a note where the message box would be. Anthropic bills `claude -p` as Agent SDK use, which a Claude plan's monthly API credit covers, while an interactive helper on such a key is refused. A greenhouse whose runtime predates it says to update its runtime.

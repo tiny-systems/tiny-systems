@@ -49,11 +49,12 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: #FFFFFF1A; border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
 
-.app { display: grid; grid-template-rows: 44px 1fr 30px; grid-template-columns: 1fr; height: 100vh; }
-/* Under the top bar, one thing at a time: the helper list, one helper
-   (or conversation on this Mac), or one of the pages. The
-   footer line is under it all. */
-.app > :not(.top):not(.foot) { grid-row: 2; grid-column: 1; min-height: 0; min-width: 0; }
+.app { display: grid; grid-template-rows: 44px auto 1fr 30px; grid-template-columns: 1fr; height: 100vh; }
+/* Under the top bar, the greenhouse bar (when a greenhouse's things are
+   on show), then one thing at a time: the helper list, one helper (or
+   conversation on this Mac), or one of the pages. The footer line is
+   under it all. */
+.app > :not(.top):not(.foot):not(.gh-bar) { grid-row: 3; grid-column: 1; min-height: 0; min-width: 0; }
 .body { display: grid; grid-template-columns: 1fr; min-height: 0; }
 .app.gardens .body { display: none; }
 .app:not(.focus-item) #pane, .app.focus-item #list { display: none; }
@@ -64,9 +65,8 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
   display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 10px 0 84px; overflow: hidden;
   background: var(--bg); border-bottom: 1px solid var(--line); --wails-draggable: drag;
 }
-.top > *, .top-sections > * { --wails-draggable: no-drag; }
+.top > * { --wails-draggable: no-drag; }
 .top .top-fill { flex: 1 1 0; min-width: 8px; align-self: stretch; --wails-draggable: drag; }
-.top-sections { display: flex; gap: 2px; flex: none; }
 .top-btn {
   position: relative; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; flex: none;
   border: 0; border-radius: 8px; background: none; color: var(--text-2); font-weight: 500; cursor: pointer; white-space: nowrap;
@@ -83,15 +83,37 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 }
 .top-icon:hover { background: var(--hover); color: var(--text); }
 .top-icon[aria-current="true"] { background: var(--active); color: var(--text); }
-.top-dot { position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--amber); border: 1.5px solid var(--bg); box-sizing: content-box; }
 .top .search { flex: 0 1 220px; min-width: 110px; height: 30px; }
-.top .icon-btn, .top .new-btn { height: 30px; }
-.top .icon-btn { width: 30px; }
+.top .icon-btn { height: 30px; width: 30px; }
+
+/* Greenhouse bar: the greenhouse picked in the switcher. Its helpers and
+   requests, a divider, its page's tabs, then how fresh what is showing
+   is, Read again and New at the right. One 40 px row at any width: the
+   tabs scroll sideways when the window is narrow, and how fresh goes
+   before any button does. */
+.gh-bar {
+  grid-row: 2; display: flex; align-items: center; gap: 4px; height: 40px; min-width: 0; padding: 0 10px; overflow: hidden;
+  background: var(--bg); border-bottom: 1px solid var(--line); white-space: nowrap; box-sizing: border-box;
+}
+.gh-bar .top-btn { height: 28px; }
+.gh-bar-sep { flex: none; width: 1px; height: 18px; margin: 0 6px; background: var(--line-2); }
+.gh-bar .pill { flex: none; color: var(--text-2); font-size: var(--fs-2); margin-right: 4px; }
+.gh-bar .gp-tablist { flex: 0 1 auto; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.gh-bar .gp-tablist::-webkit-scrollbar { display: none; }
+.gh-bar .gp-tab { flex: none; white-space: nowrap; }
+.gh-bar .gp-tab[aria-selected="true"]::after { bottom: 0; }
+.gh-bar .gp-tab:disabled { color: var(--text-3); opacity: .45; cursor: default; }
+.gh-bar-fill { flex: 1 1 0; min-width: 8px; }
+.gh-read { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-3); font-size: var(--fs-2); font-variant-numeric: tabular-nums; }
+.gh-bar #gh-reread { flex: none; margin-left: 6px; }
+.gh-bar .new-btn { height: 28px; margin-left: 6px; }
+@media (max-width: 1000px) { .gh-read { display: none; } }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* Footer line: this greenhouse's counts, the others that need you, and
    work whose button has gone, with how long it has run. */
 .foot {
-  grid-row: 3; display: flex; align-items: center; gap: 14px; height: 30px; padding: 0 12px; min-width: 0; overflow: hidden;
+  grid-row: 4; display: flex; align-items: center; gap: 14px; height: 30px; padding: 0 12px; min-width: 0; overflow: hidden;
   border-top: 1px solid var(--line); background: var(--bg); color: var(--text-2); font-size: var(--fs-1); white-space: nowrap;
 }
 .foot-counts { flex: none; font-variant-numeric: tabular-nums; }
@@ -165,8 +187,8 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 .icon-btn.round:hover { background: #FFFFFF; }
 .new-btn { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 11px 0 9px; border: 0; border-radius: 8px; background: var(--text); color: var(--bg); font-weight: 600; cursor: pointer; }
 .new-btn:hover { background: #FFFFFF; }
-/* The filter row: project chips on the left; plan rings, how fresh the
-   list is and Read again on the right. */
+/* The filter row: project chips on the left; plan rings on the right.
+   How fresh the list is, and Read again, are on the greenhouse bar. */
 .filters { flex: none; height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .chips { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 4px; overflow-x: auto; scrollbar-width: none; }
 .chips::-webkit-scrollbar { display: none; }
@@ -191,10 +213,7 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 .filters-fill { flex: 1 1 0; min-width: 0; }
 .filter-plans { flex: none; display: flex; align-items: center; gap: 2px; }
 .filter-plans:empty { display: none; }
-.list-read { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-3); font-size: var(--fs-2); font-variant-numeric: tabular-nums; }
-.filters #list-reread { flex: none; }
 .filter-tip .tip { margin: 8px 12px 0; }
-@media (max-width: 760px) { .list-read { display: none; } }
 /* A project's page: the greenhouse page's sub-bar, then its topic and brief. */
 .pv-body { display: flex; flex-direction: column; gap: 16px; padding: 22px 32px 40px; max-width: 824px; width: 100%; }
 .pv-form { display: flex; flex-direction: column; gap: 14px; }
@@ -859,10 +878,6 @@ mark.hit.cur { background: var(--amber); color: #2A1C00; }
 .gp-name { flex: 0 1 auto; min-width: 48px; margin: 0; font-size: var(--fs-3); font-weight: 600; line-height: 44px; overflow: hidden; text-overflow: ellipsis; }
 .gp-bar .pill { flex: none; color: var(--text-2); font-size: var(--fs-2); margin-right: 6px; }
 .gp-bar-fill { flex: 1 1 0; min-width: 0; }
-.gp-read { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-3); font-size: var(--fs-2); font-variant-numeric: tabular-nums; }
-.gp-bar #gp-reread { flex: none; }
-/* Narrow, the six tabs keep their room: how fresh it is goes first. */
-@media (max-width: 1000px) { .gp-read { display: none; } }
 .gp-body { display: flex; flex-direction: column; gap: 22px; padding: 22px 32px 40px; max-width: 1180px; }
 /* Overview: the main column, and About beside it; under it when narrow. */
 .gp-cols { display: flex; flex-wrap: wrap; gap: 22px 32px; align-items: flex-start; }

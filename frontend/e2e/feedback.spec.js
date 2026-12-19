@@ -29,7 +29,7 @@ const openGarden = async (page, tab) => {
   await openGreenhouses(page);
   await page.locator('.gv-row .glink').first().click();
   await expect(page.locator('#gp')).toBeVisible();
-  if (tab) await page.locator('#gp').getByRole('tab', { name: tab }).click();
+  if (tab) await page.locator('#gh-bar').getByRole('tab', { name: tab }).click();
 };
 
 const SCREENS = [
@@ -38,6 +38,8 @@ const SCREENS = [
   // Resume), the second once the greenhouse's refusals are read.
   { name: 'list', url: '/?ivyhost=registry.yarnpkg.com', open: (p) => p.locator('#rows .row-act', { hasText: 'Allow registry.yarnpkg.com' }).waitFor(), scope: '.list' },
   { name: 'top bar', url: '/', scope: '#top' },
+  // The greenhouse bar: Helpers, Requests, the page's tabs, Read again, New.
+  { name: 'greenhouse bar', url: '/', scope: '#gh-bar' },
   // The footer line: another greenhouse that needs you is a button.
   // (fresh: it switches greenhouse, kept across reloads; each click starts from the demo one again)
   { name: 'footer line', url: '/?second=1', fresh: true, open: async (p) => { await p.locator('#gh-switch').click(); await p.locator('#gh-menu [role=menuitem][data-key]', { hasText: 'Office' }).click(); await p.locator('#foot-others button').first().waitFor(); }, scope: '#foot' },

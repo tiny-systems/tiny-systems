@@ -353,3 +353,40 @@ Needs Go or the runtime (own branch):
 - Backend texts, the command line and the helper's first-message prefix still say "channel"; website keeps `/docs/channels/` until a redirect lands.
 - The Go desktop demo has no helper rows behind its runs (every seat tile says "not there").
 - The engine keeps only the newest open question per session: a teammate question for someone else can hide the lead's own question.
+
+## Two bars (after phase 3)
+
+The owner: "this is too much for very top bar, leave there only global
+things like toggle, settings, help — all greenhouse related should go to
+second row".
+
+```
+Top bar (whole app):   [● Oci 100.111.238.30 ▾]        [Search all]  Map  (Message several helpers)  Settings  ?
+Greenhouse bar:         Helpers  Requests  │ Overview  People  Sign-ins  Internet  Advanced    Read 17 s ago  Read again  [+ New ▾]
+Page content:           (project chips row on Helpers; the rest as now)
+```
+
+- The top bar (`#top`) holds the switcher, search, Map, Message several
+  helpers, Settings and Help: things about every greenhouse.
+- The greenhouse bar (`#gh-bar`, 40 px) is about the greenhouse picked in
+  the switcher. Its page tabs open that tab of the greenhouse's page; the
+  one on show is `aria-selected`, and none is while Helpers or Requests is
+  showing. One Read again (`#gh-reread`) re-reads whatever is showing,
+  beside how long ago it was read (`#gh-read`). The sliders button
+  (`#gh-page`) and its dot are gone: unread notes count on Overview, turned
+  away sites on Internet, a dot on Sign-ins and Advanced as before.
+- The greenhouse page has no bar of its own (no Back, name, pill or tabs);
+  its name is a heading for screen readers. Asleep, Unreachable or
+  Waking… shows as a pill beside the tabs, and the tabs other than
+  Overview are disabled with a title saying why.
+- Map, Settings, All greenhouses, Add greenhouse and a project's page hide
+  the greenhouse bar, as does having no greenhouse yet. From them,
+  choosing a greenhouse in the switcher goes to its helpers; Map and
+  Settings gained a Back (to where you were), and Add greenhouse shows its
+  Back even with no greenhouse yet (to the empty list, which says how to
+  start), since the bar's Helpers isn't there to leave by.
+- Opening a greenhouse's page (from All greenhouses, the Map) makes it the
+  greenhouse picked in the switcher, so the bar above always speaks for
+  the page under it.
+- Narrow windows: both bars stay one row; the page tabs scroll sideways
+  and "Read N s ago" hides under 1000 px before any button does.
