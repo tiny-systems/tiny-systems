@@ -23,17 +23,29 @@ Each helper runs in its own container on that computer (inside the gVisor
 sandbox when the greenhouse has it), with outbound traffic limited to an
 allow-list.
 
-The window has a bar across the top, one thing filling the space under
-it, and a thin line at the bottom.
+The window has two bars across the top, one thing filling the space under
+them, and a thin line at the bottom.
 
-- **The top bar.** On the left, the greenhouse you're working in, by its
-  full name and where it runs. Click it for a menu of every greenhouse,
-  each with how many helpers need you, and **Wake** or **Try again** right
-  there for one that's asleep or not answering; **Add greenhouse** and
-  **All greenhouses** are at the bottom. The button beside it opens this
-  greenhouse's page (a dot on it means something there needs a look).
-  Then **Helpers**, **Requests** and **Map**, search, **Message several
-  helpers**, **New**, **Settings** and **?** for help.
+- **The top bar** is about the whole app. On the left, the greenhouse
+  you're working in, by its full name and where it runs. Click it for a
+  menu of every greenhouse, each with how many helpers need you, and
+  **Wake** or **Try again** right there for one that's asleep or not
+  answering; **Add greenhouse** and **All greenhouses** are at the bottom.
+  Picking a greenhouse there from Map, Settings or All greenhouses goes to
+  its helpers. On the right: search (every greenhouse), **Map**, **Message
+  several helpers**, **Settings** and **?** for help. **Map** and
+  **Settings** each have **Back** to where you were.
+- **The greenhouse bar**, under it, is about the greenhouse picked in the
+  switcher: **Helpers** and **Requests**, then its page's tabs
+  (**Overview**, **People**, **Sign-ins**, **Internet**, **Advanced**), how
+  long ago what is showing was read with one **Read again** for it, and
+  **New** at the right end. A tab with something new carries a mark: a
+  count of notes not read yet on Overview, of sites turned away on
+  Internet, and a dot on Sign-ins (nothing signed in) or Advanced (a
+  runtime update is due). A greenhouse that's asleep or can't be reached
+  says so beside the tabs, and the tabs that need it answering are greyed
+  out until it does. The bar hides on pages about every greenhouse: Map,
+  Settings, All greenhouses, Add greenhouse and a project's page.
 
 - **The bottom line.** How many helpers this greenhouse has, how many
   need you and how many are working; other greenhouses with helpers that
@@ -61,8 +73,8 @@ it, and a thin line at the bottom.
   A helper started by another helper is listed under its parent's project
   when it has none of its own. A helper's **More** menu has **Move to
   project…** (its work keeps running). The right end of the row has the
-  plan rings, how long ago the list was read and **Read again**. A
-  greenhouse on an older runtime says to update it. See
+  plan rings; how long ago the list was read and **Read again** are on the
+  greenhouse bar. A greenhouse on an older runtime says to update it. See
   [projects](https://tinysystems.dev/docs/channels/).
 - **Runs.** A run puts one question or pull request to several assistants
   at once (and teammates you add); each looks on its own and votes, and the
@@ -187,10 +199,10 @@ it, and a thin line at the bottom.
   on that download.
 - **Requests.** Your helpers can ask another person's helper in the same
   greenhouse for something (a bug, a feature or a question), and theirs
-  can ask yours. **Requests** in the top bar
+  can ask yours. **Requests** in the greenhouse bar
   lists each request with its kind, who is on the other side, its state
   (open, proposed, agreed, building, delivered, closed) and a dot when it
-  waits for you; the top bar counts those. A request opens to its plan once
+  waits for you; the greenhouse bar counts those. A request opens to its plan once
   agreed, the thread (who wrote each message, what it does, and who
   approved it) and the delivered link. Nothing a helper writes reaches
   the other side on its own: every message is a card for you to approve,
@@ -232,11 +244,11 @@ it, and a thin line at the bottom.
   restarts a local VM that hung while the Mac slept. `e2e/feedback.spec.js`
   clicks every button on every screen with a slow backend and fails if
   any work runs without saying so.
-- **A greenhouse's page.** The button beside the greenhouse menu, or a
-  greenhouse's name on All greenhouses or the Map, opens its own page.
-  One bar runs across its top: **Back** (to where you came from), the
-  greenhouse's name and how it stands, its tabs, and how long ago the page
-  was read ("Read 12 s ago") with **Read again**. The tabs:
+- **A greenhouse's page.** A tab in the greenhouse bar, or a greenhouse's
+  name on All greenhouses or the Map, opens its own page (and makes it the
+  greenhouse picked in the switcher). Its tabs, and how long ago the page
+  was read ("Read 12 s ago") with **Read again**, are on the greenhouse
+  bar; **Helpers** there goes back to the list. The tabs:
   - **Overview**, in two columns. On the left: **Needs a look** (each
     note with its button); **Its computer**, how busy it is (processor,
     memory, disk), with **What each helper uses** folded under it; and
@@ -266,7 +278,7 @@ it, and a thin line at the bottom.
   - **Advanced**: the sandbox switch, keeping the Claude key out of
     helpers (in the site filter), Claude Console federation (no key
     stored at all), the greenhouse's runtime with **Update runtime** (a
-    small amber dot on the page button and on this tab means it's due),
+    small amber dot on this tab means it's due),
     and last **Delete greenhouse** (for a greenhouse on this Mac: deletes
     its virtual machine with every helper in it, after you type its name)
     or **Remove** (for one on another computer: only takes it out of the
