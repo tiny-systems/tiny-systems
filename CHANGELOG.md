@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Icons on the greenhouse bar.** **Helpers**, **Requests** and the page tabs (**Overview**, **People**, **Sign-ins**, **Internet**, **Advanced**) each have a small line icon left of the name, dim at rest and bright on the one on show, like the words.
+- **A tooltip sits under its own button.** The **Requests** tooltip ("Requests, 1 waits for you") was centred on the button and, wider than it, sat under **Helpers**. Tooltips now start at the left edge of what they are about.
+
 ## 0.2.2
 
 - **New helpers work again.** Helpers started with the greenhouse system from 0.19.49 on could not use their tools: they stopped as soon as they tried. **Update runtime** (or Check for Updates, which offers it) brings the fixed version; helpers already running keep theirs until they restart.

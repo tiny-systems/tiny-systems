@@ -2902,7 +2902,7 @@ test.describe('greenhouse page', () => {
     await expect(page.locator('#gp .page-loading')).toHaveCount(0);
   }
   // The tabs' own words, without the counts and dots beside them.
-  const tabWords = (page) => page.locator('#gh-bar .gp-tab').evaluateAll((ts) => ts.map((t) => t.firstChild.textContent));
+  const tabWords = (page) => page.locator('#gh-bar .gp-tab').evaluateAll((ts) => ts.map((t) => [...t.childNodes].find((n) => n.nodeType === 3).textContent));
 
   test('the page has no bar of its own: its tabs are on the greenhouse bar', async ({ page }) => {
     await page.goto('/');
@@ -3920,7 +3920,7 @@ test.describe('runs', () => {
   test('the greenhouse page has no Runs tab', async ({ page }) => {
     await page.goto('/');
     await page.locator('#gh-bar').getByRole('tab', { name: 'Overview' }).click();
-    const tabs = await page.locator('#gh-bar .gp-tab').evaluateAll((ts) => ts.map((t) => t.firstChild.textContent));
+    const tabs = await page.locator('#gh-bar .gp-tab').evaluateAll((ts) => ts.map((t) => [...t.childNodes].find((n) => n.nodeType === 3).textContent));
     expect(tabs).toEqual(['Overview', 'People', 'Sign-ins', 'Internet', 'Advanced']);
     // The Map's run opens the run's own page.
     await page.locator('.top-btn[data-view="map"]').click();

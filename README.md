@@ -39,7 +39,10 @@ them, and a thin line at the bottom.
   switcher: **Helpers** and **Requests**, then its page's tabs
   (**Overview**, **People**, **Sign-ins**, **Internet**, **Advanced**), how
   long ago what is showing was read with one **Read again** for it, and
-  **New** at the right end. A tab with something new carries a mark: a
+  **New** at the right end. Each of Helpers, Requests and the tabs has a
+  small line icon left of its name (a sprout, two speech bubbles, four
+  tiles, two heads, a key, a globe, sliders), drawn in the same colour as
+  its words. A tab with something new carries a mark: a
   count of notes not read yet on Overview, of sites turned away on
   Internet, and a dot on Sign-ins (nothing signed in) or Advanced (a
   runtime update is due). A greenhouse that's asleep or can't be reached
@@ -218,7 +221,7 @@ them, and a thin line at the bottom.
   trusted: anyone there can see which helpers are open and send them
   requests, and there are no invitations or per-person permissions yet.
 - **Run once, then finish** (New helper, Claude Code only): the task runs as one turn of `claude -p` and the helper finishes by itself. It can't be messaged; its chat shows what it did, and Changes and Files still work. Anthropic bills `-p` as Agent SDK use, which a Claude plan's monthly API credit covers, where an interactive helper on such a key is refused. A greenhouse whose runtime predates tiny v0.19.51 says to update its runtime first.
-- **Tooltips** show at once on hover, in the app's own style.
+- **Tooltips** show at once on hover, in the app's own style. Each starts at the left edge of what it is about, so a long one never sits under the button beside it.
 - **Try again** on a greenhouse that can't be reached forgets the failed connection and asks at once (after accepting a Tailscale share, joining a VPN); no restart needed.
 - **A greenhouse from a file someone sent you**: Add greenhouse → **A file someone sent you**, pick the file in Finder, choose and name the greenhouses it holds. The app keeps its own copy (0600, in its folder under Application Support), so none of your own settings files change and no Terminal is needed; it says who the file logs in as. A name this Mac already uses gets its own in the copy. A sent file is treated as untrusted: it must carry its certificates or token inside; one that would run a program to sign in, read other files on this Mac, use a proxy or skip the certificate check is refused. Removing the last greenhouse from a file deletes the copy.
 - **All greenhouses** (at the bottom of the greenhouse menu in the top

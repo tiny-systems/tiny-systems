@@ -6,12 +6,16 @@ import { EventsOn, EventsOff, BrowserOpenURL, OnFileDrop } from '../wailsjs/runt
 import { glyph, mark, plantKind, STATE, helperName, nameHelpers, labelHelpers } from './plant.js';
 import { agentMark, AGENT_NAME } from './agents.js';
 import { tipParts, tipsReset, tipShown } from './tips.js';
+import { icon } from './icons.js';
 
 const $ = (s) => document.querySelector(s);
 
 /* Instant tooltips. While the pointer is over an element with a title,
    its title moves aside (so the slow native tooltip never comes) and
-   #tip shows it at once; leaving puts the title back. */
+   #tip shows it at once; leaving puts the title back. The tip starts
+   at its element's left edge (or ends at its right edge, near the
+   window's right side), never centred: a tip wider than a bar button,
+   centred, sat under the button beside it and read as that one's. */
 const tipEl = Object.assign(document.createElement('div'), { id: 'tip', hidden: true });
 tipEl.setAttribute('role', 'tooltip');
 document.addEventListener('DOMContentLoaded', () => document.body.append(tipEl));
@@ -35,7 +39,7 @@ document.addEventListener('mouseover', (e) => {
   tipEl.hidden = false;
   const r = t.getBoundingClientRect();
   const w = tipEl.offsetWidth, h = tipEl.offsetHeight;
-  let x = r.left + r.width / 2 - w / 2, y = r.bottom + 6;
+  let x = r.left + w > innerWidth - 4 ? r.right - w : r.left, y = r.bottom + 6;
   if (y + h > innerHeight - 4) y = r.top - h - 6;
   tipEl.style.left = `${Math.max(4, Math.min(x, innerWidth - w - 4))}px`;
   tipEl.style.top = `${Math.max(4, y)}px`;
@@ -660,7 +664,7 @@ function renderGhBar() {
     const sig = mark ? `${mark.className}|${mark.textContent}` : '';
     if (b.dataset.sig !== sig) {
       b.dataset.sig = sig;
-      b.replaceChildren(label, ...(mark ? [mark] : []));
+      b.replaceChildren(b.ico, label, ...(mark ? [mark] : []));
     }
     const full = says ? `${label}, ${says}` : label;
     if (says) b.setAttribute('aria-label', full); else b.removeAttribute('aria-label');
@@ -6498,6 +6502,8 @@ const EGRESS = {
 /* Garden settings: tabs on the garden's own page */
 
 const GARDEN_TABS = [['overview', 'Overview'], ['people', 'People'], ['assistants', 'Sign-ins'], ['internet', 'Internet'], ['advanced', 'Advanced']];
+// Each greenhouse-bar button's icon, left of its words (icons.js).
+const BAR_ICONS = { helpers: 'sprout', requests: 'bubbles', overview: 'grid', people: 'people', assistants: 'key', internet: 'globe', advanced: 'sliders' };
 
 // gardenSettings opens a garden's page on one of its settings tabs.
 function gardenSettings(t, tab = 'assistants') {
@@ -6526,7 +6532,9 @@ function pageLoading(text) {
 // opens that tab of the page of the greenhouse picked in the switcher;
 // on its page already, it answers at once and its content follows.
 for (const [id, label] of GARDEN_TABS) {
-  const b = el('button', 'gp-tab', label);
+  const b = el('button', 'gp-tab');
+  b.ico = icon(BAR_ICONS[id]);
+  b.append(b.ico, label);
   b.type = 'button';
   b.setAttribute('role', 'tab');
   b.setAttribute('aria-selected', 'false');
@@ -7102,6 +7110,7 @@ function setView(v) {
   for (const b of document.querySelectorAll('.top-btn[data-view]')) b.setAttribute('aria-current', String(b.dataset.view === v));
   if (v === 'gardens') { closeTerminal(); renderGardens(); } else if (v === 'map') { closeTerminal(); renderMap(); } else if (v === 'requests') { closeTerminal(); renderRequests(); for (const t of state.targets) loadRequests(t, true); } else if (v === 'settings') { closeTerminal(); renderSettings(); } else if (v === 'add') { closeTerminal(); renderAdd(); } else if (v === 'project') { closeTerminal(); renderProject(); } else { renderPane(); }
 }
+for (const b of document.querySelectorAll('#gh-bar .top-btn[data-view]')) b.prepend(icon(BAR_ICONS[b.dataset.view]));
 for (const b of document.querySelectorAll('.top-btn[data-view]')) {
   b.onclick = () => {
     // Map and Settings are about every greenhouse: the greenhouse bar
