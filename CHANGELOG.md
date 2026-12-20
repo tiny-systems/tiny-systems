@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.5
 
 - **Rename a greenhouse.** **Rename …** in the greenhouse menu, or **Name** on its **Advanced** tab, gives it a name of yours. Only this app on this Mac shows it: the greenhouse and `tiny` in the terminal keep its own name. An empty name brings that back, and one another greenhouse already shows is refused.
 - **A helper's page stands apart.** It sits on a slightly lighter background than the bars around it.
