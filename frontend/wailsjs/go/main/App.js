@@ -186,6 +186,10 @@ export function ForgetPhone() {
   return window['go']['main']['App']['ForgetPhone']();
 }
 
+export function GardenNames() {
+  return window['go']['main']['App']['GardenNames']();
+}
+
 export function GardenSettings(arg1) {
   return window['go']['main']['App']['GardenSettings'](arg1);
 }
@@ -468,6 +472,10 @@ export function SetEgressMode(arg1, arg2) {
 
 export function SetFederation(arg1, arg2) {
   return window['go']['main']['App']['SetFederation'](arg1, arg2);
+}
+
+export function SetGardenName(arg1, arg2) {
+  return window['go']['main']['App']['SetGardenName'](arg1, arg2);
 }
 
 export function SetGateway(arg1, arg2) {

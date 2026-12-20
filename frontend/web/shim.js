@@ -328,6 +328,22 @@
     DemoSelect: async () => params.get('select') || '',
     // ?second=1 (tests): a second, empty greenhouse beside the demo one.
     Targets: async () => { await ready; return targets(); },
+    // Your own names for greenhouses, as names.go keeps them (in memory here).
+    GardenNames: async () => ({ ...(state.gardenNames || {}) }),
+    SetGardenName: async (t, name) => {
+      const own = (x) => x.name.charAt(0).toUpperCase() + x.name.slice(1);
+      const k = (x) => `${x.context}/${x.namespace}`;
+      const m = state.gardenNames || (state.gardenNames = {});
+      name = String(name || '').trim().replace(/\s+/g, ' ');
+      if ([...name].length > 40) throw new Error('a name can be up to 40 characters');
+      if (!name || name === own(t)) { delete m[k(t)]; return; }
+      for (const o of targets()) {
+        if (k(o) === k(t)) continue;
+        const shown = m[k(o)] || own(o);
+        if (shown.toLowerCase() === name.toLowerCase()) throw new Error(`another greenhouse is already called ${shown}`);
+      }
+      m[k(t)] = name;
+    },
     Contexts: async () => [],
     // ?slowfleet=1 (tests): the greenhouse takes 2 s to answer, like a far one.
     // ?fleetfail=N (tests): the first N asks fail, as a greenhouse on the
@@ -756,7 +772,13 @@
     Notify: async () => {},
     Discover: async () => { await ready; return { found: state.added ? [] : [{ context: 'demo', namespace: 'design-team', version: 'v0.19.45', helpers: 3 }] }; },
     AddFound: async (f) => { await ready; state.added = true; return { name: f.namespace, context: f.context, namespace: f.namespace }; },
-    Playbooks: async () => { await ready; return clone(state.playbooks || []); },
+    Playbooks: async () => {
+      await ready;
+      const books = clone(state.playbooks || []);
+      // ?unready=many: every playbook has two long reasons it can't run here.
+      if (params.get('unready') === 'many') for (const b of books) b.unready = ['the greenhouse’s allow-list lacks hosts gemini needs (oauth2.googleapis.com, cloudcode-pa.googleapis.com, generativelanguage.googleapis.com); allow them in Settings or pick another agent', 'this greenhouse isn’t signed in to Codex; sign in to Codex in Settings (or `tiny setup`) or pick another playbook'];
+      return books;
+    },
     // Channels: counts come from the rows, as on a real greenhouse.
     Channels: async (t) => {
       await ready;
