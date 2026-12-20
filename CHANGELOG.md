@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.3
 
 - **Icons on the greenhouse bar.** **Helpers**, **Requests** and the page tabs (**Overview**, **People**, **Sign-ins**, **Internet**, **Advanced**) each have a small line icon left of the name, dim at rest and bright on the one on show, like the words.
 - **A tooltip sits under its own button.** The **Requests** tooltip ("Requests, 1 waits for you") was centred on the button and, wider than it, sat under **Helpers**. Tooltips now start at the left edge of what they are about.
