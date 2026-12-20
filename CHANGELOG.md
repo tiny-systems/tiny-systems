@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1
 
 - **Requests with none is one note**, with no empty box beside it. The **Message several helpers** button in the top bar sits flat like **Map** and **Settings**.
 
