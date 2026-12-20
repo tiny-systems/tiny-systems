@@ -20,7 +20,7 @@ test('the top bar holds only what is about the whole app', async ({ page }) => {
   const ids = await page.locator('#top').evaluate((top) => [...top.querySelectorAll('button, input')]
     .filter((e) => e.offsetParent !== null)
     .map((e) => e.id || `${e.className}:${e.dataset.view || ''}`));
-  expect(ids).toEqual(['gh-switch', 'search', 'top-btn:map', 'many-btn', 'settings-btn', 'help']);
+  expect(ids).toEqual(['gh-switch', 'search', 'top-btn with-ico:map', 'many-btn', 'settings-btn', 'help']);
   // Nothing about one greenhouse up there.
   for (const sel of ['[data-view=helpers]', '[data-view=requests]', '#new-btn', '[role=tab]', '#gh-page', '#gh-reread']) {
     await expect(page.locator('#top').locator(sel)).toHaveCount(0);

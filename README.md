@@ -42,7 +42,13 @@ them, and a thin line at the bottom.
   **New** at the right end. Each of Helpers, Requests and the tabs has a
   small line icon left of its name (a sprout, two speech bubbles, four
   tiles, two heads, a key, a globe, sliders), drawn in the same colour as
-  its words. A tab with something new carries a mark: a
+  its words. The same line icons mark **Map** (a folded map), **Settings**
+  (a gear), **Read again** (turning arrows), a helper's **Chat**,
+  **Changes** and **Files** tabs, **Open pull request**, and the section
+  headings of a greenhouse's page and of Settings (a shield for
+  **Sandbox**, a padlock for keeping the Claude key out of helpers, a bin
+  for deleting the greenhouse, and so on). While a helper's conversation
+  loads, its placeholder shimmers. A tab with something new carries a mark: a
   count of notes not read yet on Overview, of sites turned away on
   Internet, and a dot on Sign-ins (nothing signed in) or Advanced (a
   runtime update is due). A greenhouse that's asleep or can't be reached
