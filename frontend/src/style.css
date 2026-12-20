@@ -96,6 +96,8 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
   background: var(--bg); border-bottom: 1px solid var(--line); white-space: nowrap; box-sizing: border-box;
 }
 .gh-bar .top-btn { height: 28px; }
+/* Icons left of the words: currentColor, so dim at rest and bright on show. */
+.gh-bar .ico { flex: none; display: block; margin-right: -1px; }
 .gh-bar-sep { flex: none; width: 1px; height: 18px; margin: 0 6px; background: var(--line-2); }
 .gh-bar .pill { flex: none; color: var(--text-2); font-size: var(--fs-2); margin-right: 4px; }
 .gh-bar .gp-tablist { flex: 0 1 auto; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }

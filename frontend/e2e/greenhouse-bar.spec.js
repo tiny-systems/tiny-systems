@@ -249,3 +249,59 @@ test('the top bar icon button sits flat like its text neighbours', async ({ page
   const bg = await page.locator('#many-btn').evaluate((b) => getComputedStyle(b).backgroundColor);
   expect(bg).toBe('rgba(0, 0, 0, 0)');
 });
+
+test('every greenhouse bar button and tab wears a line icon in its own colour', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#rows .row').first()).toBeVisible();
+  const items = bar(page).locator('.top-btn[data-view], [role=tab]');
+  await expect(items).toHaveCount(7);
+  const seen = await items.evaluateAll((bs) => bs.map((b) => {
+    const svg = b.firstElementChild;
+    const words = [...b.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim());
+    return {
+      svg: svg?.tagName.toLowerCase(),
+      hidden: svg?.getAttribute('aria-hidden'),
+      size: svg && [svg.getAttribute('width'), svg.getAttribute('height')],
+      stroke: svg?.getAttribute('stroke'),
+      fill: svg?.getAttribute('fill'),
+      // Icon before the words.
+      first: !!(svg && words && (svg.compareDocumentPosition(words) & Node.DOCUMENT_POSITION_FOLLOWING)),
+    };
+  }));
+  for (const s of seen) expect(s).toEqual({ svg: 'svg', hidden: 'true', size: ['16', '16'], stroke: 'currentColor', fill: 'none', first: true });
+  // The icon is drawn in the button's colour: dim at rest, bright on show.
+  const sameColour = () => items.evaluateAll((bs) => bs.every((b) => getComputedStyle(b.querySelector('svg')).color === getComputedStyle(b).color));
+  expect(await sameColour()).toBe(true);
+  const colourOf = (loc) => loc.evaluate((b) => getComputedStyle(b.querySelector('svg')).color);
+  const rest = await colourOf(tab(page, /Internet/));
+  await tab(page, /Internet/).click();
+  await expect(tab(page, /Internet/)).toHaveAttribute('aria-selected', 'true');
+  await page.mouse.move(640, 600);
+  expect(await colourOf(tab(page, /Internet/))).not.toBe(rest);
+  expect(await sameColour()).toBe(true);
+  // A mark on a tab redraws it; the icon stays.
+  await bar(page).locator('.top-btn[data-view=helpers]').click();
+  await expect(bar(page).locator('[role=tab] svg.ico')).toHaveCount(5);
+});
+
+test('a bar button’s tooltip sits under that button, not under the one beside it', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#rows .row').first()).toBeVisible();
+  const helpers = bar(page).locator('.top-btn[data-view=helpers]');
+  const requests = bar(page).locator('.top-btn[data-view=requests]');
+  await requests.hover();
+  const tipBox = page.locator('#tip');
+  await expect(tipBox).toBeVisible();
+  await expect(tipBox).toHaveText(/^Requests/);
+  const t = await tipBox.boundingBox();
+  const h = await helpers.boundingBox();
+  const r = await requests.boundingBox();
+  // Wider than its button, it still starts at the button, clear of Helpers.
+  expect(t.width).toBeGreaterThan(r.width);
+  expect(t.x).toBeGreaterThanOrEqual(r.x - 0.5);
+  expect(t.x).toBeGreaterThanOrEqual(h.x + h.width);
+  await helpers.hover();
+  await expect(tipBox).toHaveText(/^Helpers/);
+  const t2 = await tipBox.boundingBox();
+  expect(t2.x).toBeGreaterThanOrEqual(h.x - 0.5);
+});
