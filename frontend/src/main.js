@@ -6,7 +6,7 @@ import { EventsOn, EventsOff, BrowserOpenURL, OnFileDrop } from '../wailsjs/runt
 import { glyph, mark, plantKind, STATE, helperName, nameHelpers, labelHelpers } from './plant.js';
 import { agentMark, AGENT_NAME } from './agents.js';
 import { tipParts, tipsReset, tipShown } from './tips.js';
-import { icon } from './icons.js';
+import { icon, sectionHead, withIcon } from './icons.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -2362,7 +2362,7 @@ function outboxEl(r) {
     row.append(el('span', '', `${name.replace(/\.bundle$/, '')} is finished and waiting to go to GitHub.`));
     // The pane redraws every few seconds: a push in flight must survive it.
     const busy = sendingPR.has(`${r.key}/${r.name}/${name}`);
-    const b = el('button', 'btn small primary', busy ? 'Sending to GitHub…' : pr && pr.state === 'OPEN' ? 'Update pull request' : 'Open pull request');
+    const b = withIcon(el('button', 'btn small primary', busy ? 'Sending to GitHub…' : pr && pr.state === 'OPEN' ? 'Update pull request' : 'Open pull request'), 'pr');
     b.disabled = busy;
     b.title = 'Push the branch with your GitHub sign-in on this Mac and open a pull request for it';
     b.onclick = () => openPR(r, name, b);
@@ -3022,7 +3022,7 @@ function tabbar(r) {
   ];
   const offTab = (m) => modeOff(r, m);
   for (const [m, label, hint] of modes.filter(([m], i) => i < 3 || state.mode === m)) {
-    const b = el('button', '', label);
+    const b = withIcon(el('button', '', label), MODE_ICONS[m]);
     b.setAttribute('aria-pressed', String(state.mode === m));
     b.disabled = offTab(m);
     b.title = b.disabled ? 'Available while the helper is running' : hint;
@@ -5137,7 +5137,7 @@ function changesEl(r) {
     const pr = prFor(r);
     head.append(el('span', 'ch-out', `${d.bundles.length} finished branch${d.bundles.length === 1 ? '' : 'es'} waiting to go to GitHub`));
     for (const name of d.bundles) {
-      const b = el('button', 'btn small', pr && pr.state === 'OPEN' ? 'Update pull request' : 'Open pull request');
+      const b = withIcon(el('button', 'btn small', pr && pr.state === 'OPEN' ? 'Update pull request' : 'Open pull request'), 'pr');
       b.title = `Push ${name.replace(/\.bundle$/, '')} with your GitHub sign-in on this Mac and open a pull request for it`;
       b.onclick = () => openPR(r, name, b);
       head.append(b);
@@ -6375,7 +6375,7 @@ helperUses.open = {};
 function gpAbout(g, h, gs, rows) {
   const t = g.target;
   const box = el('aside', 'gp-about');
-  box.append(el('h2', '', 'About it'));
+  box.append(sectionHead('About it'));
   const facts = el('dl', 'gp-about-facts');
   const fact = (k, v) => {
     const r = el('div', 'gp-fact');
@@ -6410,7 +6410,7 @@ function gpAbout(g, h, gs, rows) {
 
 function gpSection(title) {
   const s = el('section', 'gp-sec');
-  s.append(el('h2', '', title));
+  s.append(sectionHead(title));
   return s;
 }
 
@@ -6503,6 +6503,7 @@ const EGRESS = {
 
 const GARDEN_TABS = [['overview', 'Overview'], ['people', 'People'], ['assistants', 'Sign-ins'], ['internet', 'Internet'], ['advanced', 'Advanced']];
 // Each greenhouse-bar button's icon, left of its words (icons.js).
+const MODE_ICONS = { chat: 'bubble', changes: 'diff', files: 'folder', terminal: 'terminal', shell: 'terminal', monitor: 'pulse' };
 const BAR_ICONS = { helpers: 'sprout', requests: 'bubbles', overview: 'grid', people: 'people', assistants: 'key', internet: 'globe', advanced: 'sliders' };
 
 // gardenSettings opens a garden's page on one of its settings tabs.
@@ -6576,7 +6577,7 @@ function runtimeSection(t, h) {
   const key = keyOf(t);
   const run = runtimeRuns[key];
   const sec = el('section', 'gp-sec gs-sec');
-  sec.append(el('h2', '', 'Greenhouse runtime'));
+  sec.append(sectionHead('Greenhouse runtime'));
   const v = (x) => `tiny ${x.replace(/^v/, '')}`;
   const have = h.runtimeVersion ? v(h.runtimeVersion) : 'an earlier tiny';
   const latest = h.runtimeLatest ? v(h.runtimeLatest) : 'this app’s copy';
@@ -6900,7 +6901,7 @@ function assistantsTab(t, gs, mac) {
 function internetTab(t, gs) {
   const eg = gs.egress || {};
   const net = el('section', 'gp-sec gs-sec');
-  net.append(el('h2', '', 'What helpers may reach'));
+  net.append(sectionHead('What helpers may reach'));
   const seg = el('div', 'seg');
   seg.setAttribute('role', 'group');
   seg.setAttribute('aria-label', 'What helpers may reach');
@@ -6922,7 +6923,7 @@ function internetTab(t, gs) {
   if (eg.proxy && eg.proxy !== 'running') net.append(el('p', 'hint warn', eg.proxy === 'starting' ? 'The filter is starting: helpers can reach nothing until it’s up.' : `The filter isn’t running: ${eg.proxy}`));
   const cols = el('div', 'gs-cols');
   const left = el('div', 'gs-col');
-  left.append(el('h3', '', 'Allowed sites'));
+  left.append(sectionHead('Allowed sites', 'h3'));
   const add = el('form', 'gs-add');
   const inp = el('input');
   Object.assign(inp, { placeholder: 'example.com, or .example.com for its subdomains', spellcheck: false, autocomplete: 'off' });
@@ -6945,7 +6946,7 @@ function internetTab(t, gs) {
   if (!(eg.hosts || []).length) list.append(el('li', 'hint', 'Nothing allowed yet.'));
   left.append(add, list);
   const right = el('div', 'gs-col');
-  right.append(el('h3', '', 'Turned away lately'));
+  right.append(sectionHead('Turned away lately', 'h3'));
   const refused = (gs.refused || []).filter((r) => !dismissedRefusal(t, r));
   if (!refused.length) right.append(el('p', 'hint', 'Nothing turned away lately.'));
   else {
@@ -6974,7 +6975,7 @@ function advancedTab(t, gs, h, g, f) {
   const box = el('div', 'gp-adv');
   if (h) {
     const sb = el('section', 'gp-sec gs-sec');
-    sb.append(el('h2', '', 'Sandbox'));
+    sb.append(sectionHead('Sandbox'));
     if (h.sandbox) {
       sb.append(el('p', '', 'On. New helpers run under gVisor, a separate kernel between them and this machine: a helper that breaks out of its container still can’t reach the machine itself.'),
         gsRow(gsBtn('Turn off', async () => {
@@ -6992,7 +6993,7 @@ function advancedTab(t, gs, h, g, f) {
     box.append(sb);
   }
   const gw = el('section', 'gp-sec gs-sec');
-  gw.append(el('h2', '', 'Keep the Claude key out of helpers'));
+  gw.append(sectionHead('Keep the Claude key out of helpers'));
   if (m.mode === 'gateway') {
     gw.append(el('p', '', 'On. Your key stays in this greenhouse’s site filter, which adds it to Claude requests on the way out. Helpers never hold it.'),
       gsRow(gsBtn('Give helpers the key again', gsAct(t, () => App.SetGateway(t, false), 'Helpers hold the key again: new ones pick it up'))));
@@ -7004,7 +7005,7 @@ function advancedTab(t, gs, h, g, f) {
     gw.append(gsRow(on));
   }
   const fed = el('section', 'gp-sec gs-sec');
-  fed.append(el('h2', '', 'Claude Console federation'));
+  fed.append(sectionHead('Claude Console federation'));
   if (m.mode === 'federation') {
     fed.append(el('p', '', 'On. Helpers sign in through a federation rule; no key is stored here.'),
       el('p', 'hint', `Rule ${m.federation?.rule || ''} · organization ${m.federation?.organization || ''}`));
@@ -7043,7 +7044,7 @@ function advancedTab(t, gs, h, g, f) {
   if (g) {
     const n = (f?.rows || []).length;
     const del = el('section', 'gp-sec gs-sec gs-danger');
-    del.append(el('h2', '', g.local ? 'Delete this greenhouse' : 'Remove this greenhouse'));
+    del.append(sectionHead(g.local ? 'Delete this greenhouse' : 'Remove this greenhouse'));
     del.append(el('p', '', g.local
       ? `Deletes its virtual machine on this Mac${n ? `, with ${n === 1 ? 'its helper' : `its ${n} helpers`}, their files and conversations` : ''}. This can’t be undone.`
       : `Takes it off this app. Nothing is deleted on ${g.where || 'that computer'}${n ? `: its helpers keep running there` : ''}, and you can add it again later.`));
@@ -7111,6 +7112,9 @@ function setView(v) {
   if (v === 'gardens') { closeTerminal(); renderGardens(); } else if (v === 'map') { closeTerminal(); renderMap(); } else if (v === 'requests') { closeTerminal(); renderRequests(); for (const t of state.targets) loadRequests(t, true); } else if (v === 'settings') { closeTerminal(); renderSettings(); } else if (v === 'add') { closeTerminal(); renderAdd(); } else if (v === 'project') { closeTerminal(); renderProject(); } else { renderPane(); }
 }
 for (const b of document.querySelectorAll('#gh-bar .top-btn[data-view]')) b.prepend(icon(BAR_ICONS[b.dataset.view]));
+withIcon($('.top .top-btn[data-view="map"]'), 'map');
+withIcon($('#settings-btn'), 'gear');
+withIcon($('#gh-reread'), 'refresh');
 for (const b of document.querySelectorAll('.top-btn[data-view]')) {
   b.onclick = () => {
     // Map and Settings are about every greenhouse: the greenhouse bar
@@ -7292,7 +7296,7 @@ async function renderSettings() {
   head.append(words);
   const section = (title, ...body) => {
     const sc = el('section', 'sv-card');
-    sc.append(el('h2', '', title), ...body);
+    sc.append(sectionHead(title), ...body);
     return sc;
   };
   page.replaceChildren(head,
@@ -8046,7 +8050,7 @@ function mapFound() {
   again.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M19.5 4.5v4h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   again.onclick = () => findGreenhouses();
   const head = el('div', 'gp-sec-head');
-  head.append(el('h2', '', 'Also on your computers'), again);
+  head.append(sectionHead('Also on your computers'), again);
   sec.append(head);
   const fr = mapState.found;
   if (!fr) { sec.append(pageLoading('Looking on your computers for other greenhouses…')); return sec; }

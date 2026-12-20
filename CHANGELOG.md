@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Icons across the app.** **Map**, **Settings**, **Read again**, a helper's **Chat**, **Changes** and **Files** tabs, **Open pull request**, and every section heading on a greenhouse's page and on Settings now carry a small line icon in the same style as the greenhouse bar's.
+- **A loading conversation shimmers.** The placeholder shown while a helper's conversation loads had a light band that was the same colour as the bars, so it looked frozen. It now visibly sweeps; the helper list's loading rows too.
+
 ## 0.2.3
 
 - **Icons on the greenhouse bar.** **Helpers**, **Requests** and the page tabs (**Overview**, **People**, **Sign-ins**, **Internet**, **Advanced**) each have a small line icon left of the name, dim at rest and bright on the one on show, like the words.

@@ -12,6 +12,7 @@
   --raised: #20242A;
   --hover: #23282E;
   --active: #2A2F36;
+  --sk-glint: #3A414A; /* the light that sweeps across a loading placeholder */
   --line: #FFFFFF0F;
   --line-2: #FFFFFF1A;
   --text: #E6E8EB;
@@ -313,7 +314,7 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 .row-act[aria-busy="true"] { opacity: 1; }
 .row.skel { cursor: default; }
 .row.skel:hover { background: none; }
-.row.skel .sk-bar { display: block; height: 8px; width: 70%; border-radius: 4px; background: linear-gradient(90deg, var(--active) 30%, var(--active) 50%, var(--active) 70%); background-size: 300% 100%; animation: sk-shine 1.4s ease-in-out infinite; }
+.row.skel .sk-bar { display: block; height: 8px; width: 70%; border-radius: 4px; background: linear-gradient(90deg, var(--active) 30%, var(--sk-glint) 50%, var(--active) 70%); background-size: 300% 100%; animation: sk-shine 1.4s ease-in-out infinite; }
 .row.skel .c-latest .sk-bar { width: 85%; }
 .row.skel .c-when .sk-bar { width: 60%; margin-left: auto; }
 @media (prefers-reduced-motion: reduce) { .row.skel .sk-bar { animation: none; } }
@@ -327,7 +328,7 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 .chat-skel .cs-lines { display: flex; flex-direction: column; gap: 8px; }
 .chat-skel .cs-tile { width: 26px; height: 26px; border-radius: 8px; }
 .chat-skel .cs-bar { height: 11px; border-radius: 6px; }
-.chat-skel .cs-tile, .chat-skel .cs-bar { background: linear-gradient(90deg, var(--active) 30%, var(--active) 50%, var(--active) 70%); background-size: 300% 100%; animation: sk-shine 1.4s ease-in-out infinite; }
+.chat-skel .cs-tile, .chat-skel .cs-bar { background: linear-gradient(90deg, var(--active) 30%, var(--sk-glint) 50%, var(--active) 70%); background-size: 300% 100%; animation: sk-shine 1.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .chat-skel .cs-tile, .chat-skel .cs-bar { animation: none; } }
 @keyframes sk-shine { from { background-position: 100% 0; } to { background-position: 0 0; } }
 .list-empty { color: var(--text-3); padding: 24px 14px; text-align: center; }
@@ -1609,3 +1610,11 @@ h1 .tip-btn { width: 18px; height: 18px; font-size: var(--fs-1); margin-left: 8p
    a note where the message box would be. */
 .once-mark { font-size: var(--fs-1); color: var(--text-3); border: 1px solid var(--line-2); border-radius: 4px; padding: 0 4px; line-height: 14px; }
 .run-once-note { color: var(--text-3); font-size: var(--fs-2); padding: 12px 16px; border-top: 1px solid var(--line); }
+
+/* A section heading's icon sits before its words, a little dimmer. */
+h2.sec-h { display: flex; align-items: center; gap: 8px; }
+h2.sec-h .ico { flex: none; opacity: .7; }
+.with-ico { display: inline-flex; align-items: center; gap: 6px; }
+.with-ico .ico { flex: none; }
+h3.sec-h { display: flex; align-items: center; gap: 6px; }
+h3.sec-h .ico { flex: none; opacity: .7; }

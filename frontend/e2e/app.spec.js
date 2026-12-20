@@ -1462,6 +1462,27 @@ test('switching helpers shows the new one at once, loading, never the old one’
   await expect(body.locator('.chat-skel')).toHaveCount(0, { timeout: 5000 });
 });
 
+test('a loading chat shimmers: a lighter band sweeps across its placeholder', async ({ browser }) => {
+  // Motion on, as a person without reduced motion sees it.
+  const ctx = await browser.newContext({ baseURL: test.info().project.use.baseURL, viewport: { width: 1280, height: 820 }, reducedMotion: 'no-preference', storageState: test.info().project.use.storageState });
+  const page = await ctx.newPage();
+  await page.goto('/?select=s-fern&slow=1');
+  const body = page.locator('#pane-body');
+  await expect(body).toContainText('local time zone', { timeout: 5000 });
+  await back(page);
+  await page.locator('.row[data-id$="/s-basil"]').click();
+  const bar = body.locator('.chat-skel .cs-bar').first();
+  await expect(bar).toBeVisible();
+  const look = await bar.evaluate((e) => {
+    const cs = getComputedStyle(e);
+    return { name: cs.animationName, img: cs.backgroundImage };
+  });
+  expect(look.name).toBe('sk-shine');
+  const colours = [...new Set(look.img.match(/rgba?\([^)]*\)/g))];
+  expect(colours.length).toBeGreaterThan(1);
+  await ctx.close();
+});
+
 test('a helper whose log comes later stays loading, never a bare chat first', async ({ page }) => {
   await page.goto('/?select=s-fern&slow=1&slowtx=1');
   const body = page.locator('#pane-body');
