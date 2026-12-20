@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Rename a greenhouse.** **Rename …** in the greenhouse menu, or **Name** on its **Advanced** tab, gives it a name of yours. Only this app on this Mac shows it: the greenhouse and `tiny` in the terminal keep its own name. An empty name brings that back, and one another greenhouse already shows is refused.
+- **A helper's page stands apart.** It sits on a slightly lighter background than the bars around it.
+- **New run reads properly.** When a playbook can't run in a greenhouse, its reasons sit under its description, one per line, instead of being squeezed into a narrow column beside the button and over each other. The dialog is wider, and its note points to **Sign-ins**.
+
 ## 0.2.4
 
 - **Icons across the app.** **Map**, **Settings**, **Read again**, a helper's **Chat**, **Changes** and **Files** tabs, **Open pull request**, and every section heading on a greenhouse's page and on Settings now carry a small line icon in the same style as the greenhouse bar's.

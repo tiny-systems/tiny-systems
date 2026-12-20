@@ -195,6 +195,7 @@ new MutationObserver((muts) => {
 }
 
 const state = {
+  names: {},           // your own names for greenhouses, by context/namespace
   view: 'helpers',
   focus: 'list',       // helpers view: the list fills the window, or one item (helper, run, conversation on this Mac) does
   macSel: null,        // a conversation on this Mac open in the pane: { dir, agent, name, recent }
@@ -242,7 +243,9 @@ const state = {
 const keyOf = (t) => `${t.context}/${t.namespace}`;
 const targetOf = (key) => state.targets.find((t) => keyOf(t) === key);
 const title = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-const gardenName = (t) => (t ? title(t.name) : '');
+// gardenName is how a greenhouse is shown: your own name for it if you
+// gave one (kept by the app on this Mac), else its own.
+const gardenName = (t) => (t ? state.names?.[keyOf(t)] || title(t.name) : '');
 
 // activity shows work whose button has gone (a menu item, a dialog that
 // closed) in the footer line until promise r settles, with how long it has
@@ -894,7 +897,9 @@ function switcherMenu(anchor) {
       b.onclick = fn;
       return b;
     };
+    const cur = workspaceTarget();
     m.replaceChildren(...rows, el('div', 'gh-sep'),
+      ...(cur ? [foot(`Rename ${gardenName(cur)}…`, () => { closeSwitcher(); renameGarden(cur); })] : []),
       foot('Add greenhouse', addGreenhouse),
       foot('All greenhouses', allGreenhouses));
   };
@@ -3183,6 +3188,38 @@ function monitorEl(r) {
 
 // sizeDialog changes how much CPU and memory a helper gets. Its pod
 // restarts with the new size; its files and conversation stay.
+// renameGarden gives a greenhouse your own name, kept by the app on this
+// Mac. The greenhouse itself, and the name tiny knows it by, stay as they
+// are. Clearing the name brings its own back.
+function renameGarden(t) {
+  const form = el('form');
+  form.style.cssText = 'padding:0;display:flex;flex-direction:column;gap:13px';
+  const f = field('Name', 'name', { value: gardenName(t), maxLength: 40, required: false });
+  const input = f.querySelector('input');
+  input.setAttribute('autocapitalize', 'words');
+  form.append(f, el('p', 'hint', `Only this app on this Mac shows it. Nothing in the greenhouse changes, and \`tiny\` in the terminal still calls it ${t.name}. Leave it empty to go back to ${title(t.name)}.`));
+  const go = el('button', 'btn primary', 'Rename');
+  go.type = 'submit';
+  form.append(actionsRow(wbtn('Cancel', 'ghost', () => dismiss($('#wizard'))), go));
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const name = input.value.trim().replace(/\s+/g, ' ');
+    go.disabled = true;
+    try {
+      await App.SetGardenName(t, name);
+      await loadNames();
+      $('#wizard').close();
+      toast(name && name !== title(t.name) ? `Renamed to ${name}` : `Back to ${title(t.name)}`);
+      renderTop();
+      refresh();
+      if (state.view === 'gardens') renderGardens();
+      if (state.view === 'map') renderMap();
+    } catch (err) { toast(friendly(err), true); go.disabled = false; }
+  };
+  wizard(el('h2', '', `Rename ${gardenName(t)}`), form);
+  input.select();
+}
+
 // renameDialog gives a helper your own name. Clearing it brings back the
 // name its agent gave the conversation.
 function renameDialog(r) {
@@ -6973,6 +7010,12 @@ function advancedTab(t, gs, h, g, f) {
   const eg = gs.egress || {};
   const m = gs.model || {};
   const box = el('div', 'gp-adv');
+  const nm = el('section', 'gp-sec gs-sec');
+  nm.append(sectionHead('Name'), el('p', '', gardenName(t) === title(t.name)
+    ? `Shown as ${gardenName(t)}, its own name. You can give it one of yours; only this app on this Mac shows it.`
+    : `Shown as ${gardenName(t)}, your name for it. Its own name, which tiny in the terminal uses, is ${t.name}.`),
+  gsRow(gsBtn('Rename…', () => renameGarden(t))));
+  box.append(nm);
   if (h) {
     const sb = el('section', 'gp-sec gs-sec');
     sb.append(sectionHead('Sandbox'));
@@ -7787,11 +7830,22 @@ function runForm(t, redraw, done) {
     r.onchange = () => { st.playbook = b.name; st.check = st.checkErr = ''; redraw(); };
     const shape = b.error ? `Can’t be used: ${b.error}` : `${b.seats} assistant${b.seats === 1 ? '' : 's'}${b.people ? ` + ${b.people} teammate${b.people === 1 ? '' : 's'}` : ''} · quorum ${b.quorum} · up to ${b.maxMinutes} min`;
     l.append(r, el('b', '', b.title || b.name), el('span', '', b.description || ''), el('span', 'hint', shape + (b.team ? ' · this greenhouse’s own' : '')));
-    for (const why of b.unready || []) l.append(el('span', 'hint warn', 'Can’t run here yet: ' + why));
+    // What stops it running here: one block under its words, each reason
+    // on its own line.
+    if (b.unready?.length) {
+      const why = el('div', 'hint warn run-why');
+      if (b.unready.length === 1) why.append('Can’t run here yet: ' + b.unready[0]);
+      else {
+        const ul = el('ul');
+        ul.append(...b.unready.map((w) => el('li', '', w)));
+        why.append('Can’t run here yet:', ul);
+      }
+      l.append(why);
+    }
     pick.append(l);
   }
   form.append(pick);
-  if (st.books.length && !st.books.some(usable)) form.append(el('p', 'hint warn', 'No playbook can run in this greenhouse yet. Sign in to the assistants they need under Assistants, then open New run again.'));
+  if (st.books.length && !st.books.some(usable)) form.append(el('p', 'hint warn', 'No playbook can run in this greenhouse yet. Sign in to the assistants they need under Sign-ins, then open New run again.'));
   const book = st.books.find((b) => b.name === st.playbook && usable(b));
   if (book) {
     const isPR = book.input === 'pr';
@@ -9229,8 +9283,12 @@ EventsOn('move:done', (name, from, note, c) => { landed(keyOfHelper(name), name,
 EventsOn('move:failed', (name, from, why) => { toast(`The copy stopped: ${why}. ${helperName(from)} is untouched.`, true); refresh(); });
 EventsOn('ship:failed', (name, why) => { toast(`${helperName(name)} didn’t get the folder: ${why}`, true); refresh(); });
 
+async function loadNames() {
+  state.names = (await App.GardenNames().catch((e) => { console.warn('reading greenhouse names:', e); return {}; })) || {};
+}
 async function reloadTargets() {
   state.targets = (await App.Targets()) || [];
+  await loadNames();
   state.health = {};
   readGardens();
   refresh();
@@ -9272,6 +9330,7 @@ async function start() {
   App.Version().then((v) => { appVersion = v; }).catch((e) => console.warn('reading the version:', e));
   setView('helpers');
   state.targets = (await App.Targets()) || [];
+  await loadNames();
   targetsKnown = true;
   renderTop();
   readGardens();

@@ -1647,6 +1647,22 @@ test('every New button asks: a helper or a run', async ({ page }) => {
   await expect(d).not.toBeVisible();
 });
 
+test('New run: reasons a playbook can’t run stay under its words, one per line', async ({ page }) => {
+  await page.goto('/?unready=many');
+  await expect(page.locator('#rows .row').first()).toBeVisible();
+  await pickNew(page, page.locator('#new-btn'), 'New run');
+  const d = page.locator('#run-dialog');
+  const book = d.locator('.run-book').first();
+  await expect(book.locator('.run-why li')).toHaveCount(2);
+  const words = await book.locator('b').boundingBox();
+  const why = await book.locator('.run-why').boundingBox();
+  // In the words' column, not squeezed under the radio.
+  expect(Math.abs(why.x - words.x)).toBeLessThan(2);
+  expect(why.width).toBeGreaterThan(250);
+  // The dialog is the wider one.
+  expect((await d.boundingBox()).width).toBeGreaterThan(880);
+});
+
 test('the map shows each greenhouse with its runs, and offers ones found beside them', async ({ page }) => {
   await page.goto('/');
   await page.locator('.top-btn[data-view="map"]').click();

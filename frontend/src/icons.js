@@ -42,6 +42,8 @@ export const ICONS = {
   // Turned away: a crossed circle.
   ban: '<circle cx="8" cy="8" r="6"/><path d="m3.8 12.2 8.4-8.4"/>',
   // Section headings on the greenhouse page and Settings.
+  // Name: a tag.
+  tag: '<path d="M2.2 2.2h5.3l6.3 6.3-5.3 5.3-6.3-6.3Z"/><circle cx="5.2" cy="5.2" r="1"/>',
   // Needs a look: a warning triangle.
   alert: '<path d="M8 2.2 14.2 13H1.8Z"/><path d="M8 6.5v3"/><path d="M8 11.4v.1"/>',
   // Its computer(s): a chip.
@@ -81,6 +83,7 @@ export const SECTION_ICONS = {
   'What is in it': 'box',
   'About it': 'info',
   'What helpers may reach': 'globe',
+  'Name': 'tag',
   'Sandbox': 'shield',
   'Keep the Claude key out of helpers': 'lock',
   'Claude Console federation': 'idcard',

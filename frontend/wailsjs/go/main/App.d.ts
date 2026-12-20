@@ -97,6 +97,8 @@ export function FolderSizes(arg1:main.Target,arg2:string,arg3:string):Promise<se
 
 export function ForgetPhone():Promise<main.PhoneStatus>;
 
+export function GardenNames():Promise<{[key: string]: string}>;
+
 export function GardenSettings(arg1:main.Target):Promise<main.GardenSettings>;
 
 export function Gardens():Promise<Array<main.Garden>>;
@@ -238,6 +240,8 @@ export function SetCollaboration(arg1:main.Target,arg2:string,arg3:boolean,arg4:
 export function SetEgressMode(arg1:main.Target,arg2:string):Promise<void>;
 
 export function SetFederation(arg1:main.Target,arg2:main.FederationInfo):Promise<void>;
+
+export function SetGardenName(arg1:main.Target,arg2:string):Promise<void>;
 
 export function SetGateway(arg1:main.Target,arg2:boolean):Promise<void>;
 
