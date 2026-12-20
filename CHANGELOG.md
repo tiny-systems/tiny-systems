@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2
+
+- **New helpers work again.** Helpers started with the greenhouse system from 0.19.49 on could not use their tools: they stopped as soon as they tried. **Update runtime** (or Check for Updates, which offers it) brings the fixed version; helpers already running keep theirs until they restart.
+
 ## 0.2.1
 
 - **Requests with none is one note**, with no empty box beside it. The **Message several helpers** button in the top bar sits flat like **Map** and **Settings**.
