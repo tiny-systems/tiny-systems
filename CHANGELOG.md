@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Requests scroll where you read.** A long thread scrolls on its own; the list of requests and the page heading stay put.
 - **Українська.** The app speaks Ukrainian: on a Mac set to Ukrainian it starts in it, and **Settings → Language** picks System, English or Українська. Counts read naturally (2 помічники, 5 помічників), and the File, View, Go and Help menus follow. What helpers write stays as they write it.
 - **Greenhouses know their owner.** Updating a greenhouse records you as its owner; nothing else changes for you. A helper that was running during the update says so in its chat, with **Restart** to finish: until then its questions can't reach you.
 - **MCP servers for every helper.** Give a greenhouse MCP servers every new helper starts with (**Internet → MCP servers for every helper**), or a project its own (**MCP servers for its helpers** on its page). New helper shows them ticked; untick one to leave it out for that helper. Helpers already running keep theirs. Needs tiny 0.19.54.

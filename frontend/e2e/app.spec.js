@@ -2186,6 +2186,21 @@ async function openPricingRequest(page) {
   await expect(page.locator('.rq-thread .rq-title')).toHaveText(PRICING);
 }
 
+test('a long request thread scrolls on its own: the list and the page heading stay put', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 520 });
+  await page.goto('/');
+  await openPricingRequest(page);
+  const thread = page.locator('.rq-thread');
+  const sizes = await thread.evaluate((e) => [e.scrollHeight, e.clientHeight]);
+  expect(sizes[0]).toBeGreaterThan(sizes[1]);
+  await thread.hover();
+  await page.mouse.wheel(0, 600);
+  await expect.poll(() => thread.evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
+  expect(await page.locator('#requests-view').evaluate((e) => e.scrollTop)).toBe(0);
+  await expect(page.locator('.rq-top h1')).toBeInViewport();
+  await expect(page.locator('.rq-row', { hasText: PRICING })).toBeInViewport();
+});
+
 test('requests list shows what waits for me', async ({ page }) => {
   await page.goto('/');
   const btn = page.locator('.top-btn[data-view=requests]');

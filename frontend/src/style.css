@@ -1537,8 +1537,12 @@ h1 .tip-btn { width: 18px; height: 18px; font-size: var(--fs-1); margin-left: 8p
 .sys-note { align-self: center; text-align: center; color: var(--text-3); font-size: var(--fs-1); padding: 2px 0; }
 
 /* Requests: the list beside the open thread, on a page of its own. */
-.rq { padding-bottom: 40px; }
-.rq-grid { display: grid; grid-template-columns: minmax(240px, 320px) minmax(0, 1fr); gap: 18px; margin: 0 32px; max-width: 1100px; align-items: start; }
+/* The page stays put: the list and the thread each scroll on their own. */
+.requests-view { overflow: hidden; }
+.rq { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.rq-top { flex: none; }
+.rq-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(240px, 320px) minmax(0, 1fr); gap: 18px; margin: 0 32px; max-width: 1100px; align-items: start; padding-bottom: 20px; }
+.rq-grid > .rq-list, .rq-grid > .rq-thread { max-height: 100%; overflow-y: auto; overscroll-behavior: contain; }
 .rq-grid.empty { grid-template-columns: minmax(0, 560px); }
 .rq-list { display: flex; flex-direction: column; gap: 4px; }
 .rq-row { width: 100%; text-align: left; border: 1px solid transparent; background: none; border-radius: 10px; padding: 9px 11px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; }
