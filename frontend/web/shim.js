@@ -223,7 +223,9 @@
   const now = () => new Date().toISOString();
   const later = (ms, fn) => setTimeout(fn, ms);
   const notInDemo = () => Promise.reject(new Error('Not available in the demo: get the app to do this on your own computers.'));
-  const appSettings = { openAtLogin: false, startVMs: true, checkUpdates: true, autoUpdate: true };
+  // Settings outlive a reload (a language change reloads the page).
+  const appSettings = { openAtLogin: false, startVMs: true, checkUpdates: true, autoUpdate: true, language: 'system' };
+  try { Object.assign(appSettings, JSON.parse(sessionStorage.getItem('demo.settings') || '{}')); } catch { /* fresh */ }
   const tailnet = { state: 'off' };
 
   function emit(name, ...args) {
@@ -888,7 +890,12 @@
     TailnetSignOut: async () => { for (const k of Object.keys(tailnet)) delete tailnet[k]; tailnet.state = 'off'; return { ...tailnet }; },
     Interrupt: async () => {},
     AttachImage: async (t, name, file) => `/workspace/uploads/pasted-${Date.now()}.png`,
-    SaveSettings: async (v) => { Object.assign(appSettings, v); },
+    SaveSettings: async (v) => {
+      Object.assign(appSettings, v);
+      try { sessionStorage.setItem('demo.settings', JSON.stringify(appSettings)); } catch { /* this load only */ }
+    },
+    // ?lang=uk stands for a Mac set to Ukrainian.
+    SystemLanguages: async () => (params.get('lang') ? [params.get('lang')] : ['en-US']),
     CopyDiagnostics: notInDemo,
     SetSandbox: async () => {},
     CopyCredentials: notInDemo,

@@ -3,6 +3,8 @@
 // good on this Mac, and the section's ? brings it back. Settings has Show
 // tips again, which forgets which ones you've seen.
 
+import { tr } from './i18n.js';
+
 const DOCS = 'https://tinysystems.dev/docs/';
 
 export const TIPS = {
@@ -82,8 +84,8 @@ export function tipParts(el, open, id, changed) {
   const b = el('button', 'tip-btn', '?');
   b.type = 'button';
   b.dataset.tip = id;
-  b.setAttribute('aria-label', `What is ${t.title}?`);
-  b.title = `What is ${t.title.toLowerCase()}?`;
+  b.setAttribute('aria-label', tr('What is {0}?', tr(t.title)));
+  b.title = tr('What is {0}?', tr(t.title).toLowerCase());
   const fill = () => {
     const on = tipShown(id);
     b.setAttribute('aria-expanded', String(on));
@@ -92,13 +94,13 @@ export function tipParts(el, open, id, changed) {
   const card = () => {
     const c = el('aside', 'tip');
     c.dataset.tip = id;
-    c.setAttribute('aria-label', `About ${t.title}`);
-    c.append(el('p', '', t.text));
+    c.setAttribute('aria-label', tr('About {0}', tr(t.title)));
+    c.append(el('p', '', tr(t.text)));
     const acts = el('div', 'tip-acts');
-    const ok = el('button', 'btn small primary', 'Got it');
+    const ok = el('button', 'btn small primary', tr('Got it'));
     ok.type = 'button';
     ok.onclick = (e) => { e.stopPropagation(); tipDismiss(id); fill(); changed?.(); };
-    const more = el('button', 'btn small ghost', 'Read more');
+    const more = el('button', 'btn small ghost', tr('Read more'));
     more.type = 'button';
     more.onclick = (e) => { e.stopPropagation(); open(DOCS + t.doc); };
     acts.append(ok, more);

@@ -7,6 +7,7 @@ import { glyph, mark, plantKind, STATE, helperName, nameHelpers, labelHelpers } 
 import { agentMark, AGENT_NAME } from './agents.js';
 import { tipParts, tipsReset, tipShown } from './tips.js';
 import { icon, sectionHead, withIcon } from './icons.js';
+import { tr, pl, setLanguage, pickLanguage, translateDom, language, LANGUAGES } from './i18n.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -124,7 +125,7 @@ function clearBusy(b) {
 function elapsedText(act) {
   const s = Math.floor((performance.now() - act.since) / 1000);
   if (s < 3) return '';
-  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  return s < 60 ? tr("{0}s", s) : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 setInterval(() => {
   for (const act of running.values()) {
@@ -270,7 +271,7 @@ function activity(label, r) {
 
 const elapsedOf = (w) => {
   const s = Math.floor((performance.now() - w.since) / 1000);
-  return s < 3 ? '' : s < 60 ? `${s}s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  return s < 3 ? '' : s < 60 ? tr("{0}s", s) : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 
 // renderWork draws the footer line's work: the oldest piece inline, the
@@ -280,7 +281,7 @@ function renderWork() {
   if (!work.length) { box.replaceChildren(); clearInterval(workTick); workTick = 0; return; }
   const parts = [work[0].el];
   if (work.length > 1) {
-    const more = el('button', 'foot-more', `${work.length - 1} more`);
+    const more = el('button', 'foot-more', tr("{0} more", work.length - 1));
     more.type = 'button';
     more.onclick = (e) => {
       e.stopPropagation();
@@ -331,8 +332,8 @@ function syncPhase() {
 
 function friendly(e) {
   const s = String(e).replace(/^Error: /, '');
-  if (/connection refused|no such host|i\/o timeout|dial tcp/i.test(s)) return 'That greenhouse can’t be reached right now.';
-  if (/forbidden/i.test(s)) return 'You don’t have permission to do that in this greenhouse.';
+  if (/connection refused|no such host|i\/o timeout|dial tcp/i.test(s)) return tr('That greenhouse can’t be reached right now.');
+  if (/forbidden/i.test(s)) return tr('You don’t have permission to do that in this greenhouse.');
   return s;
 }
 
@@ -366,9 +367,9 @@ function switchMode(m) {
 function waited(iso) {
   const s = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
   if (!isFinite(s)) return '';
-  if (s < 60) return `${s}s`;
-  if (s < 3600) return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
-  return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
+  if (s < 60) return tr("{0}s", s);
+  if (s < 3600) return tr("{0}m {1}s", Math.floor(s / 60), String(s % 60).padStart(2, '0'));
+  return tr("{0}h {1}m", Math.floor(s / 3600), Math.floor((s % 3600) / 60));
 }
 
 // waitNote says under a message you sent why it hasn't reached the
@@ -377,19 +378,19 @@ function waited(iso) {
 // how long it has waited: never a guess dressed as a reason.
 function waitNote(r, m) {
   if (r.paused) return null; // the resting line above says it
-  const who = AGENT_NAME[r.agent] || 'Claude Code';
+  const who = AGENT_NAME[r.agent] || tr('Claude Code');
   const note = (cls, text) => el('div', `queued-note ${cls}`, text);
-  if (r.asleep || r.waking) return note('', 'Waking the helper to deliver this…');
+  if (r.asleep || r.waking) return note('', tr('Waking the helper to deliver this…'));
   const w = r.wait;
-  const late = w && w.since ? ` · ${waited(w.since)}` : '';
+  const late = w && w.since ? tr(" · {0}", waited(w.since)) : '';
   switch (w && w.reason) {
-    case 'starting': return note('', `Not delivered yet${late} · ${who} is still starting`);
-    case 'busy': return note('', 'Queued · goes in after the current step');
-    case 'approval': return note('warn', `Not delivered yet${late} · ${who}’s approval prompt is open. Answer it first.`);
+    case 'starting': return note('', tr("Not delivered yet{0} · {1} is still starting", late, who));
+    case 'busy': return note('', tr('Queued · goes in after the current step'));
+    case 'approval': return note('warn', tr("Not delivered yet{0} · {1}’s approval prompt is open. Answer it first.", late, who));
     case 'input': {
-      const n = note('warn', `Stuck${late} · ${who}’s input box has text tiny couldn’t clear. Clear it in the Assistant tab and this goes in. `);
+      const n = note('warn', tr("Stuck{0} · {1}’s input box has text tiny couldn’t clear. Clear it in the Assistant tab and this goes in. ", late, who));
       if (r.attachable) {
-        const b = el('button', 'linkish', 'Open the Assistant tab');
+        const b = el('button', 'linkish', tr('Open the Assistant tab'));
         b.onclick = () => switchMode('terminal');
         n.append(b);
       }
@@ -397,16 +398,23 @@ function waitNote(r, m) {
     }
   }
   const age = m.at ? (Date.now() - new Date(m.at).getTime()) / 1000 : 0;
-  return note('', age < 20 ? 'Sending…' : `Not delivered yet · ${waited(m.at)}`);
+  return note('', age < 20 ? tr('Sending…') : tr("Not delivered yet · {0}", waited(m.at)));
+}
+
+// ageWord puts the greenhouse's short age (20s, 12m, 3h, 1d) in the
+// person's language.
+function ageWord(a) {
+  const m = /^(\d+)([smhd])$/.exec(a || '');
+  return m ? tr(`{0}${m[2]}`, m[1]) : (a || '');
 }
 
 function ago(iso) {
   const s = (Date.now() - new Date(iso).getTime()) / 1000;
   if (!isFinite(s)) return '';
-  if (s < 60) return 'now';
-  if (s < 3600) return `${Math.floor(s / 60)}m`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h`;
-  return `${Math.floor(s / 86400)}d`;
+  if (s < 60) return tr('now');
+  if (s < 3600) return tr("{0}m", Math.floor(s / 60));
+  if (s < 86400) return tr("{0}h", Math.floor(s / 3600));
+  return tr("{0}d", Math.floor(s / 86400));
 }
 function clock(iso) {
   const d = new Date(iso);
@@ -531,13 +539,13 @@ function ghState(t) {
   const key = keyOf(t);
   const f = state.fleets[key];
   const g = state.gardens.find((x) => keyOf(x.target) === key);
-  const where = g?.where || '';
+  const where = tr(g?.where || '');
   // A read that answered is the truth: the VM state is only read now and
   // then (readGardens), and may be older.
   if (f && !f.error) return { dot: '', word: 'awake', where, f };
   if (g && vmStopped(g)) return { dot: 'asleep', word: 'asleep', where, wake: true, f };
-  if (f?.error) return { dot: 'bad', word: 'can’t be reached', where, retry: true, f };
-  return { dot: 'wait', word: 'connecting…', where, f };
+  if (f?.error) return { dot: 'bad', word: tr('can’t be reached'), where, retry: true, f };
+  return { dot: 'wait', word: tr('connecting…'), where, f };
 }
 
 
@@ -565,9 +573,9 @@ function renderTop() {
   const t = workspaceTarget();
   sw.removeAttribute('aria-busy');
   if (!t) {
-    sw.replaceChildren(el('span', 'gh-sw-name', targetsKnown ? 'Add greenhouse' : 'Reading greenhouses…'));
+    sw.replaceChildren(el('span', 'gh-sw-name', targetsKnown ? tr('Add greenhouse') : tr('Reading greenhouses…')));
     if (!targetsKnown) sw.setAttribute('aria-busy', 'true');
-    setTitle(sw, targetsKnown ? 'Add a greenhouse: where your helpers live' : '');
+    setTitle(sw, targetsKnown ? tr('Add a greenhouse: where your helpers live') : '');
     sw.setAttribute('aria-haspopup', targetsKnown ? 'dialog' : 'menu');
   } else {
     const st = ghState(t);
@@ -580,9 +588,9 @@ function renderTop() {
     parts.push(chev);
     sw.replaceChildren(...parts);
     sw.setAttribute('aria-haspopup', 'menu');
-    setTitle(sw, `${gardenName(t)}${st.where ? `, ${st.where}` : ''}, ${st.word}${others ? '. Another greenhouse needs you' : ''}. Switch greenhouse`);
+    setTitle(sw, tr("{0}{1}, {2}{3}. Switch greenhouse", gardenName(t), st.where ? tr(", {0}", st.where) : '', st.word, others ? '. Another greenhouse needs you' : ''));
   }
-  sw.setAttribute('aria-label', sw.dataset.heldTitle || sw.title || 'Greenhouses');
+  sw.setAttribute('aria-label', sw.dataset.heldTitle || sw.title || tr('Greenhouses'));
   renderGhBar();
   renderBadge();
   renderFoot();
@@ -604,8 +612,8 @@ function ghTabWhy(t, id) {
   const key = keyOf(t);
   const g = state.gardens.find((x) => keyOf(x.target) === key);
   const f = state.fleets[key];
-  if (g && vmStopped(g)) return `${gardenName(t)} is asleep: wake it from Overview to open this`;
-  if (f?.error) return g?.local ? `${gardenName(t)} is asleep: wake it from Overview to open this` : `${gardenName(t)} can’t be reached, so this can’t be read: try again from Overview`;
+  if (g && vmStopped(g)) return tr("{0} is asleep: wake it from Overview to open this", gardenName(t));
+  if (f?.error) return g?.local ? tr("{0} is asleep: wake it from Overview to open this", gardenName(t)) : tr("{0} can’t be reached, so this can’t be read: try again from Overview", gardenName(t));
   return '';
 }
 
@@ -622,7 +630,7 @@ function renderGhBar() {
   if (!t) return;
   const key = keyOf(t);
   const name = gardenName(t);
-  bar.setAttribute('aria-label', `Greenhouse: ${name}`);
+  bar.setAttribute('aria-label', tr("Greenhouse: {0}", name));
   const g = state.gardens.find((x) => keyOf(x.target) === key);
   const f = state.fleets[key];
   const asleep = !!f?.error || !!(g && vmStopped(g));
@@ -630,7 +638,7 @@ function renderGhBar() {
   // Asleep, unreachable or waking: said beside the tabs, on every page
   // the bar shows on. Awake is the usual state, and the switcher's dot.
   const pill = $('#gh-bar-pill');
-  const word = waking ? 'Waking…' : asleep ? (g?.local ? 'Asleep' : 'Unreachable') : '';
+  const word = waking ? tr('Waking…') : asleep ? (g?.local ? tr('Asleep') : tr('Unreachable')) : '';
   if (pill.textContent !== word) pill.textContent = word;
   pill.hidden = !word;
   if (waking) pill.setAttribute('aria-busy', 'true'); else pill.removeAttribute('aria-busy');
@@ -655,23 +663,23 @@ function renderGhBar() {
         const unread = unreadPageNotes(t);
         if (unread.length) {
           mark = el('span', 'gp-badge' + (unread.some((n) => n.classList.contains('bad')) ? ' bad' : ''), String(unread.length));
-          says = `${unread.length} to look at`;
+          says = tr("{0} to look at", unread.length);
         }
       } else if (id === 'internet') {
         const n = unseenRefusals(t, gs).length;
-        if (n) { mark = el('span', 'gp-badge', String(n)); says = `${n} site${n === 1 ? '' : 's'} turned away`; }
+        if (n) { mark = el('span', 'gp-badge', String(n)); says = tr("{0} {1} turned away", n, pl(n, 'site', 'sites')); }
       }
     }
-    if (!why && id === 'assistants' && gs?.model?.mode === 'none') { mark = el('span', 'gp-dot'); says = 'no sign-in yet'; }
-    if (!why && id === 'advanced' && needsRuntimeUpdate(key)) { mark = el('span', 'gp-dot'); says = 'its runtime needs an update'; }
+    if (!why && id === 'assistants' && gs?.model?.mode === 'none') { mark = el('span', 'gp-dot'); says = tr('no sign-in yet'); }
+    if (!why && id === 'advanced' && needsRuntimeUpdate(key)) { mark = el('span', 'gp-dot'); says = tr('its runtime needs an update'); }
     const sig = mark ? `${mark.className}|${mark.textContent}` : '';
     if (b.dataset.sig !== sig) {
       b.dataset.sig = sig;
       b.replaceChildren(b.ico, label, ...(mark ? [mark] : []));
     }
-    const full = says ? `${label}, ${says}` : label;
+    const full = says ? tr("{0}, {1}", label, says) : label;
     if (says) b.setAttribute('aria-label', full); else b.removeAttribute('aria-label');
-    setTitle(b, why || (says ? `${name}’s ${label}: ${says}` : `${name}’s ${label}`));
+    setTitle(b, why || (says ? tr("{0}’s {1}: {2}", name, label, says) : tr("{0}’s {1}", name, label)));
   }
   // How fresh what is showing is, and one Read again for it.
   const read = $('#gh-read');
@@ -681,16 +689,16 @@ function renderGhBar() {
   if (onPage) {
     const p = renderGhBar.page;
     at = p?.key === key && p.tab === state.gardenTab ? p.at : 0;
-    what = asleep ? '' : `Read ${name} again`;
+    what = asleep ? '' : tr("Read {0} again", name);
   } else if (state.view === 'requests') {
     // Every greenhouse's requests are listed and read again: as fresh as
     // the oldest of them.
     const ats = state.targets.map((x) => state.requests[keyOf(x)]?.at || 0);
     at = ats.length && ats.every(Boolean) ? Math.min(...ats) : 0;
-    what = 'Read every greenhouse’s requests again';
+    what = tr('Read every greenhouse’s requests again');
   } else {
     at = f && !f.error ? state.readAt[key] || 0 : 0;
-    what = `Read ${name}’s helpers and projects again`;
+    what = tr("Read {0}’s helpers and projects again", name);
   }
   if (at && what) { read.dataset.at = String(at); read.textContent = readAgo(at); } else { delete read.dataset.at; read.textContent = ''; }
   again.hidden = !what;
@@ -706,10 +714,10 @@ function renderFoot() {
   const f = t && state.fleets[keyOf(t)];
   const rows = (f?.rows || []).map((r) => ({ ...r, kind: plantKind(r) }));
   const need = t ? needCount(keyOf(t)) : 0;
-  const counts = !f ? '' : f.error ? `${gardenName(t)} can’t be reached`
-    : `${rows.length} here · ${need} need${need === 1 ? 's' : ''} you · ${rows.filter((r) => r.kind === 'grow').length} working`;
+  const counts = !f ? '' : f.error ? tr("{0} can’t be reached", gardenName(t))
+    : tr("{0} here · {1} {2} you · {3} working", rows.length, need, pl(need, 'needs', 'need'), rows.filter((r) => r.kind === 'grow').length);
   const others = state.targets.filter((x) => keyOf(x) !== keyOf(t || {}) && needCount(keyOf(x)) > 0)
-    .map((x) => { const n = needCount(keyOf(x)); return [x, `${gardenName(x)}: ${n} need${n === 1 ? 's' : ''} you`]; });
+    .map((x) => { const n = needCount(keyOf(x)); return [x, tr("{0}: {1} {2} you", gardenName(x), n, pl(n, 'needs', 'need'))]; });
   const sig = counts + '|' + others.map(([x, label]) => `${keyOf(x)}=${label}`).join('|');
   if (renderFoot.sig === sig) return;
   renderFoot.sig = sig;
@@ -717,7 +725,7 @@ function renderFoot() {
   $('#foot-others').replaceChildren(...others.map(([x, label]) => {
     const b = el('button', 'foot-other', label);
     b.type = 'button';
-    b.title = `Switch to ${gardenName(x)}`;
+    b.title = tr("Switch to {0}", gardenName(x));
     b.onclick = () => goToList(x);
     return b;
   }));
@@ -861,27 +869,27 @@ function switcherMenu(anchor) {
       if (key === ws) { check.innerHTML = CHECK; row.setAttribute('aria-current', 'true'); }
       const text = el('span', 'gh-text');
       const n = (st.f?.rows || []).length;
-      const sub = [st.where, st.word, st.f && !st.f.error ? `${n} helper${n === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ');
+      const sub = [st.where, st.word, st.f && !st.f.error ? `${n} ${pl(n, 'helper', 'helpers')}` : ''].filter(Boolean).join(' · ');
       text.append(el('span', 'gh-name', gardenName(t)), el('span', 'gh-sub', sub));
       row.append(check, el('span', 'gh-dot' + (st.dot ? ` ${st.dot}` : '')), text);
       const need = needCount(key);
-      if (need) row.append(el('span', 'gh-need', `${need} need${need === 1 ? 's' : ''} you`));
+      if (need) row.append(el('span', 'gh-need', tr("{0} {1} you", need, pl(need, 'needs', 'need'))));
       // Wake and Try again keep the menu open until they're done, then
       // it says how the greenhouse stands now.
       if (st.wake) {
-        const b = el('button', 'btn small green', 'Wake');
+        const b = el('button', 'btn small green', tr('Wake'));
         b.type = 'button';
         // The row says how it stands once the greenhouse has been read
         // again (not "can't be reached" from the read before it woke),
         // and focus goes back to it.
         b.onclick = (e) => {
           e.stopPropagation();
-          return run(`${gardenName(t)} is awake`, () => App.StartVM(t.context))
+          return run(tr("{0} is awake", gardenName(t)), () => App.StartVM(t.context))
             .then(() => askFleet(t)).then(readGardens).then(() => { redraw(); refocus(key); });
         };
         row.append(b);
       } else if (st.retry) {
-        const b = el('button', 'btn small', 'Try again');
+        const b = el('button', 'btn small', tr('Try again'));
         b.type = 'button';
         b.onclick = (e) => { e.stopPropagation(); return tryAgain(t).then(() => { redraw(); refocus(key); }); };
         row.append(b);
@@ -898,8 +906,8 @@ function switcherMenu(anchor) {
       return b;
     };
     m.replaceChildren(...rows, el('div', 'gh-sep'),
-      foot('Add greenhouse', addGreenhouse),
-      foot('All greenhouses', allGreenhouses));
+      foot(tr('Add greenhouse'), addGreenhouse),
+      foot(tr('All greenhouses'), allGreenhouses));
   };
   const redraw = () => { if (!m.hidden) draw(); };
   const refocus = (key) => { if (!m.hidden) [...m.querySelectorAll('[role=menuitem][data-key]')].find((x) => x.dataset.key === key)?.focus(); };
@@ -951,7 +959,7 @@ document.addEventListener('pointerdown', (e) => {
 // says how it went.
 function tryAgain(t) {
   return run(null, async () => {
-    try { await App.Retry(t); toast(`${gardenName(t)} answers`); } catch (err) { toast(`Still can’t reach ${gardenName(t)}: ${friendly(err)}`, true); }
+    try { await App.Retry(t); toast(tr("{0} answers", gardenName(t))); } catch (err) { toast(tr("Still can’t reach {0}: {1}", gardenName(t), friendly(err)), true); }
     await askFleet(t);
   });
 }
@@ -992,15 +1000,15 @@ function loadPlans(t) {
 
 const WEEK = 7 * 24 * 60;
 function windowName(m) {
-  if (m === 300) return 'the 5-hour limit';
-  if (m === WEEK) return 'the week';
-  return m >= 1440 ? `${Math.round(m / 1440)} days` : `${Math.round(m / 60)} hours`;
+  if (m === 300) return tr('the 5-hour limit');
+  if (m === WEEK) return tr('the week');
+  return m >= 1440 ? tr("{0} days", Math.round(m / 1440)) : tr("{0} hours", Math.round(m / 60));
 }
 function whenReset(iso) {
   const d = new Date(iso);
   if (isNaN(d)) return '';
   const day = d.toDateString() === new Date().toDateString() ? '' : d.toLocaleDateString([], { weekday: 'short' }) + ' ';
-  return `resets ${day}${clock(iso)}`;
+  return tr("resets {0}{1}", day, clock(iso));
 }
 
 // planRing is one plan's limits beside a garden's name: the outer arc is
@@ -1052,12 +1060,12 @@ function planRing(p) {
   const name = { claude: 'Claude', codex: 'ChatGPT' }[p.agent] || p.agent;
   const when = ago(p.at);
   if (stale) {
-    const parts = wins.map((w) => w.reset ? `${windowName(w.minutes)} has reset since`
-      : `at least ${Math.round(w.used)}% of ${windowName(w.minutes)} used${w.used ? `, ${whenReset(w.resetsAt)}` : ''}`);
-    b.title = `${name} plan: ${parts.join('; ')}.\nLast heard ${when} ago, from ${helperName(p.from)}. Use since then elsewhere on the account isn’t counted, so it’s likely higher.`;
+    const parts = wins.map((w) => w.reset ? tr("{0} has reset since", windowName(w.minutes))
+      : tr("at least {0}% of {1} used{2}", Math.round(w.used), windowName(w.minutes), w.used ? tr(", {0}", whenReset(w.resetsAt)) : ''));
+    b.title = tr("{0} plan: {1}.\nLast heard {2} ago, from {3}. Use since then elsewhere on the account isn’t counted, so it’s likely higher.", name, parts.join('; '), when, helperName(p.from));
   } else {
-    const parts = wins.map((w) => `${Math.round(w.used)}% of ${windowName(w.minutes)} used${w.resetsAt && w.used ? `, ${whenReset(w.resetsAt)}` : ''}`);
-    b.title = `${name} plan: ${parts.join('; ')}.\nAs ${helperName(p.from)} last heard, ${when === 'now' ? 'just now' : `${when} ago`}.`;
+    const parts = wins.map((w) => tr("{0}% of {1} used{2}", Math.round(w.used), windowName(w.minutes), w.resetsAt && w.used ? tr(", {0}", whenReset(w.resetsAt)) : ''));
+    b.title = tr("{0} plan: {1}.\nAs {2} last heard, {3}.", name, parts.join('; '), helperName(p.from), when === 'now' ? tr('just now') : tr("{0} ago", when));
   }
   b.setAttribute('aria-label', b.title);
   return b;
@@ -1118,13 +1126,13 @@ function skeletonRows(key, t) {
   const label = el('div', 'skel-label');
   label.setAttribute('role', 'status');
   label.setAttribute('aria-busy', 'true');
-  label.append(el('span', 'spin'), `Loading ${gardenName(t)}’s helpers…`);
+  label.append(el('span', 'spin'), tr("Loading {0}’s helpers…", gardenName(t)));
   return n ? [label, ...out] : [label];
 }
 
 // The table's columns, in order; a search adds the greenhouse after the name.
 const ROW_CELLS = ['c-name', 'c-state', 'c-project', 'c-agent', 'c-latest', 'c-when'];
-const ROW_HEADS = ['Name', 'State', 'Project', 'Assistant', 'Latest', 'When'];
+const ROW_HEADS = [tr('Name'), tr('State'), tr('Project'), tr('Assistant'), tr('Latest'), tr('When')];
 
 // tableHead is the table's 28 px header row.
 function tableHead(gh) {
@@ -1134,7 +1142,7 @@ function tableHead(gh) {
     const c = el('div', ROW_CELLS[i], name);
     c.setAttribute('role', 'columnheader');
     h.append(c);
-    if (gh && i === 0) { const g = el('div', 'c-gh', 'Greenhouse'); g.setAttribute('role', 'columnheader'); h.append(g); }
+    if (gh && i === 0) { const g = el('div', 'c-gh', tr('Greenhouse')); g.setAttribute('role', 'columnheader'); h.append(g); }
   });
   return h;
 }
@@ -1205,7 +1213,7 @@ function renderList() {
   // The first helper starts here, on the list's own page.
   const wsf = ws && state.fleets[keyOf(ws)];
   if (!q && !rows.length && (!ws || (wsf && !wsf.error))) out.push(firstRunEl());
-  else if (!out.length && !found.length && !told) out.push(el('div', 'list-empty', q ? 'No helpers match.' : state.project ? `No helpers in ${state.project} yet.` : 'No helpers yet. Press New to start one.'));
+  else if (!out.length && !found.length && !told) out.push(el('div', 'list-empty', q ? tr('No helpers match.') : state.project ? tr("No helpers in {0} yet.", state.project) : tr('No helpers yet. Press New to start one.')));
   out.push(...found);
   // Previous, next and Next that needs you walk the helpers and runs as
   // listed here.
@@ -1269,7 +1277,7 @@ let panePressed = false, panePending = false;
 
 function firstRunEl() {
   const e = el('div', 'list-first');
-  e.append(mark(34), el('h2', '', 'Start your first helper'), el('p', '', 'A helper is an AI that works on one task until it’s done.'), newButton('btn primary', null));
+  e.append(mark(34), el('h2', '', tr('Start your first helper')), el('p', '', tr('A helper is an AI that works on one task until it’s done.')), newButton('btn primary', null));
   return e;
 }
 
@@ -1366,7 +1374,7 @@ function othersNeedingYou() {
 // nextNeedsYou opens the next helper or run in the list that needs you.
 function nextNeedsYou() {
   const asks = othersNeedingYou();
-  if (!asks.length) { toast('No helper needs you right now'); return; }
+  if (!asks.length) { toast(tr('No helper needs you right now')); return; }
   const at = listPlace();
   const id = asks.find((x) => listOrder.indexOf(x) > at) || asks.find((x) => !listOrder.includes(x)) || asks[0];
   // One the chip hides: the list shows All, then it opens.
@@ -1388,7 +1396,7 @@ const SVG_UP = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="tru
 const SVG_DOWN = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="m6 9.5 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 // All greenhouses' Back wears the same arrow as every other Back.
 $('#gv-back').innerHTML = SVG_BACK;
-$('#gv-back').append('Back');
+$('#gv-back').append(tr('Back'));
 
 // backBtn is "‹ Helpers": back to the list, at the same scroll.
 function backBtn() {
@@ -1396,8 +1404,8 @@ function backBtn() {
   b.id = 'back';
   b.type = 'button';
   b.innerHTML = SVG_BACK;
-  b.append('Helpers');
-  b.title = 'Back to the list (Esc)';
+  b.append(tr('Helpers'));
+  b.title = tr('Back to the list (Esc)');
   b.onclick = showList;
   return b;
 }
@@ -1408,8 +1416,8 @@ function backToRun(fr) {
   b.id = 'back-run';
   b.type = 'button';
   b.innerHTML = SVG_BACK;
-  b.append('back to the run');
-  b.title = 'Back to the run this helper sits in';
+  b.append(tr('back to the run'));
+  b.title = tr('Back to the run this helper sits in');
   b.onclick = () => showRun(fr.key, fr.lead);
   return b;
 }
@@ -1419,7 +1427,7 @@ function backToRun(fr) {
 function stepper() {
   const n = listOrder.length;
   const at = listPlace();
-  const pos = el('span', 'pos', at >= 0 ? `${at + 1} of ${n}` : '');
+  const pos = el('span', 'pos', at >= 0 ? tr("{0} of {1}", at + 1, n) : '');
   pos.id = 'pos';
   pos.hidden = at < 0;
   const arrow = (id, svg, label, dir, off) => {
@@ -1433,13 +1441,13 @@ function stepper() {
     b.onclick = () => stepHelper(dir);
     return b;
   };
-  const prev = arrow('prev', SVG_UP, 'Previous helper (⌥⌘↑)', -1, !n || at === 0);
-  const next = arrow('next', SVG_DOWN, 'Next helper (⌥⌘↓)', 1, !n || at === n - 1);
+  const prev = arrow('prev', SVG_UP, tr('Previous helper (⌥⌘↑)'), -1, !n || at === 0);
+  const next = arrow('next', SVG_DOWN, tr('Next helper (⌥⌘↓)'), 1, !n || at === n - 1);
   const asks = othersNeedingYou().length;
-  const needs = el('button', 'btn small next-needs', `Next that needs you · ${asks}`);
+  const needs = el('button', 'btn small next-needs', tr("Next that needs you · {0}", asks));
   needs.id = 'next-needs';
   needs.type = 'button';
-  needs.title = 'Open the next helper waiting on you (⌘J)';
+  needs.title = tr('Open the next helper waiting on you (⌘J)');
   needs.hidden = !asks;
   needs.onclick = nextNeedsYou;
   return [pos, prev, next, needs];
@@ -1502,7 +1510,7 @@ function ghMeta(t, f) {
   // or trying again to reach one that was asleep.
   const asking = inflight.has(key) && (!f || asleep);
   const dot = 'gdot' + (asleep ? ' asleep' : !f ? ' wait' : '') + (asking ? ' asking' : '');
-  const meta = !f ? 'connecting…' : asleep ? (asking ? 'trying again…' : 'asleep') : '';
+  const meta = !f ? tr('connecting…') : asleep ? (asking ? tr('trying again…') : 'asleep') : '';
   return { dot, meta, asleep };
 }
 
@@ -1535,14 +1543,14 @@ function projectChip(name, n, hint, asks = 0) {
     b.dataset.sig = sig;
     const mark = asks ? [el('span', 'chip-need')] : [];
     mark.forEach((m) => m.setAttribute('aria-hidden', 'true'));
-    b.replaceChildren(...mark, el('span', 'chip-name', name || 'All'), ' ', el('span', 'chip-n', String(n)));
+    b.replaceChildren(...mark, el('span', 'chip-name', name || tr('All')), ' ', el('span', 'chip-n', String(n)));
   }
   b.classList.toggle('needs', !!asks);
   b.setAttribute('aria-pressed', String((state.project || '') === name));
   // An amber mark, and words, when a row it lists needs you.
-  const says = asks ? ` — ${asks} ${asks === 1 ? 'needs' : 'need'} you` : '';
+  const says = asks ? tr(" — {0} {1} you", asks, pl(asks, 'needs', 'need')) : '';
   if (says) b.setAttribute('aria-label', `${name}${says}`); else b.removeAttribute('aria-label');
-  const title = name ? (hint ? `${name}: ${hint}` : `Only ${name}’s helpers`) : 'Every helper in this greenhouse';
+  const title = name ? (hint ? tr("{0}: {1}", name, hint) : tr("Only {0}’s helpers", name)) : tr('Every helper in this greenhouse');
   setTitle(b, title + says);
   return b;
 }
@@ -1567,13 +1575,13 @@ function renderFilters() {
       items.push(projectChip(c.name, its.length, c.title, its.filter(rowNeedsYou).length));
       if (state.project === c.name) {
         const brief = filterEl('brief', () => {
-          const b = el('button', 'btn small ghost filter-brief', 'Brief');
+          const b = el('button', 'btn small ghost filter-brief', tr('Brief'));
           b.id = 'filter-brief';
           b.type = 'button';
           b.onclick = () => { const t = workspaceTarget(); if (t && state.project) openProject(t, state.project); };
           return b;
         });
-        setTitle(brief, `Open ${c.name}: its topic and brief, New helper here, Archive`);
+        setTitle(brief, tr("Open {0}: its topic and brief, New helper here, Archive", c.name));
         items.push(brief);
       }
     }
@@ -1582,9 +1590,9 @@ function renderFilters() {
         const b = el('button', 'chip add');
         b.id = 'filter-new';
         b.type = 'button';
-        b.title = 'New project: helpers started in it read its brief first';
+        b.title = tr('New project: helpers started in it read its brief first');
         b.innerHTML = PLUS_SVG;
-        b.append('Project');
+        b.append(tr('Project'));
         b.onclick = () => { const t = workspaceTarget(); if (t) openProjectNew(t); };
         return b;
       }));
@@ -1603,9 +1611,9 @@ function renderFilters() {
           };
           return a;
         });
-        const label = `Archived ${archived.length}`;
+        const label = tr("Archived {0}", archived.length);
         if (b.textContent !== label) b.textContent = label;
-        setTitle(b, 'Archived projects: open one to bring it back');
+        setTitle(b, tr('Archived projects: open one to bring it back'));
         items.push(b);
       }
       // The card that says what a project is: its ? here, the card under the row.
@@ -1636,7 +1644,7 @@ function renderFilters() {
   const rn = $('#runs-note');
   const rerr = ok && !q ? state.runs[key]?.err || '' : '';
   rn.hidden = !rerr;
-  setTitle(rn.querySelector('.runs-why'), rerr ? `Couldn’t read the runs: ${rerr}` : '');
+  setTitle(rn.querySelector('.runs-why'), rerr ? tr("Couldn’t read the runs: {0}", rerr) : '');
   // The plan rings of the greenhouse on show, before how fresh it is.
   const plans = $('#filter-plans');
   const list = ok ? state.plans[key]?.list || [] : [];
@@ -1693,7 +1701,7 @@ function renderProject() {
   bar.append(pageBack());
   if (!c) {
     const body = el('div', 'pv-body');
-    body.append(el('p', 'hint', 'This project is gone.'));
+    body.append(el('p', 'hint', tr('This project is gone.')));
     box.replaceChildren(bar, body);
     return;
   }
@@ -1701,28 +1709,28 @@ function renderProject() {
   name.title = c.name;
   const [q, slot] = tip('project');
   bar.append(name);
-  if (c.archived) bar.append(el('span', 'pill off', 'Archived'));
+  if (c.archived) bar.append(el('span', 'pill off', tr('Archived')));
   bar.append(q, el('span', 'gp-bar-fill'));
-  if (!c.archived) bar.append(gsBtn('New helper here', () => openNew(t, c.name), 'btn small primary'));
-  bar.append(gsBtn(c.archived ? 'Unarchive' : 'Archive', () => archiveProject(t, c)));
+  if (!c.archived) bar.append(gsBtn(tr('New helper here'), () => openNew(t, c.name), 'btn small primary'));
+  bar.append(gsBtn(c.archived ? tr('Unarchive') : tr('Archive'), () => archiveProject(t, c)));
   const form = el('form', 'pv-form');
   const topic = el('input');
   topic.name = 'title';
   topic.maxLength = 80;
   topic.autocomplete = 'off';
   topic.value = c.title || '';
-  topic.placeholder = 'One line, e.g. The marketing site';
+  topic.placeholder = tr('One line, e.g. The marketing site');
   const brief = el('textarea');
   brief.name = 'topic';
   brief.rows = 10;
   brief.value = c.topic || '';
-  brief.placeholder = 'What this project is: its code, the conventions, what done means. Every helper started here reads it first.';
+  brief.placeholder = tr('What this project is: its code, the conventions, what done means. Every helper started here reads it first.');
   const count = el('span', 'hint');
-  const save = el('button', 'btn small primary', 'Save');
+  const save = el('button', 'btn small primary', tr('Save'));
   save.type = 'submit';
   const sync = () => {
     const n = brief.value.length;
-    count.textContent = n > 4000 ? `${n} of 4000 characters: too long` : `${n} of 4000`;
+    count.textContent = n > 4000 ? tr("{0} of 4000 characters: too long", n) : tr("{0} of 4000", n);
     count.classList.toggle('warn', n > 4000);
     save.disabled = n > 4000 || (brief.value === (c.topic || '') && topic.value === (c.title || ''));
   };
@@ -1732,16 +1740,16 @@ function renderProject() {
     e.preventDefault();
     try {
       await App.UpdateChannel(t, c.name, topic.value.trim(), brief.value.trim());
-      toast(`${c.name} saved`);
+      toast(tr("{0} saved", c.name));
       await loadChannels(t);
       if (state.view === 'project' && state.projectSel === sel) renderProject();
     } catch (err) { toast(friendly(err), true); }
   };
   const field = (label, input) => { const l = el('label', 'field'); l.append(label, input); return l; };
   form.append(
-    field('Topic', topic),
-    field('Brief', brief),
-    el('p', 'hint pv-hint', 'A helper reads the brief once, when it starts here. Helpers already in the project keep the one they read.'),
+    field(tr('Topic'), topic),
+    field(tr('Brief'), brief),
+    el('p', 'hint pv-hint', tr('A helper reads the brief once, when it starts here. Helpers already in the project keep the one they read.')),
     gsRow(save, count));
   const body = el('div', 'pv-body');
   body.append(slot, form, sharedMCPSection(t, c.name, c.mcpServers || []));
@@ -1754,7 +1762,7 @@ async function archiveProject(t, c) {
   const archiving = !c.archived;
   try {
     await App.ArchiveChannel(t, c.name, archiving);
-    toast(archiving ? `${c.name} archived; nothing was deleted` : `${c.name} is back`);
+    toast(archiving ? tr("{0} archived; nothing was deleted", c.name) : tr("{0} is back", c.name));
     await loadChannels(t);
   } catch (err) { toast(friendly(err), true); return; }
   if (state.view !== 'project' || state.projectSel?.name !== c.name) return;
@@ -1770,30 +1778,30 @@ const CHANNEL_NAME = /^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$/;
 function openProjectNew(t) {
   const d = $('#chan-dialog');
   const form = el('form', 'proj-form');
-  form.append(el('h2', '', `New project in ${gardenName(t)}`));
+  form.append(el('h2', '', tr("New project in {0}", gardenName(t))));
   const name = el('input');
   name.name = 'name'; name.required = true; name.placeholder = 'website'; name.autocomplete = 'off'; name.spellcheck = false;
-  const nameHint = el('span', 'hint', 'Lowercase letters, digits and dashes, at most 40.');
-  const go = el('button', 'btn small primary', 'Create project');
+  const nameHint = el('span', 'hint', tr('Lowercase letters, digits and dashes, at most 40.'));
+  const go = el('button', 'btn small primary', tr('Create project'));
   go.type = 'submit';
   const sync = () => {
     const v = name.value.trim();
     const okName = CHANNEL_NAME.test(v);
     nameHint.classList.toggle('warn', !!v && !okName);
-    nameHint.textContent = v && !okName ? 'Use lowercase letters, digits and dashes (not at either end), at most 40.' : 'Lowercase letters, digits and dashes, at most 40.';
+    nameHint.textContent = v && !okName ? tr('Use lowercase letters, digits and dashes (not at either end), at most 40.') : tr('Lowercase letters, digits and dashes, at most 40.');
     go.disabled = !okName;
   };
   name.oninput = sync;
   const l = el('label', 'field');
-  l.append('Name', name, nameHint);
-  form.append(l, el('p', 'hint', 'Its topic and brief go on its page: Brief, beside its chip.'), gsRow(go, gsBtn('Cancel', () => dismiss(d))));
+  l.append(tr('Name'), name, nameHint);
+  form.append(l, el('p', 'hint', tr('Its topic and brief go on its page: Brief, beside its chip.')), gsRow(go, gsBtn(tr('Cancel'), () => dismiss(d))));
   form.onsubmit = async (e) => {
     e.preventDefault();
     const n = name.value.trim();
     try {
       await App.CreateChannel(t, n, '', '');
       d.close();
-      toast(`${n} created`);
+      toast(tr("{0} created", n));
       await loadChannels(t);
       pickWorkspace(t);
       state.project = n;
@@ -1859,7 +1867,7 @@ function searchEls() {
   if (s.q.length < 2 || s.q !== state.query.trim()) return [];
   const out = [];
   const head = el('div', 'search-head');
-  head.append(el('span', '', 'In conversations'));
+  head.append(el('span', '', tr('In conversations')));
   if (s.asking.size) head.append(el('span', 'spin'));
   out.push(head);
   let n = 0;
@@ -1878,10 +1886,10 @@ function searchEls() {
       for (const hit of h.hits.slice(0, 2)) {
         const line = el('div', 'hit-text' + (hit.kind === 'you' ? ' you' : ''));
         // Replies are markdown; the code ticks and bold stars only get in the way here.
-        line.append(hit.kind === 'you' ? 'You: ' : '', marked(hit.kind === 'you' ? hit.text : plainHit(hit.text), s.q));
+        line.append(hit.kind === 'you' ? tr('You: ') : '', marked(hit.kind === 'you' ? hit.text : plainHit(hit.text), s.q));
         b.append(line);
       }
-      if (h.hits.length > 2) b.append(el('div', 'hit-more', `${h.hits.length - 2} more`));
+      if (h.hits.length > 2) b.append(el('div', 'hit-more', tr("{0} more", h.hits.length - 2)));
       b.onclick = () => { state.findNext = { for: `${key}/${h.session}`, q: s.q }; select(key, h.session); };
       out.push(b);
     }
@@ -1890,21 +1898,21 @@ function searchEls() {
     n++;
     const b = el('button', 'hit mac-hit');
     const top = el('div', 'hit-top');
-    top.append(el('b', '', m.name), agentMark(m.agent || 'claude'), el('span', 'chip', 'This Mac'), el('span', 'time', ago(m.hits[0].at)));
+    top.append(el('b', '', m.name), agentMark(m.agent || 'claude'), el('span', 'chip', tr('This Mac')), el('span', 'time', ago(m.hits[0].at)));
     b.append(top);
     for (const hit of m.hits.slice(0, 2)) {
       const line = el('div', 'hit-text' + (hit.kind === 'you' ? ' you' : ''));
-      line.append(hit.kind === 'you' ? 'You: ' : '', marked(hit.kind === 'you' ? hit.text : plainHit(hit.text), s.q));
+      line.append(hit.kind === 'you' ? tr('You: ') : '', marked(hit.kind === 'you' ? hit.text : plainHit(hit.text), s.q));
       b.append(line);
     }
-    if (m.hits.length > 2) b.append(el('div', 'hit-more', `${m.hits.length - 2} more`));
+    if (m.hits.length > 2) b.append(el('div', 'hit-more', tr("{0} more", m.hits.length - 2)));
     b.title = m.dir;
     // Any match opens, not only the newest sessions listed under On this
     // Mac: its pane reads the folder afresh (and says so if it's gone).
     b.onclick = () => openMac({ dir: m.dir, agent: m.agent || 'claude', name: m.name });
     out.push(b);
   }
-  if (!n && !s.asking.size) out.push(el('div', 'search-none', 'Nobody said that: no running helper, and no conversation on this Mac from the last 90 days.'));
+  if (!n && !s.asking.size) out.push(el('div', 'search-none', tr('Nobody said that: no running helper, and no conversation on this Mac from the last 90 days.')));
   return out;
 }
 
@@ -1976,13 +1984,13 @@ function rowAction(r) {
     const h = rowRefusal(r);
     if (!h) return [];
     return [{
-      label: `Allow ${h}`, title: `Let ${gardenName(t)}’s helpers reach ${h}`, act: `allow:${r.key}|${h}`,
-      run: () => run(`${h} allowed: helpers reach it within a minute or two`, async () => { await App.AllowSite(t, h); delete state.health[r.key]; }),
+      label: tr("Allow {0}", h), title: tr("Let {0}’s helpers reach {1}", gardenName(t), h), act: `allow:${r.key}|${h}`,
+      run: () => run(tr("{0} allowed: helpers reach it within a minute or two", h), async () => { await App.AllowSite(t, h); delete state.health[r.key]; }),
     }];
   }
-  const wake = (label) => [{ label, act: `${label}:${id}`, run: () => run(`${who} is waking up`, () => App.Resume(t, r.name)) }];
-  if (r.paused) return wake('Resume');
-  if (r.asleep) return wake('Wake up');
+  const wake = (label) => [{ label, act: `${label}:${id}`, run: () => run(tr("{0} is waking up", who), () => App.Resume(t, r.name)) }];
+  if (r.paused) return wake(tr('Resume'));
+  if (r.asleep) return wake(tr('Wake up'));
   return [];
 }
 
@@ -2019,7 +2027,7 @@ function rowEl(r, { kids = 0, project = '', gh = false } = {}) {
   const rn = el('span', 'rn', helperName(r.name));
   rn.title = helperName(r.name);
   name.append(rn);
-  if (r.headless) { const m = el('span', 'once-mark', 'once'); m.title = 'Runs once: one turn of claude -p, then it finishes'; name.append(m); }
+  if (r.headless) { const m = el('span', 'once-mark', tr('once')); m.title = tr('Runs once: one turn of claude -p, then it finishes'); name.append(m); }
   const chipText = repoLabel(r.task) || (r.command ? 'command' : '');
   if (chipText) name.append(el('span', 'chip', chipText));
   if (r.collabOpen) name.append(collabMark(r));
@@ -2031,7 +2039,7 @@ function rowEl(r, { kids = 0, project = '', gh = false } = {}) {
     t.innerHTML = SVG_FOLD;
     t.append(String(kids));
     t.setAttribute('aria-expanded', String(!folded));
-    t.title = folded ? `Show the ${kids} helper${kids === 1 ? '' : 's'} it started` : `Hide the helper${kids === 1 ? '' : 's'} it started`;
+    t.title = folded ? tr("Show the {0} {1} it started", kids, pl(kids, 'helper', 'helpers')) : tr("Hide the {0} it started", pl(kids, 'helper', 'helpers'));
     t.setAttribute('aria-label', t.title);
     t.onclick = () => { if (folded) state.collapsed.delete(id); else state.collapsed.add(id); renderList(); };
     name.append(t);
@@ -2044,7 +2052,7 @@ function rowEl(r, { kids = 0, project = '', gh = false } = {}) {
   st.title = STATE[r.kind] || r.phase;
   const ag = cell('c-agent');
   ag.append(agentMark(r.agent), el('span', 'agent-name', AGENT_NAME[r.agent] || AGENT_NAME.claude));
-  const detail = r.question && r.kind === 'ask' ? (r.question.idle ? 'finished its turn' : r.question.request ? 'a request message waits for you' : r.question.text)
+  const detail = r.question && r.kind === 'ask' ? (r.question.idle ? tr('finished its turn') : r.question.request ? tr('a request message waits for you') : r.question.text)
     : r.kind === 'fail' ? (r.message || '') : (r.kind === 'grow' && r.stage ? cap(r.stage) : '') || r.activity || r.title || r.task || '';
   const latest = cell('c-latest');
   const lt = el('span', 'latest', detail);
@@ -2068,7 +2076,7 @@ function rowEl(r, { kids = 0, project = '', gh = false } = {}) {
   }
   b.append(name);
   if (gh) b.append(cell('c-gh', gardenName(targetOf(r.key))));
-  b.append(st, cell('c-project', project), ag, latest, cell('c-when', r.age));
+  b.append(st, cell('c-project', project), ag, latest, cell('c-when', ageWord(r.age)));
   // A press on a button inside is the button's alone.
   b.onclick = (e) => { if (!e.target.closest('button')) select(r.key, r.name); };
   b.onkeydown = (e) => {
@@ -2198,7 +2206,7 @@ function renderMacPane(body) {
   const bar = el('div', 'tabbar mac-bar');
   const who = el('div', 'who');
   who.append(el('span', 'who-name', m.name), agentMark(m.agent, 13));
-  const path = el('span', 'mac-path', `This Mac · ${m.dir}`);
+  const path = el('span', 'mac-path', tr("This Mac · {0}", m.dir));
   path.title = m.dir;
   bar.append(backBtn(), who, path, el('div', 'fill'));
   const chat = el('div', 'chat mac-chat enter');
@@ -2206,10 +2214,10 @@ function renderMacPane(body) {
   chat.append(inner, toEndEl(chat));
   renderMacChat(inner, m);
   const foot = el('div', 'mac-foot');
-  const go = el('button', 'btn primary', 'Copy to greenhouse');
+  const go = el('button', 'btn primary', tr('Copy to greenhouse'));
   go.type = 'button';
   go.onclick = () => copyToGarden(m);
-  foot.append(el('p', '', `This conversation is on this Mac. A helper in a greenhouse can carry on from here; ${AGENT_NAME[m.agent] || 'Claude Code'} on this Mac keeps its own.`), go);
+  foot.append(el('p', '', tr("This conversation is on this Mac. A helper in a greenhouse can carry on from here; {0} on this Mac keeps its own.", AGENT_NAME[m.agent] || tr('Claude Code'))), go);
   body.replaceChildren(bar, chat, foot);
   chat.scrollTop = chat.scrollHeight;
 }
@@ -2219,10 +2227,10 @@ function renderMacChat(inner, m) {
   if (macView.for !== key) { inner.replaceChildren(chatSkeleton({ name: m.name })); return; }
   if (macView.err) { inner.replaceChildren(el('div', 'day', macView.err)); return; }
   const v = macView.v || { entries: [] };
-  const who = AGENT_NAME[m.agent] || 'Claude Code';
+  const who = AGENT_NAME[m.agent] || tr('Claude Code');
   const out = [];
-  if (v.earlier) out.push(el('div', 'day', 'Only the latest part shows here. The copy takes the whole conversation.'));
-  if (!v.entries.length) out.push(el('div', 'day', 'Nothing said in this conversation yet.'));
+  if (v.earlier) out.push(el('div', 'day', tr('Only the latest part shows here. The copy takes the whole conversation.')));
+  if (!v.entries.length) out.push(el('div', 'day', tr('Nothing said in this conversation yet.')));
   let lastDay = '', lastAt = '', open = false, look = [];
   const flush = () => { if (look.length) out.push(look.length === 1 ? stepEl(look[0]) : lookEl(look)); look = []; };
   const head = (at) => {
@@ -2243,7 +2251,7 @@ function renderMacChat(inner, m) {
       flush();
       lastDay = day;
       const today = day === new Date().toDateString();
-      out.push(el('div', 'day', `${today ? 'Today' : new Date(at).toLocaleDateString([], { month: 'short', day: 'numeric' })} ${clock(at)}`));
+      out.push(el('div', 'day', tr("{0} {1}", today ? tr('Today') : new Date(at).toLocaleDateString([], { month: 'short', day: 'numeric' }), clock(at))));
       open = false;
     }
     if (e.kind === 'tool' && LOOKING.has(e.tool.verb)) { head(at); look.push(e); continue; }
@@ -2362,12 +2370,12 @@ function outboxEl(r) {
   const pr = prFor(r);
   for (const name of o.list) {
     const row = el('div', 'outbox-row');
-    row.append(el('span', '', `${name.replace(/\.bundle$/, '')} is finished and waiting to go to GitHub.`));
+    row.append(el('span', '', tr("{0} is finished and waiting to go to GitHub.", name.replace(/\.bundle$/, ''))));
     // The pane redraws every few seconds: a push in flight must survive it.
     const busy = sendingPR.has(`${r.key}/${r.name}/${name}`);
-    const b = withIcon(el('button', 'btn small primary', busy ? 'Sending to GitHub…' : pr && pr.state === 'OPEN' ? 'Update pull request' : 'Open pull request'), 'pr');
+    const b = withIcon(el('button', 'btn small primary', busy ? tr('Sending to GitHub…') : pr && pr.state === 'OPEN' ? tr('Update pull request') : tr('Open pull request')), 'pr');
     b.disabled = busy;
-    b.title = 'Push the branch with your GitHub sign-in on this Mac and open a pull request for it';
+    b.title = tr('Push the branch with your GitHub sign-in on this Mac and open a pull request for it');
     b.onclick = () => openPR(r, name, b);
     row.append(b);
     box.append(row);
@@ -2384,11 +2392,11 @@ async function openPR(r, bundle, btn) {
   sendingPR.add(id);
   const label = btn.textContent;
   btn.disabled = true;
-  btn.textContent = 'Sending to GitHub…';
+  btn.textContent = tr('Sending to GitHub…');
   try {
     const p = await App.OpenPR(targetOf(r.key), r.name, bundle);
     state.pr = { for: `${r.key}/${r.name}`, pr: p, at: Date.now() };
-    toast(`Pull request #${p.number} is up`);
+    toast(tr("Pull request #{0} is up", p.number));
     if (state.outbox?.for === `${r.key}/${r.name}`) state.outbox.list = state.outbox.list.filter((n) => n !== bundle);
     loadChanges(r);
     refresh();
@@ -2405,20 +2413,20 @@ function prEl(r) {
   const link = el('a', 'pr-link', `#${p.number} ${p.title}`);
   link.href = p.url;
   link.onclick = (e) => { e.preventDefault(); BrowserOpenURL(p.url); };
-  const st = { OPEN: 'Open', MERGED: 'Merged', CLOSED: 'Closed' }[p.state] || p.state;
+  const st = { OPEN: tr('Open'), MERGED: tr('Merged'), CLOSED: tr('Closed') }[p.state] || p.state;
   top.append(el('span', 'pr-state ' + (p.state || '').toLowerCase(), st), link);
   box.append(top);
   const checks = el('div', 'pr-checks');
   const bits = [];
-  if (p.failing?.length) bits.push(`${p.failing.length} failing: ${p.failing.join(', ')}`);
-  if (p.pending) bits.push(`${p.pending} running`);
-  if (p.passed) bits.push(`${p.passed} passed`);
-  checks.append(bits.length ? bits.join(' · ') : 'No checks');
+  if (p.failing?.length) bits.push(tr("{0} failing: {1}", p.failing.length, p.failing.join(', ')));
+  if (p.pending) bits.push(tr("{0} running", p.pending));
+  if (p.passed) bits.push(tr("{0} passed", p.passed));
+  checks.append(bits.length ? bits.join(' · ') : tr('No checks'));
   box.append(checks);
   if (p.failing?.length && p.state === 'OPEN') {
-    const fix = el('button', 'btn small', `Send failures to ${helperName(r.name)}`);
-    fix.title = 'Sends the failed checks and the end of their logs, so it can fix them';
-    fix.onclick = () => run(`${helperName(r.name)} has the failures`, () => App.SendCIFailures(targetOf(r.key), r.name), fix, 'Sending…');
+    const fix = el('button', 'btn small', tr("Send failures to {0}", helperName(r.name)));
+    fix.title = tr('Sends the failed checks and the end of their logs, so it can fix them');
+    fix.onclick = () => run(tr("{0} has the failures", helperName(r.name)), () => App.SendCIFailures(targetOf(r.key), r.name), fix, tr('Sending…'));
     box.append(fix);
   }
   return box;
@@ -2436,23 +2444,23 @@ async function loadSchedules(r, force = false) {
   }
 }
 
-const DAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const DAY = [tr('Sunday'), tr('Monday'), tr('Tuesday'), tr('Wednesday'), tr('Thursday'), tr('Friday'), tr('Saturday')];
 const myZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; } };
 
 // whenSays puts a schedule's repeat in words: "Weekdays at 09:00".
 function whenSays(sc) {
   if (sc.everyMinutes) {
     const m = sc.everyMinutes;
-    return m < 60 ? `Every ${m} minutes` : m === 60 ? 'Every hour' : `Every ${fmtNum(m / 60)} hours`;
+    return m < 60 ? tr("Every {0} minutes", m) : m === 60 ? tr('Every hour') : tr("Every {0} hours", fmtNum(m / 60));
   }
   const days = [...(sc.days || [])].sort();
-  let when = 'Every day';
-  if (days.join() === '1,2,3,4,5') when = 'Weekdays';
-  else if (days.join() === '0,6') when = 'Weekends';
-  else if (days.length === 1) when = `Every ${DAY[days[0]]}`;
+  let when = tr('Every day');
+  if (days.join() === '1,2,3,4,5') when = tr('Weekdays');
+  else if (days.join() === '0,6') when = tr('Weekends');
+  else if (days.length === 1) when = tr("Every {0}", DAY[days[0]]);
   else if (days.length && days.length < 7) when = days.map((d) => DAY[d].slice(0, 3)).join(', ');
   const zone = sc.tz && sc.tz !== myZone() ? ` (${sc.tz})` : '';
-  return `${when} at ${sc.at}${zone}`;
+  return tr("{0} at {1}{2}", when, sc.at, zone);
 }
 
 function nextSays(iso) {
@@ -2461,9 +2469,9 @@ function nextSays(iso) {
   const today = new Date();
   const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
   const hm = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  if (d.toDateString() === today.toDateString()) return `next today at ${hm}`;
-  if (d.toDateString() === tomorrow.toDateString()) return `next tomorrow at ${hm}`;
-  return `next ${DAY[d.getDay()]} at ${hm}`;
+  if (d.toDateString() === today.toDateString()) return tr("next today at {0}", hm);
+  if (d.toDateString() === tomorrow.toDateString()) return tr("next tomorrow at {0}", hm);
+  return tr("next {0} at {1}", DAY[d.getDay()], hm);
 }
 
 // scheduleEl lists the helper's recurring messages under its conversation.
@@ -2473,8 +2481,8 @@ function scheduleEl(r) {
   const t = targetOf(r.key);
   const box = el('div', 'sched');
   const head = el('div', 'sched-head');
-  head.append(el('span', '', 'Scheduled'));
-  const add = el('button', 'sched-add', 'Add');
+  head.append(el('span', '', tr('Scheduled')));
+  const add = el('button', 'sched-add', tr('Add'));
   add.onclick = () => scheduleDialog(r);
   head.append(add);
   box.append(head);
@@ -2486,15 +2494,15 @@ function scheduleEl(r) {
     const words = el('div', 'sched-words');
     const when = el('div', 'sched-when');
     when.append(el('b', '', whenSays(sc)));
-    if (sc.paused) when.append(el('span', '', ' · paused'));
-    else if (sc.next) when.append(el('span', '', ` · ${nextSays(sc.next)}`));
+    if (sc.paused) when.append(el('span', '', tr(' · paused')));
+    else if (sc.next) when.append(el('span', '', tr(" · {0}", nextSays(sc.next))));
     words.append(when, el('div', 'sched-text', sc.text));
-    const pause = el('button', 'btn small ghost', sc.paused ? 'Resume' : 'Pause');
-    pause.onclick = () => after(() => App.PauseSchedule(t, r.name, sc.id, !sc.paused), sc.paused ? 'Schedule resumed' : 'Schedule paused');
+    const pause = el('button', 'btn small ghost', sc.paused ? tr('Resume') : tr('Pause'));
+    pause.onclick = () => after(() => App.PauseSchedule(t, r.name, sc.id, !sc.paused), sc.paused ? tr('Schedule resumed') : tr('Schedule paused'));
     const x = el('button', 'queue-x', '×');
-    x.setAttribute('aria-label', 'Delete schedule');
-    x.title = 'Delete this schedule';
-    x.onclick = () => after(() => App.RemoveSchedule(t, r.name, sc.id), 'Schedule deleted');
+    x.setAttribute('aria-label', tr('Delete schedule'));
+    x.title = tr('Delete this schedule');
+    x.onclick = () => after(() => App.RemoveSchedule(t, r.name, sc.id), tr('Schedule deleted'));
     row.append(words, pause, x);
     box.append(row);
   }
@@ -2509,35 +2517,35 @@ function scheduleDialog(r) {
   msg.name = 'text';
   msg.rows = 3;
   msg.required = true;
-  msg.placeholder = 'Check the overnight CI runs and tell me what broke.';
-  msgL.append('Message', msg);
+  msg.placeholder = tr('Check the overnight CI runs and tell me what broke.');
+  msgL.append(tr('Message'), msg);
 
   const repL = el('label', 'field');
   const rep = el('select');
   rep.name = 'repeat';
-  for (const [v, label] of [['daily', 'Every day'], ['weekdays', 'Weekdays'], ['weekly', 'Once a week'], ['every', 'Every few hours']]) rep.append(new Option(label, v));
-  repL.append('Repeat', rep);
+  for (const [v, label] of [['daily', tr('Every day')], ['weekdays', tr('Weekdays')], ['weekly', tr('Once a week')], ['every', tr('Every few hours')]]) rep.append(new Option(label, v));
+  repL.append(tr('Repeat'), rep);
 
   const timeL = el('label', 'field');
   const time = el('input');
   time.type = 'time';
   time.name = 'at';
   time.value = '09:00';
-  timeL.append('At', time);
+  timeL.append(tr('At'), time);
 
   const dayL = el('label', 'field');
   const day = el('select');
   day.name = 'day';
   DAY.forEach((d, i) => day.append(new Option(d, String(i))));
   day.value = '1';
-  dayL.append('On', day);
+  dayL.append(tr('On'), day);
 
   const everyL = el('label', 'field');
   const every = el('select');
   every.name = 'every';
-  for (const [m, label] of [[15, '15 minutes'], [30, '30 minutes'], [60, 'hour'], [120, '2 hours'], [240, '4 hours'], [480, '8 hours']]) every.append(new Option(`Every ${label}`, String(m)));
+  for (const [m, label] of [[15, tr('15 minutes')], [30, tr('30 minutes')], [60, 'hour'], [120, tr('2 hours')], [240, tr('4 hours')], [480, tr('8 hours')]]) every.append(new Option(tr("Every {0}", label), String(m)));
   every.value = '60';
-  everyL.append('How often', every);
+  everyL.append(tr('How often'), every);
 
   const row = el('div', 'row2');
   row.append(repL, timeL, dayL, everyL);
@@ -2549,10 +2557,10 @@ function scheduleDialog(r) {
   rep.onchange = sync;
   sync();
   form.append(msgL, row);
-  form.append(el('p', 'hint', `${helperName(r.name)} gets it like a message from you, once it finishes what it’s doing. It runs in the greenhouse, with this app closed. If ${helperName(r.name)} is resting then, it gets it when it wakes.`));
-  const go = el('button', 'btn primary', 'Schedule');
+  form.append(el('p', 'hint', tr("{0} gets it like a message from you, once it finishes what it’s doing. It runs in the greenhouse, with this app closed. If {1} is resting then, it gets it when it wakes.", helperName(r.name), helperName(r.name))));
+  const go = el('button', 'btn primary', tr('Schedule'));
   go.type = 'submit';
-  form.append(actionsRow(wbtn('Cancel', 'ghost', () => dismiss($('#wizard'))), go));
+  form.append(actionsRow(wbtn(tr('Cancel'), 'ghost', () => dismiss($('#wizard'))), go));
   form.onsubmit = async (e) => {
     e.preventDefault();
     const sc = { id: '', text: msg.value.trim(), tz: myZone() };
@@ -2567,12 +2575,12 @@ function scheduleDialog(r) {
     try {
       await App.AddSchedule(targetOf(r.key), r.name, sc);
       $('#wizard').close();
-      toast(`Scheduled: ${whenSays(sc).toLowerCase()}`);
+      toast(tr("Scheduled: {0}", whenSays(sc).toLowerCase()));
       await loadSchedules(r, true);
       renderPane();
     } catch (err) { toast(friendly(err), true); go.disabled = false; }
   };
-  wizard(el('h2', '', `Schedule a message to ${helperName(r.name)}`), form);
+  wizard(el('h2', '', tr("Schedule a message to {0}", helperName(r.name))), form);
   msg.focus();
 }
 
@@ -2583,19 +2591,19 @@ function queueEl(r) {
   if (!list.length) return null;
   const box = el('div', 'queue');
   box.append(el('div', 'queue-head', list.length === 1
-    ? `Goes when ${helperName(r.name)} finishes its turn`
-    : `Go one per turn when ${helperName(r.name)} finishes`));
+    ? tr("Goes when {0} finishes its turn", helperName(r.name))
+    : tr("Go one per turn when {0} finishes", helperName(r.name))));
   const t = targetOf(r.key);
   for (const q of list) {
     const row = el('div', 'queue-item');
     row.append(el('span', 'queue-text', q.text));
-    const now = el('button', 'btn small ghost', 'Send now');
-    now.title = 'Send it at once; it reads it after the current step';
-    now.onclick = () => run('Sent', () => App.SendQueuedNow(t, r.name, q.id), now, 'Sending…');
+    const now = el('button', 'btn small ghost', tr('Send now'));
+    now.title = tr('Send it at once; it reads it after the current step');
+    now.onclick = () => run(tr('Sent'), () => App.SendQueuedNow(t, r.name, q.id), now, tr('Sending…'));
     const x = el('button', 'queue-x', '×');
-    x.setAttribute('aria-label', 'Take back');
-    x.title = 'Take it back';
-    x.onclick = () => run('Taken back', () => App.Unqueue(t, r.name, q.id), x);
+    x.setAttribute('aria-label', tr('Take back'));
+    x.title = tr('Take it back');
+    x.onclick = () => run(tr('Taken back'), () => App.Unqueue(t, r.name, q.id), x);
     row.append(now, x);
     box.append(row);
   }
@@ -2622,7 +2630,7 @@ async function setKeep(r, on) {
     state.keep = { for: `${r.key}/${r.name}`, on, at: Date.now() };
     // Switched on while it waits: start it now rather than at its next stop.
     if (on && r.kind === 'wait') await App.KeepWorking(targetOf(r.key), r.name);
-    toast(on ? `${helperName(r.name)} keeps going until it says it's done` : `${helperName(r.name)} stops when it finishes a turn`);
+    toast(on ? tr("{0} keeps going until it says it's done", helperName(r.name)) : tr("{0} stops when it finishes a turn", helperName(r.name)));
     renderPane();
   } catch (e) { toast(friendly(e), true); }
 }
@@ -2630,7 +2638,7 @@ async function setKeep(r, on) {
 async function keepWorking(r) {
   try {
     await App.KeepWorking(targetOf(r.key), r.name);
-    toast(`${helperName(r.name)} is back at it`);
+    toast(tr("{0} is back at it", helperName(r.name)));
     refresh();
   } catch (e) { toast(friendly(e), true); }
 }
@@ -2653,18 +2661,18 @@ function keepEl(r) {
   if (!on && SAYS_DONE.test(lastSaid(r))) return null;
   const box = el('div', 'keep');
   if (on) {
-    box.append(el('span', 'keep-on', "Keeps going on its own until it says it's done"));
-    const off = el('button', 'btn small', 'Stop keeping going');
+    box.append(el('span', 'keep-on', tr("Keeps going on its own until it says it's done")));
+    const off = el('button', 'btn small', tr('Stop keeping going'));
     off.onclick = () => setKeep(r, false);
     box.append(off);
   } else {
-    const go = el('button', 'btn small', 'Continue once');
-    go.title = 'Send it back to its task for one more turn, without writing anything';
+    const go = el('button', 'btn small', tr('Continue once'));
+    go.title = tr('Send it back to its task for one more turn, without writing anything');
     go.onclick = () => keepWorking(r);
     box.append(go);
     if (keepable(r)) {
-      const auto = el('button', 'btn small ghost', 'Don’t stop until done');
-      auto.title = 'From now on, each time it stops, send it back, until it says the task is done (at most 30 times)';
+      const auto = el('button', 'btn small ghost', tr('Don’t stop until done'));
+      auto.title = tr('From now on, each time it stops, send it back, until it says the task is done (at most 30 times)');
       auto.onclick = () => setKeep(r, true);
       box.append(auto);
     }
@@ -2694,15 +2702,15 @@ function startupEl(r) {
   const head = el('div', 'su-head');
   const failed = d?.steps?.some((s) => s.state === 'fail') || !!d?.problem;
   head.append(failed ? el('span', 'su-bang', '!') : el('span', 'spin'));
-  let title = failed ? `${helperName(r.name)} can't start` : `Starting ${helperName(r.name)}`;
+  let title = failed ? tr("{0} can't start", helperName(r.name)) : tr("Starting {0}", helperName(r.name));
   head.append(el('span', 'su-title', title));
   if (d?.since && !d.since.startsWith('0001')) {
     const secs = Math.max(0, Math.round((Date.now() - new Date(d.since)) / 1000));
-    head.append(el('span', 'su-time', secs < 60 ? `${secs}s` : `${Math.floor(secs / 60)}m ${String(secs % 60).padStart(2, '0')}s`));
+    head.append(el('span', 'su-time', secs < 60 ? tr("{0}s", secs) : tr("{0}m {1}s", Math.floor(secs / 60), String(secs % 60).padStart(2, '0'))));
   }
   box.append(head);
   if (!d) {
-    box.append(el('div', 'su-detail', r.stage ? cap(r.stage) : 'Asking the greenhouse…'));
+    box.append(el('div', 'su-detail', r.stage ? cap(r.stage) : tr('Asking the greenhouse…')));
     return box;
   }
   const ol = el('ol', 'su-steps');
@@ -2720,7 +2728,7 @@ function startupEl(r) {
     const more = el('details', 'su-more');
     more.open = su.more || failed;
     more.ontoggle = () => { state.startup.more = more.open; };
-    more.append(el('summary', '', 'Details'));
+    more.append(el('summary', '', tr('Details')));
     if (events.length) {
       const ul = el('ul', 'su-events');
       for (const e of events) {
@@ -2728,13 +2736,13 @@ function startupEl(r) {
         li.append(el('time', '', new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })), el('span', 'tech', e.text));
         ul.append(li);
       }
-      more.append(el('div', 'su-sub', 'From the greenhouse'), ul);
+      more.append(el('div', 'su-sub', tr('From the greenhouse')), ul);
     }
     if (log.length) {
-      more.append(el('div', 'su-sub', `Output of ${d.logFrom || 'the helper'}`), el('pre', 'su-log tech', log.join('\n')));
+      more.append(el('div', 'su-sub', tr("Output of {0}", d.logFrom || tr('the helper'))), el('pre', 'su-log tech', log.join('\n')));
     }
     if (d.pod) {
-      const at = el('div', 'su-pod', 'Where it runs: ');
+      const at = el('div', 'su-pod', tr('Where it runs: '));
       at.append(el('span', 'tech', d.pod));
       if (d.node) at.append(' on ', el('span', 'tech', d.node));
       more.append(at);
@@ -2884,8 +2892,8 @@ function toEndEl(chat) {
   const dock = el('div', 'to-end-dock');
   const b = el('button', 'to-end');
   b.type = 'button';
-  b.setAttribute('aria-label', 'Jump to the latest');
-  b.title = 'Jump to the latest';
+  b.setAttribute('aria-label', tr('Jump to the latest'));
+  b.title = tr('Jump to the latest');
   b.innerHTML = '<span class="to-end-new">New messages</span><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   b.hidden = true;
   b.onclick = () => chat.scrollTo({ top: chat.scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
@@ -2924,7 +2932,7 @@ function youEl(raw) {
     const d = el('details', 'compacted');
     d.open = openFolds.has(key);
     d.ontoggle = () => { if (d.open) openFolds.add(key); else openFolds.delete(key); };
-    d.append(el('summary', '', 'Conversation summary, from when it was compacted'), Object.assign(mdEl(text), { className: 'md compacted-body' }));
+    d.append(el('summary', '', tr('Conversation summary, from when it was compacted')), Object.assign(mdEl(text), { className: 'md compacted-body' }));
     return d;
   }
   // tiny copies an answer into the inbox as 'Answer to your question
@@ -2934,7 +2942,7 @@ function youEl(raw) {
   if (ans) {
     const b = el('div', 'msg-you answered');
     b.append(el('div', 'ans-q', ans[1].trim()), el('div', 'ans-a', ans[2].replace(/\nResult: [^]*$/, '')));
-    b.title = 'Your answer to its question';
+    b.title = tr('Your answer to its question');
     return b;
   }
   // Another helper's message, typed in by tiny as one framed line: shown
@@ -2942,20 +2950,20 @@ function youEl(raw) {
   const peer = PEER_MSG.exec(text);
   if (peer) {
     const b = el('div', 'msg-peer');
-    const who = el('div', 'peer-who', `${peer[1] ? 'Reply from' : 'From'} ${helperName(peer[2])}`);
+    const who = el('div', 'peer-who', tr("{0} {1}", peer[1] ? tr('Reply from') : tr('From'), helperName(peer[2])));
     b.append(who, el('div', 'peer-text', peer[3]));
-    b.title = 'Sent by another helper with session_send, not by you';
+    b.title = tr('Sent by another helper with session_send, not by you');
     return b;
   }
   const b = el('div', 'msg-you', text);
   if (text.split('\n').length > 12 || text.length > 1200) {
     b.classList.add('long');
     if (openFolds.has(key)) b.classList.add('open');
-    const more = el('button', 'msg-more', b.classList.contains('open') ? 'Show less' : 'Show all');
+    const more = el('button', 'msg-more', b.classList.contains('open') ? tr('Show less') : tr('Show all'));
     more.onclick = () => {
       const open = b.classList.toggle('open');
       if (open) openFolds.add(key); else openFolds.delete(key);
-      more.textContent = open ? 'Show less' : 'Show all';
+      more.textContent = open ? tr('Show less') : tr('Show all');
     };
     const wrap = el('div', 'msg-you-wrap');
     wrap.append(b, more);
@@ -2970,10 +2978,10 @@ function quietNote(body, t) {
   if (!t || body.querySelector('.quiet-note')) return;
   const n = el('div', 'quiet-note');
   n.setAttribute('role', 'status');
-  const again = el('button', 'btn small', 'Try again');
+  const again = el('button', 'btn small', tr('Try again'));
   again.type = 'button';
   again.onclick = () => tryAgain(t);
-  n.append(el('span', '', `${gardenName(t)} is not answering.`), again);
+  n.append(el('span', '', tr("{0} is not answering.", gardenName(t))), again);
   const bar = body.querySelector('.tabbar');
   if (bar) bar.after(n); else body.prepend(n);
 }
@@ -2998,49 +3006,49 @@ function tabbar(r) {
   const bar = el('div', 'tabbar');
   const who = el('div', 'who');
   const nm = el('span', 'who-name', helperName(r.name));
-  nm.title = 'Double-click to rename';
+  nm.title = tr('Double-click to rename');
   nm.ondblclick = () => renameDialog(r);
   who.append(glyph(r.kind, 16), nm, agentMark(r.agent, 13));
-  if (r.headless) { const m = el('span', 'once-mark', 'once'); m.title = 'Runs once: one turn of claude -p, then it finishes'; who.append(m); }
-  who.append(el('span', 'where', `· ${gardenName(t)}`));
+  if (r.headless) { const m = el('span', 'once-mark', tr('once')); m.title = tr('Runs once: one turn of claude -p, then it finishes'); who.append(m); }
+  who.append(el('span', 'where', tr("· {0}", gardenName(t))));
   if (r.parent) {
-    const p = el('button', 'parent-link', `started by ${helperName(r.parent)}`);
+    const p = el('button', 'parent-link', tr("started by {0}", helperName(r.parent)));
     p.onclick = () => select(r.key, r.parent);
     who.append(p);
   }
   const st = el('div', `status ${r.kind}`);
   if (r.kind !== 'wait') st.append(el('span', 'sd'), STATE[r.kind]);
   const seg = el('div', 'seg');
-  const agentName = AGENT_NAME[r.agent] || 'Claude Code';
+  const agentName = AGENT_NAME[r.agent] || tr('Claude Code');
   // Three tabs: the conversation, what it changed, its files. The
   // assistant's own screen, a shell and monitoring live under …; the one
   // open shows as a fourth tab while it's open.
   const modes = [
-    ['chat', 'Chat', ''],
-    ['changes', 'Changes', 'What it changed in its code'],
-    ['files', 'Files', 'Its code and the files you sent it'],
-    ['terminal', 'Assistant', `${agentName} itself, live: its own screen, where you can type to it directly`],
-    ['shell', 'Shell', 'A plain command line in its code folder, beside the assistant. Doesn’t disturb it.'],
-    ['monitor', 'Monitoring', 'Processor, memory, its model’s memory and effort, and the plan'],
+    ['chat', tr('Chat'), ''],
+    ['changes', tr('Changes'), tr('What it changed in its code')],
+    ['files', tr('Files'), tr('Its code and the files you sent it')],
+    ['terminal', tr('Assistant'), tr("{0} itself, live: its own screen, where you can type to it directly", agentName)],
+    ['shell', tr('Shell'), tr('A plain command line in its code folder, beside the assistant. Doesn’t disturb it.')],
+    ['monitor', tr('Monitoring'), tr('Processor, memory, its model’s memory and effort, and the plan')],
   ];
   const offTab = (m) => modeOff(r, m);
   for (const [m, label, hint] of modes.filter(([m], i) => i < 3 || state.mode === m)) {
     const b = withIcon(el('button', '', label), MODE_ICONS[m]);
     b.setAttribute('aria-pressed', String(state.mode === m));
     b.disabled = offTab(m);
-    b.title = b.disabled ? 'Available while the helper is running' : hint;
+    b.title = b.disabled ? tr('Available while the helper is running') : hint;
     b.onclick = () => switchMode(m);
     seg.append(b);
   }
   const more = el('button', 'icon-btn');
-  more.setAttribute('aria-label', 'More');
+  more.setAttribute('aria-label', tr('More'));
   more.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="5" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="19" cy="12" r="1.7" fill="currentColor"/></svg>';
-  const views = modes.slice(3).filter(([m]) => !offTab(m) && state.mode !== m).map(([m, label]) => [m === 'terminal' ? `${agentName}’s screen` : label, '', () => switchMode(m)]);
+  const views = modes.slice(3).filter(([m]) => !offTab(m) && state.mode !== m).map(([m, label]) => [m === 'terminal' ? tr("{0}’s screen", agentName) : label, '', () => switchMode(m)]);
   more.onclick = (e) => openMenu(e.currentTarget, [...views, ...helperMenu(r)]);
   const use = usagePill(r);
   const find = el('button', 'icon-btn find-btn');
-  find.setAttribute('aria-label', 'Search the conversation');
-  find.title = 'Search the conversation (⌘F)';
+  find.setAttribute('aria-label', tr('Search the conversation'));
+  find.title = tr('Search the conversation (⌘F)');
   find.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m15 15 4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
   find.onclick = openFind;
   find.hidden = state.mode !== 'chat';
@@ -3093,9 +3101,9 @@ function sizeStrip(r) {
     s.append(i);
     return s;
   };
-  b.append(el('span', 'size-k', 'CPU'), bar(z.cpu, z.cpuOf), el('span', 'size-k', 'Mem'), bar(z.mem, z.memOf));
-  b.title = `Processor: ${fmtCores(z.cpu)} of ${fmtNum(z.cpuOf)} cores${z.cpuSize ? '' : ' (its machine’s)'}\nMemory: ${fmtGB(z.mem)} of ${fmtGB(z.memOf)}${z.memSize ? '' : ' (its machine’s)'}\nClick to change its size.`;
-  b.setAttribute('aria-label', 'Size: ' + b.title.replace(/\n/g, '. '));
+  b.append(el('span', 'size-k', 'CPU'), bar(z.cpu, z.cpuOf), el('span', 'size-k', tr('Mem')), bar(z.mem, z.memOf));
+  b.title = tr("Processor: {0} of {1} cores{2}\nMemory: {3} of {4}{5}\nClick to change its size.", fmtCores(z.cpu), fmtNum(z.cpuOf), z.cpuSize ? '' : tr(' (its machine’s)'), fmtGB(z.mem), fmtGB(z.memOf), z.memSize ? '' : tr(' (its machine’s)'));
+  b.setAttribute('aria-label', tr('Size: ') + b.title.replace(/\n/g, '. '));
   b.onclick = () => sizeDialog(r);
   return b;
 }
@@ -3121,47 +3129,47 @@ function monitorEl(r) {
   const send = (cmd, done) => App.SendMessage(t, r.name, cmd).then(() => { toast(done); refresh(); }, (e) => toast(friendly(e), true));
 
   const z = helperSize(r);
-  const sized = card('Processor and memory');
-  if (r.paused) sized.append(el('p', 'hint', 'It’s resting: nothing running to measure.'));
-  else if (!z || z.cpu < 0) sized.append(state.monitor[r.key]?.err ? el('p', 'hint', state.monitor[r.key].err) : pageLoading('Measuring…'));
+  const sized = card(tr('Processor and memory'));
+  if (r.paused) sized.append(el('p', 'hint', tr('It’s resting: nothing running to measure.')));
+  else if (!z || z.cpu < 0) sized.append(state.monitor[r.key]?.err ? el('p', 'hint', state.monitor[r.key].err) : pageLoading(tr('Measuring…')));
   else {
     sized.append(
-      meter('Processor', z.cpu, z.cpuOf, `${fmtCores(z.cpu)} of ${fmtNum(z.cpuOf)} cores${z.cpuSize ? '' : ' (its machine’s)'}`),
-      meter('Memory', z.mem, z.memOf, `${fmtGB(z.mem)} of ${fmtGB(z.memOf)}${z.memSize ? '' : ' (its machine’s)'}`));
+      meter(tr('Processor'), z.cpu, z.cpuOf, tr("{0} of {1} cores{2}", fmtCores(z.cpu), fmtNum(z.cpuOf), z.cpuSize ? '' : tr(' (its machine’s)'))),
+      meter(tr('Memory'), z.mem, z.memOf, tr("{0} of {1}{2}", fmtGB(z.mem), fmtGB(z.memOf), z.memSize ? '' : tr(' (its machine’s)'))));
   }
-  if (!r.command) sized.append(actionsRow(wbtn('Change size…', 'ghost small', () => sizeDialog(r)), wbtn('Restart…', 'ghost small', () => confirmRestart(r))));
+  if (!r.command) sized.append(actionsRow(wbtn(tr('Change size…'), 'ghost small', () => sizeDialog(r)), wbtn(tr('Restart…'), 'ghost small', () => confirmRestart(r))));
 
   const tx = state.trx;
   const u = tx.for === `${r.key}/${r.name}` ? tx.usage : null;
-  const mind = card('Its model');
-  if (!u || !u.context) mind.append(el('p', 'hint', 'Nothing measured yet: it shows once the assistant has answered.'));
+  const mind = card(tr('Its model'));
+  if (!u || !u.context) mind.append(el('p', 'hint', tr('Nothing measured yet: it shows once the assistant has answered.')));
   else {
     const win = u.window || ((tx.agent === 'gemini' || u.context > 200000) ? 1000000 : 200000);
     if (u.model) mind.append(el('div', 'mon-model', modelName(u.model)));
-    mind.append(meter('Memory', u.context, win, `${kTokens(u.context)} of ${kTokens(win)}${u.window ? '' : ' (window assumed)'}`),
-      el('p', 'hint', `${kTokens(u.output)} tokens written so far. When its memory fills, compacting keeps a summary and frees room.`));
+    mind.append(meter(tr('Memory'), u.context, win, tr("{0} of {1}{2}", kTokens(u.context), kTokens(win), u.window ? '' : tr(' (window assumed)'))),
+      el('p', 'hint', tr("{0} tokens written so far. When its memory fills, compacting keeps a summary and frees room.", kTokens(u.output))));
     const claude = (tx.agent || 'claude') === 'claude';
     if (r.attachable && claude) {
       // Effort: how hard it thinks, from the next turn.
       const eff = el('div', 'mon-effort');
-      eff.append(el('span', 'mon-k', 'Effort'));
+      eff.append(el('span', 'mon-k', tr('Effort')));
       const seg = el('div', 'seg small');
       for (const [lv, says] of EFFORTS) {
         const b = el('button', '', lv);
         b.type = 'button';
         b.title = says;
         b.setAttribute('aria-pressed', String(lv === u.effort));
-        b.onclick = () => { if (lv !== u.effort) send(`/effort ${lv}`, `${helperName(r.name)} works at ${lv} effort from its next turn`); };
+        b.onclick = () => { if (lv !== u.effort) send(tr("/effort {0}", lv), tr("{0} works at {1} effort from its next turn", helperName(r.name), lv)); };
         seg.append(b);
       }
       eff.append(seg);
       mind.append(eff);
     }
     if (r.attachable) {
-      const acts = [wbtn('Compact the conversation', 'ghost small', () => send(tx.agent === 'gemini' ? '/compress' : '/compact', `${helperName(r.name)} will compact its conversation`))];
+      const acts = [wbtn(tr('Compact the conversation'), 'ghost small', () => send(tx.agent === 'gemini' ? '/compress' : '/compact', tr("{0} will compact its conversation", helperName(r.name))))];
       if (claude) {
-        for (const [id, label] of [['sonnet', 'Sonnet'], ['opus', 'Opus']]) {
-          if (!new RegExp(id).test(u.model || '')) acts.push(wbtn(`Switch to ${label}`, 'ghost small', () => send(`/model ${id}`, `${helperName(r.name)} switches to ${label}`)));
+        for (const [id, label] of [['sonnet', tr('Sonnet')], ['opus', tr('Opus')]]) {
+          if (!new RegExp(id).test(u.model || '')) acts.push(wbtn(tr("Switch to {0}", label), 'ghost small', () => send(tr("/model {0}", id), tr("{0} switches to {1}", helperName(r.name), label))));
         }
       }
       mind.append(actionsRow(...acts));
@@ -3170,16 +3178,16 @@ function monitorEl(r) {
 
   const plans = state.plans[r.key]?.list || [];
   if (plans.length) {
-    const plan = card(`${gardenName(t)}’s plans`);
+    const plan = card(tr("{0}’s plans", gardenName(t)));
     const now = Date.now();
     for (const p of plans) {
       const name = { claude: 'Claude', codex: 'ChatGPT' }[p.agent] || p.agent;
       for (const w of [...(p.windows || [])].sort((a, b) => a.minutes - b.minutes)) {
         const used = w.resetsAt && Date.parse(w.resetsAt) < now ? 0 : Math.max(0, Math.min(100, w.used));
-        plan.append(meter(`${name}, ${windowName(w.minutes)}`, used, 100, `${Math.round(used)}% used${w.resetsAt && used ? `, ${whenReset(w.resetsAt)}` : ''}`));
+        plan.append(meter(tr("{0}, {1}", name, windowName(w.minutes)), used, 100, tr("{0}% used{1}", Math.round(used), w.resetsAt && used ? tr(", {0}", whenReset(w.resetsAt)) : '')));
       }
     }
-    plan.append(el('p', 'hint', 'Shared by every helper in the greenhouse on the same account.'));
+    plan.append(el('p', 'hint', tr('Shared by every helper in the greenhouse on the same account.')));
   }
   return box;
 }
@@ -3192,13 +3200,13 @@ function monitorEl(r) {
 function renameGarden(t) {
   const form = el('form');
   form.style.cssText = 'padding:0;display:flex;flex-direction:column;gap:13px';
-  const f = field('Name', 'name', { value: gardenName(t), maxLength: 40, required: false });
+  const f = field(tr('Name'), 'name', { value: gardenName(t), maxLength: 40, required: false });
   const input = f.querySelector('input');
   input.setAttribute('autocapitalize', 'words');
-  form.append(f, el('p', 'hint', `Only this app on this Mac shows it. Nothing in the greenhouse changes, and \`tiny\` in the terminal still calls it ${t.name}. Leave it empty to go back to ${title(t.name)}.`));
-  const go = el('button', 'btn primary', 'Rename');
+  form.append(f, el('p', 'hint', tr("Only this app on this Mac shows it. Nothing in the greenhouse changes, and `tiny` in the terminal still calls it {0}. Leave it empty to go back to {1}.", t.name, title(t.name))));
+  const go = el('button', 'btn primary', tr('Rename'));
   go.type = 'submit';
-  form.append(actionsRow(wbtn('Cancel', 'ghost', () => dismiss($('#wizard'))), go));
+  form.append(actionsRow(wbtn(tr('Cancel'), 'ghost', () => dismiss($('#wizard'))), go));
   form.onsubmit = async (e) => {
     e.preventDefault();
     const name = input.value.trim().replace(/\s+/g, ' ');
@@ -3207,14 +3215,14 @@ function renameGarden(t) {
       await App.SetGardenName(t, name);
       await loadNames();
       $('#wizard').close();
-      toast(name && name !== title(t.name) ? `Renamed to ${name}` : `Back to ${title(t.name)}`);
+      toast(name && name !== title(t.name) ? tr("Renamed to {0}", name) : tr("Back to {0}", title(t.name)));
       renderTop();
       refresh();
       if (state.view === 'gardens') renderGardens();
       if (state.view === 'map') renderMap();
     } catch (err) { toast(friendly(err), true); go.disabled = false; }
   };
-  wizard(el('h2', '', `Rename ${gardenName(t)}`), form);
+  wizard(el('h2', '', tr("Rename {0}", gardenName(t))), form);
   input.select();
 }
 
@@ -3223,16 +3231,16 @@ function renameGarden(t) {
 function renameDialog(r) {
   const form = el('form');
   form.style.cssText = 'padding:0;display:flex;flex-direction:column;gap:13px';
-  const f = field('Name', 'name', { value: r.displayName || helperName(r.name), maxLength: 80, required: false });
+  const f = field(tr('Name'), 'name', { value: r.displayName || helperName(r.name), maxLength: 80, required: false });
   const input = f.querySelector('input');
   input.setAttribute('autocapitalize', 'sentences');
   input.spellcheck = true;
   form.append(f, el('p', 'hint', r.agent === 'claude'
-    ? 'Leave it empty to use the name Claude gave the conversation.'
-    : 'Leave it empty to go back to what it was asked to do.'));
-  const go = el('button', 'btn primary', 'Rename');
+    ? tr('Leave it empty to use the name Claude gave the conversation.')
+    : tr('Leave it empty to go back to what it was asked to do.')));
+  const go = el('button', 'btn primary', tr('Rename'));
   go.type = 'submit';
-  form.append(actionsRow(wbtn('Cancel', 'ghost', () => dismiss($('#wizard'))), go));
+  form.append(actionsRow(wbtn(tr('Cancel'), 'ghost', () => dismiss($('#wizard'))), go));
   form.onsubmit = async (e) => {
     e.preventDefault();
     const name = input.value.trim().replace(/\s+/g, ' ');
@@ -3240,11 +3248,11 @@ function renameDialog(r) {
     try {
       await App.Rename(targetOf(r.key), r.name, name);
       $('#wizard').close();
-      toast(name ? `Renamed to ${name}` : 'Name removed');
+      toast(name ? tr("Renamed to {0}", name) : tr('Name removed'));
       refresh();
     } catch (err) { toast(friendly(err), true); go.disabled = false; }
   };
-  wizard(el('h2', '', `Rename ${helperName(r.name)}`), form);
+  wizard(el('h2', '', tr("Rename {0}", helperName(r.name))), form);
   input.select();
 }
 
@@ -3264,11 +3272,11 @@ function sizeDialog(r) {
     slider.setAttribute('aria-label', label);
     const auto = Object.assign(el('input'), { type: 'checkbox', checked: !cur });
     const tick = el('label', 'size-auto');
-    tick.append(auto, `Whatever the machine has free${max ? ` (up to ${says(max)})` : ''}`);
+    tick.append(auto, tr("Whatever the machine has free{0}", max ? tr(" (up to {0})", says(max)) : ''));
     slider.value = String(cur ? Math.min(cur, max) : Math.min(max, Math.max(step, Math.floor(max / 2 / step) * step)));
     const show = () => {
       slider.disabled = auto.checked;
-      out.textContent = auto.checked ? 'Greenhouse default' : says(Number(slider.value));
+      out.textContent = auto.checked ? tr('Greenhouse default') : says(Number(slider.value));
       box.classList.toggle('auto', auto.checked);
     };
     slider.oninput = show;
@@ -3277,18 +3285,18 @@ function sizeDialog(r) {
     box.append(head, tick, slider);
     return box;
   };
-  const cores = (n) => `${fmtNum(n)} ${n === 1 ? 'core' : 'cores'}`;
-  const gb = (n) => `${fmtNum(n)} GB`;
+  const cores = (n) => tr("{0} {1}", fmtNum(n), pl(n, 'core', 'cores'));
+  const gb = (n) => tr("{0} GB", fmtNum(n));
   const maxCpu = Math.floor((z.maxCpu || 16) * 2) / 2;
   const maxMem = Math.floor((z.maxMem || 64) * 2) / 2;
-  form.append(pick('Processor', 'cpu', z.cpuSize, maxCpu, maxCpu <= 4 ? 0.5 : 1, cores),
-    pick('Memory', 'memory', z.memSize, maxMem, maxMem <= 8 ? 0.5 : 1, gb));
-  form.append(el('p', 'hint', `${helperName(r.name)} restarts with the new size, in about half a minute. Its files and conversation stay, and it carries on as it does after a rest.`));
-  if (r.kind === 'grow') form.append(el('p', 'hint warn', `It’s in the middle of a turn: the restart interrupts it. Waiting until it finishes is safer.`));
-  if (r.paused) form.append(el('p', 'hint', 'It’s resting: the new size applies when you resume it.'));
-  const go = el('button', 'btn primary', 'Change size');
+  form.append(pick(tr('Processor'), 'cpu', z.cpuSize, maxCpu, maxCpu <= 4 ? 0.5 : 1, cores),
+    pick(tr('Memory'), 'memory', z.memSize, maxMem, maxMem <= 8 ? 0.5 : 1, gb));
+  form.append(el('p', 'hint', tr("{0} restarts with the new size, in about half a minute. Its files and conversation stay, and it carries on as it does after a rest.", helperName(r.name))));
+  if (r.kind === 'grow') form.append(el('p', 'hint warn', tr("It’s in the middle of a turn: the restart interrupts it. Waiting until it finishes is safer.")));
+  if (r.paused) form.append(el('p', 'hint', tr('It’s resting: the new size applies when you resume it.')));
+  const go = el('button', 'btn primary', tr('Change size'));
   go.type = 'submit';
-  form.append(actionsRow(wbtn('Cancel', 'ghost', () => dismiss($('#wizard'))), go));
+  form.append(actionsRow(wbtn(tr('Cancel'), 'ghost', () => dismiss($('#wizard'))), go));
   form.onsubmit = async (e) => {
     e.preventDefault();
     const d = new FormData(form);
@@ -3298,11 +3306,11 @@ function sizeDialog(r) {
       await App.Resize(targetOf(r.key), r.name, d.get('cpu') || '', d.get('memory') || '');
       $('#wizard').close();
       delete state.monitor[r.key];
-      toast(r.paused ? `${helperName(r.name)} gets the new size when it resumes` : `${helperName(r.name)} is restarting with its new size`);
+      toast(r.paused ? tr("{0} gets the new size when it resumes", helperName(r.name)) : tr("{0} is restarting with its new size", helperName(r.name)));
       refresh();
     } catch (err) { toast(friendly(err), true); go.disabled = false; }
   };
-  wizard(el('h2', '', `Change ${helperName(r.name)}’s size`), form);
+  wizard(el('h2', '', tr("Change {0}’s size", helperName(r.name))), form);
 }
 
 /* Usage: how full the helper's memory (its model's context window) is.
@@ -3311,18 +3319,18 @@ function sizeDialog(r) {
 function modelName(id) {
   if (!id) return '';
   const m = /^claude-([a-z]+)-(\d+)-(\d+)/.exec(id);
-  if (m) return `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}.${m[3]}`;
+  if (m) return tr("{0}{1} {2}.{3}", m[1][0].toUpperCase(), m[1].slice(1), m[2], m[3]);
   if (/^gpt-/i.test(id)) return `GPT-${id.slice(4)}`;
   return id;
 }
-const kTokens = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
+const kTokens = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1000 ? tr("{0}k", Math.round(n / 1000)) : String(n));
 
 const EFFORTS = [
-  ['low', 'quickest, for small edits'],
-  ['medium', 'everyday work'],
-  ['high', 'the usual default'],
-  ['xhigh', 'harder problems'],
-  ['max', 'slowest, thinks the longest'],
+  ['low', tr('quickest, for small edits')],
+  ['medium', tr('everyday work')],
+  ['high', tr('the usual default')],
+  ['xhigh', tr('harder problems')],
+  ['max', tr('slowest, thinks the longest')],
 ];
 
 function usagePill(r) {
@@ -3334,7 +3342,7 @@ function usagePill(r) {
   const win = u.window || ((tx.agent === 'gemini' || u.context > 200000) ? 1000000 : 200000);
   const pct = Math.min(100, Math.round((u.context / win) * 100));
   const b = el('button', 'usage' + (pct >= 85 ? ' full' : pct >= 70 ? ' warn' : ''));
-  b.title = 'How full its memory is';
+  b.title = tr('How full its memory is');
   const bar = el('span', 'u-bar');
   const fill = el('i');
   fill.style.width = `${pct}%`;
@@ -3346,22 +3354,22 @@ function usagePill(r) {
   b.onclick = (e) => {
     e.stopPropagation();
     const items = [];
-    if (u.model) items.push([`${modelName(u.model)}${u.effort ? `, ${u.effort} effort` : ''}`, 'strong', null]);
+    if (u.model) items.push([`${modelName(u.model)}${u.effort ? tr(", {0} effort", u.effort) : ''}`, 'strong', null]);
     items.push(
-      [`${kTokens(u.context)} of ${kTokens(win)} in its memory${u.window ? '' : ' (window assumed)'}`, '', null],
-      [`${kTokens(u.output)} tokens written so far`, '', null],
+      [tr("{0} of {1} in its memory{2}", kTokens(u.context), kTokens(win), u.window ? '' : tr(' (window assumed)')), '', null],
+      [tr("{0} tokens written so far", kTokens(u.output)), '', null],
     );
     if (r.attachable) {
       const compact = tx.agent === 'gemini' ? '/compress' : '/compact';
-      items.push(['Compact the conversation', '', () => send(compact, `${helperName(r.name)} will compact its conversation`)]);
+      items.push([tr('Compact the conversation'), '', () => send(compact, tr("{0} will compact its conversation", helperName(r.name)))]);
       if ((tx.agent || 'claude') === 'claude') {
-        for (const [id, label] of [['sonnet', 'Sonnet'], ['opus', 'Opus']]) {
-          if (!new RegExp(id).test(u.model || '')) items.push([`Switch to ${label}`, '', () => send(`/model ${id}`, `${helperName(r.name)} switches to ${label}`)]);
+        for (const [id, label] of [['sonnet', tr('Sonnet')], ['opus', tr('Opus')]]) {
+          if (!new RegExp(id).test(u.model || '')) items.push([tr("Switch to {0}", label), '', () => send(tr("/model {0}", id), tr("{0} switches to {1}", helperName(r.name), label))]);
         }
         // How hard it thinks: more effort is slower and spends more of the plan.
         // Opened after this click has closed the first menu, or it closes this one too.
-        items.push([`Effort${u.effort ? `: ${u.effort}` : ''}…`, '', () => setTimeout(() => openMenu(b, EFFORTS.map(([lv, says]) =>
-          [`${lv === u.effort ? '✓ ' : ''}${lv[0].toUpperCase()}${lv.slice(1)} · ${says}`, '', lv === u.effort ? () => {} : () => send(`/effort ${lv}`, `${helperName(r.name)} works at ${lv} effort from its next turn`)])))]);
+        items.push([tr("Effort{0}…", u.effort ? tr(": {0}", u.effort) : ''), '', () => setTimeout(() => openMenu(b, EFFORTS.map(([lv, says]) =>
+          [tr("{0}{1}{2} · {3}", lv === u.effort ? '✓ ' : '', lv[0].toUpperCase(), lv.slice(1), says), '', lv === u.effort ? () => {} : () => send(tr("/effort {0}", lv), tr("{0} works at {1} effort from its next turn", helperName(r.name), lv))])))]);
       }
     }
     openMenu(b, items);
@@ -3373,9 +3381,9 @@ function usagePill(r) {
 // a message: writing to it wakes it, or the button does.
 function asleepEl(r) {
   const n = el('div', 'resting');
-  n.append(el('span', '', `${helperName(r.name)} fell asleep after waiting a while, so it costs nothing now. Its code and conversation are kept. Writing to it wakes it up (about a minute).`));
-  const b = el('button', 'btn small', 'Wake up');
-  b.onclick = () => run(`${helperName(r.name)} is waking up`, () => App.Resume(targetOf(r.key), r.name), b, 'Waking…');
+  n.append(el('span', '', tr("{0} fell asleep after waiting a while, so it costs nothing now. Its code and conversation are kept. Writing to it wakes it up (about a minute).", helperName(r.name))));
+  const b = el('button', 'btn small', tr('Wake up'));
+  b.onclick = () => run(tr("{0} is waking up", helperName(r.name)), () => App.Resume(targetOf(r.key), r.name), b, tr('Waking…'));
   n.append(b);
   return n;
 }
@@ -3383,39 +3391,39 @@ function asleepEl(r) {
 // wakingEl is the slow first reply after a sleep, said as what it is.
 function wakingEl(r) {
   const w = el('div', 'working');
-  w.append(el('span', 'spin'), `Waking up: ${helperName(r.name)} reads your message as soon as it's ready (about a minute).`);
+  w.append(el('span', 'spin'), tr("Waking up: {0} reads your message as soon as it's ready (about a minute).", helperName(r.name)));
   return w;
 }
 
 function helperMenu(r) {
   const t = targetOf(r.key);
   const items = [];
-  items.push(['Rename…', '', () => renameDialog(r)]);
+  items.push([tr('Rename…'), '', () => renameDialog(r)]);
   const chans = state.channels[r.key];
-  if (chans && !chans.reason && (chans.channels || []).some((c) => !c.archived)) items.push(['Move to project…', '', () => moveToChannelDialog(r)]);
+  if (chans && !chans.reason && (chans.channels || []).some((c) => !c.archived)) items.push([tr('Move to project…'), '', () => moveToChannelDialog(r)]);
   if (!r.command) {
-    if (r.paused) items.push(['Resume', '', () => run(`${helperName(r.name)} is waking up`, () => App.Resume(t, r.name))]);
-    else if (r.asleep) items.push(['Wake up', '', () => run(`${helperName(r.name)} is waking up`, () => App.Resume(t, r.name))]);
-    else if (r.kind !== 'done') items.push(['Pause', '', () => run(`${helperName(r.name)} paused`, () => App.Pause(t, r.name))]);
+    if (r.paused) items.push([tr('Resume'), '', () => run(tr("{0} is waking up", helperName(r.name)), () => App.Resume(t, r.name))]);
+    else if (r.asleep) items.push([tr('Wake up'), '', () => run(tr("{0} is waking up", helperName(r.name)), () => App.Resume(t, r.name))]);
+    else if (r.kind !== 'done') items.push([tr('Pause'), '', () => run(tr("{0} paused", helperName(r.name)), () => App.Pause(t, r.name))]);
   }
-  if (!r.command) items.push([r.kind === 'fail' ? 'Start again' : 'Restart…', '', () => (r.kind === 'fail' ? restart(r) : confirmRestart(r))]);
-  if (!r.command) items.push(['Change size…', '', () => sizeDialog(r)]);
-  if (!r.command && !r.headless && r.phase !== 'Done') items.push(['Schedule a message…', '', () => scheduleDialog(r)]);
-  if (!r.command && r.phase !== 'Done') items.push(['MCP servers…', '', () => mcpDialog(r)]);
-  if (keepable(r) && !r.headless) items.push([keepingOn(r) ? 'Stop keeping going' : 'Don’t stop until done', '', () => setKeep(r, !keepingOn(r))]);
+  if (!r.command) items.push([r.kind === 'fail' ? tr('Start again') : tr('Restart…'), '', () => (r.kind === 'fail' ? restart(r) : confirmRestart(r))]);
+  if (!r.command) items.push([tr('Change size…'), '', () => sizeDialog(r)]);
+  if (!r.command && !r.headless && r.phase !== 'Done') items.push([tr('Schedule a message…'), '', () => scheduleDialog(r)]);
+  if (!r.command && r.phase !== 'Done') items.push([tr('MCP servers…'), '', () => mcpDialog(r)]);
+  if (keepable(r) && !r.headless) items.push([keepingOn(r) ? tr('Stop keeping going') : tr('Don’t stop until done'), '', () => setKeep(r, !keepingOn(r))]);
   if (!r.command && !r.headless) {
     items.push(r.collabOpen
-      ? ['Close for collaboration', '', () => run(`${helperName(r.name)} is closed for collaboration`, () => App.SetCollaboration(t, r.name, false, r.about || ''))]
-      : ['Open for collaboration…', '', () => collabDialog(r)]);
+      ? [tr('Close for collaboration'), '', () => run(tr("{0} is closed for collaboration", helperName(r.name)), () => App.SetCollaboration(t, r.name, false, r.about || ''))]
+      : [tr('Open for collaboration…'), '', () => collabDialog(r)]);
   }
-  if (!r.headless) items.push(['Send to another helper…', '', () => deliverDialog(r)]);
-  if (!r.command && otherGardens(r.key).length) items.push(['Copy to another greenhouse…', '', () => copyDialog(r)]);
-  if (!r.command) items.push(['Copy to this Mac…', '', () => copyHome(r)]);
-  items.push(['Export conversation…', '', () => App.ExportConversation(t, r.name).then((p) => { if (p) toast(`Saved to ${p.replace(/^\/Users\/[^/]+/, '~')}`); }, (e) => toast(friendly(e), true))]);
+  if (!r.headless) items.push([tr('Send to another helper…'), '', () => deliverDialog(r)]);
+  if (!r.command && otherGardens(r.key).length) items.push([tr('Copy to another greenhouse…'), '', () => copyDialog(r)]);
+  if (!r.command) items.push([tr('Copy to this Mac…'), '', () => copyHome(r)]);
+  items.push([tr('Export conversation…'), '', () => App.ExportConversation(t, r.name).then((p) => { if (p) toast(tr("Saved to {0}", p.replace(/^\/Users\/[^/]+/, '~'))); }, (e) => toast(friendly(e), true))]);
   // The name tiny's command line knows it by (tiny attach, tiny logs);
   // "session ID" meant nothing to anyone not using the command line.
-  items.push(['Copy name for the command line', '', () => navigator.clipboard?.writeText(r.name).then(() => toast(`Copied ${r.name}: use it as tiny attach ${r.name}`))]);
-  items.push(['Remove helper…', 'danger', () => confirmRemove(r)]);
+  items.push([tr('Copy name for the command line'), '', () => navigator.clipboard?.writeText(r.name).then(() => toast(tr("Copied {0}: use it as tiny attach {1}", r.name, r.name)))]);
+  items.push([tr('Remove helper…'), 'danger', () => confirmRemove(r)]);
   return items;
 }
 
@@ -3424,26 +3432,26 @@ function moveToChannelDialog(r) {
   const t = targetOf(r.key);
   const d = $('#chan-dialog');
   const form = el('form', 'proj-form');
-  form.append(el('h2', '', `Move ${helperName(r.name)}`));
+  form.append(el('h2', '', tr("Move {0}", helperName(r.name))));
   const sel = el('select');
   sel.name = 'channel';
   const live = (state.channels[r.key]?.channels || []).filter((c) => !c.archived);
-  sel.append(new Option('No project', ''), ...live.map((c) => new Option(c.name, c.name)));
+  sel.append(new Option(tr('No project'), ''), ...live.map((c) => new Option(c.name, c.name)));
   // Its project may be archived: keep it as the choice, not "none".
-  if (r.channel && !live.some((c) => c.name === r.channel)) sel.append(new Option(`${r.channel} (archived)`, r.channel));
+  if (r.channel && !live.some((c) => c.name === r.channel)) sel.append(new Option(tr("{0} (archived)", r.channel), r.channel));
   sel.value = r.channel || '';
   const l = el('label', 'field');
-  l.append('Project', sel);
-  const go = el('button', 'btn small primary', 'Move');
+  l.append(tr('Project'), sel);
+  const go = el('button', 'btn small primary', tr('Move'));
   go.type = 'submit';
-  form.append(l, el('p', 'hint', 'Only where it’s listed changes; the helper keeps working.'), gsRow(go, gsBtn('Cancel', () => dismiss(d))));
+  form.append(l, el('p', 'hint', tr('Only where it’s listed changes; the helper keeps working.')), gsRow(go, gsBtn(tr('Cancel'), () => dismiss(d))));
   form.onsubmit = async (e) => {
     e.preventDefault();
     go.disabled = true;
     try {
       await App.SetHelperChannel(t, r.name, sel.value);
       d.close();
-      toast(sel.value ? `${helperName(r.name)} moved to ${sel.value}` : `${helperName(r.name)} is in no project now`);
+      toast(sel.value ? tr("{0} moved to {1}", helperName(r.name), sel.value) : tr("{0} is in no project now", helperName(r.name)));
       await askFleet(t);
       await loadChannels(t);
     } catch (err) { toast(friendly(err), true); go.disabled = false; }
@@ -3455,7 +3463,7 @@ function moveToChannelDialog(r) {
 // chatSkeleton is the shape of a conversation while it loads.
 function chatSkeleton(r) {
   const box = el('div', 'chat-skel');
-  box.setAttribute('aria-label', `Loading ${helperName(r.name)}’s conversation`);
+  box.setAttribute('aria-label', tr("Loading {0}’s conversation", helperName(r.name)));
   box.setAttribute('role', 'status');
   box.setAttribute('aria-busy', 'true');
   for (const [who, widths] of [['helper', [72, 88, 40]], ['you', [46]], ['helper', [80, 64]], ['you', [34]]]) {
@@ -3489,7 +3497,7 @@ function renderChat(inner, r) {
     if (day !== lastDay) {
       lastDay = day;
       const today = day === new Date().toDateString();
-      out.push(el('div', 'day', `${today ? 'Today' : new Date(m.at).toLocaleDateString([], { month: 'short', day: 'numeric' })} ${clock(m.at)}`));
+      out.push(el('div', 'day', tr("{0} {1}", today ? tr('Today') : new Date(m.at).toLocaleDateString([], { month: 'short', day: 'numeric' }), clock(m.at))));
     }
     const mid = `${m.at}|${m.from}|${m.question || m.file || ''}|${m.open ? 1 : 0}|${(m.text || '').slice(0, 60)}`;
     if (m.from === 'you') {
@@ -3512,10 +3520,10 @@ function renderChat(inner, r) {
       text.append(m.text);
       text.append(actionCard(r, m));
     } else if (m.question) {
-      text.append(m.idle ? 'Finished a step and is waiting for you.' : m.permission ? Object.assign(el('div', 'ask-text'), { textContent: m.text }) : m.text);
+      text.append(m.idle ? tr('Finished a step and is waiting for you.') : m.permission ? Object.assign(el('div', 'ask-text'), { textContent: m.text }) : m.text);
       const card = el('div', 'ask-card' + (m.open ? '' : ' answered'));
       if (m.open && (m.options || []).length) {
-        card.append(el('div', '', m.permission ? 'Waiting on its own screen. Pick one:' : 'Pick one, or type below:'));
+        card.append(el('div', '', m.permission ? tr('Waiting on its own screen. Pick one:') : tr('Pick one, or type below:')));
         const opts = el('div', 'opts');
         for (const o of m.options) {
           const b = el('button', 'btn small', o);
@@ -3526,11 +3534,11 @@ function renderChat(inner, r) {
         card.append(opts);
         text.append(card);
       } else if (m.open) {
-        card.append(el('div', '', 'Type your reply below.'));
+        card.append(el('div', '', tr('Type your reply below.')));
         text.append(card);
       } else if (m.answer) {
         const a = el('div', 'answer');
-        a.append('You answered ', el('b', '', m.answer));
+        a.append(tr('You answered '), el('b', '', m.answer));
         card.append(a);
         text.append(card);
       }
@@ -3546,7 +3554,7 @@ function renderChat(inner, r) {
   }
   if (r.kind === 'grow') {
     const w = el('div', 'working');
-    w.append(el('span', 'spin'), r.stage ? cap(r.stage) : r.activity || r.title || 'Working…');
+    w.append(el('span', 'spin'), r.stage ? cap(r.stage) : r.activity || r.title || tr('Working…'));
     out.push(w);
   }
   if (r.kind === 'fail') out.push(stuckEl(r));
@@ -3554,9 +3562,9 @@ function renderChat(inner, r) {
     // A resting helper reads nothing until it's resumed; say so where
     // the message just went.
     const n = el('div', 'resting');
-    n.append(el('span', '', `${helperName(r.name)} is resting. Messages wait in its inbox and it reads them when you resume it.`));
-    const b = el('button', 'btn small', 'Resume');
-    b.onclick = () => run(`${helperName(r.name)} is waking up`, () => App.Resume(targetOf(r.key), r.name), b, 'Waking…');
+    n.append(el('span', '', tr("{0} is resting. Messages wait in its inbox and it reads them when you resume it.", helperName(r.name))));
+    const b = el('button', 'btn small', tr('Resume'));
+    b.onclick = () => run(tr("{0} is waking up", helperName(r.name)), () => App.Resume(targetOf(r.key), r.name), b, tr('Waking…'));
     n.append(b);
     out.push(n);
   }
@@ -3564,7 +3572,7 @@ function renderChat(inner, r) {
   if (r.waking) out.push(wakingEl(r));
   if (oldSidecarShown(r)) out.push(oldSidecarEl(r));
   if (r.kind === 'seed') out.push(startupEl(r));
-  if (!msgs.length && r.kind !== 'grow' && r.kind !== 'seed') out.push(el('div', 'day', 'No messages yet.'));
+  if (!msgs.length && r.kind !== 'grow' && r.kind !== 'seed') out.push(el('div', 'day', tr('No messages yet.')));
   const keep = keepEl(r);
   if (keep) out.push(keep);
   const queued = queueEl(r);
@@ -3602,7 +3610,7 @@ const STEP_ICON = {
   agent: '<circle cx="12" cy="9" r="3.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M5.5 19.5c1-3.5 3.5-5 6.5-5s5.5 1.5 6.5 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
   tool: '<path d="M14.5 5.5a4 4 0 0 0-5 5L4 16l4 4 5.5-5.5a4 4 0 0 0 5-5l-2.5 2.5-2.5-.5-.5-2.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>',
 };
-const LOOKING = new Set(['Read', 'Searched for', 'Looked for files']);
+const LOOKING = new Set([tr('Read'), tr('Searched for'), tr('Looked for files')]);
 function stepIcon(verb) {
   const k = STEP_ICON[verb] ? verb : LOOKING.has(verb) ? 'find' : /web|Opened/.test(verb) ? 'web' : /sub-agent/.test(verb) ? 'agent' : 'tool';
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -3716,8 +3724,8 @@ function lookEl(group) {
   const box = el('div', 'tstep look' + (open ? ' open' : ''));
   const head = el('button', 'tstep-h');
   const reads = group.filter((e) => e.tool.verb === 'Read').length;
-  const label = reads === group.length ? `Read ${reads} files` : `Looked through ${group.length} files and searches`;
-  head.append(stepIcon('Read'), el('span', 'verb', label));
+  const label = reads === group.length ? tr("Read {0} files", reads) : tr("Looked through {0} files and searches", group.length);
+  head.append(stepIcon(tr('Read')), el('span', 'verb', label));
   if (group.some((e) => !e.tool.done)) head.append(el('span', 'spin'));
   head.onclick = () => {
     if (state.openSteps.has(id)) state.openSteps.delete(id); else state.openSteps.add(id);
@@ -3734,9 +3742,9 @@ function lookEl(group) {
 
 function todoEl(e, latest) {
   const box = el('div', 'todo' + (latest ? '' : ' old'));
-  if (!latest) { box.append(el('span', 'verb', 'Updated its to-do list')); return box; }
+  if (!latest) { box.append(el('span', 'verb', tr('Updated its to-do list'))); return box; }
   const done = e.todos.filter((t) => t.status === 'completed').length;
-  box.append(el('div', 'todo-h', `To-do · ${done} of ${e.todos.length} done`));
+  box.append(el('div', 'todo-h', tr("To-do · {0} of {1} done", done, e.todos.length)));
   for (const t of e.todos) {
     const row = el('div', `todo-i ${t.status}`);
     row.append(el('span', 'box'), el('span', '', t.text));
@@ -3798,7 +3806,7 @@ function renderFullChat(inner, r, tx) {
   const lastTodo = [...entries].reverse().find((e) => e.kind === 'todo');
 
   const out = [];
-  if (tx.earlier) out.push(el('div', 'day', 'Earlier messages aren’t shown here. The whole conversation is in the Assistant tab.'));
+  if (tx.earlier) out.push(el('div', 'day', tr('Earlier messages aren’t shown here. The whole conversation is in the Assistant tab.')));
   let lastDay = '', helperOpen = false, look = [];
   const flushLook = () => {
     if (!look.length) return;
@@ -3820,7 +3828,7 @@ function renderFullChat(inner, r, tx) {
       flushLook();
       lastDay = day;
       const today = day === new Date().toDateString();
-      out.push(el('div', 'day', `${today ? 'Today' : new Date(it.at).toLocaleDateString([], { month: 'short', day: 'numeric' })} ${clock(it.at)}`));
+      out.push(el('div', 'day', tr("{0} {1}", today ? tr('Today') : new Date(it.at).toLocaleDateString([], { month: 'short', day: 'numeric' }), clock(it.at))));
       helperOpen = false;
     }
     const e = it.e;
@@ -3840,15 +3848,15 @@ function renderFullChat(inner, r, tx) {
       helperHead(it.at);
       const text = el('div', 'text indent');
       if (m.question && isDraft(m)) { text.append(draftCard(r, m, m.request)); } else if (m.question && m.action) { text.append(m.text, actionCard(r, m)); } else if (m.question) {
-        text.append(m.idle ? 'Finished a step and is waiting for you.' : m.permission ? Object.assign(el('div', 'ask-text'), { textContent: m.text }) : m.text);
+        text.append(m.idle ? tr('Finished a step and is waiting for you.') : m.permission ? Object.assign(el('div', 'ask-text'), { textContent: m.text }) : m.text);
         const card = el('div', 'ask-card' + (m.open ? '' : ' answered'));
         if (m.open && (m.options || []).length) {
-          card.append(el('div', '', m.permission ? 'Waiting on its own screen. Pick one:' : 'Pick one, or type below:'));
+          card.append(el('div', '', m.permission ? tr('Waiting on its own screen. Pick one:') : tr('Pick one, or type below:')));
           const opts = el('div', 'opts');
           for (const o of m.options) { const b = el('button', 'btn small', o); b.dataset.act = `answer:${m.question}`; b.onclick = () => answer(r, m, o); opts.append(b); }
           card.append(opts);
-        } else if (m.open) card.append(el('div', '', 'Type your reply below.'));
-        else if (m.answer) { const a = el('div', 'answer'); a.append('You answered ', el('b', '', m.answer)); card.append(a); }
+        } else if (m.open) card.append(el('div', '', tr('Type your reply below.')));
+        else if (m.answer) { const a = el('div', 'answer'); a.append(tr('You answered '), el('b', '', m.answer)); card.append(a); }
         text.append(card);
       } else if (m.file) { if (m.text) text.append(m.text); text.append(shownEl(r, m.file)); }
       out.push(text);
@@ -3856,7 +3864,7 @@ function renderFullChat(inner, r, tx) {
     }
     switch (e.kind) {
       case 'you': out.push(youEl(e.text)); helperOpen = false; break;
-      case 'restart': out.push(el('div', 'sys-note', `Restarted${e.count > 1 ? ` ${e.count} times` : ''} by the greenhouse · picked up where it left off`)); helperOpen = false; break;
+      case 'restart': out.push(el('div', 'sys-note', tr("Restarted{0} by the greenhouse · picked up where it left off", e.count > 1 ? tr(" {0} times", e.count) : ''))); helperOpen = false; break;
       case 'text': helperHead(it.at); out.push(Object.assign(mdEl(e.text), { className: 'md indent' })); break;
       case 'tool': helperHead(it.at); out.push(stepEl(e)); break;
       case 'todo': helperHead(it.at); out.push(todoEl(e, e === lastTodo)); break;
@@ -3869,7 +3877,7 @@ function renderFullChat(inner, r, tx) {
   if (r.kind === 'seed') out.push(startupEl(r));
   if (r.kind === 'grow') {
     const w = el('div', 'working');
-    w.append(el('span', 'spin'), r.stage ? cap(r.stage) : r.activity || 'Working…');
+    w.append(el('span', 'spin'), r.stage ? cap(r.stage) : r.activity || tr('Working…'));
     out.push(w);
   }
   const queued = queueEl(r);
@@ -3883,9 +3891,9 @@ function renderFullChat(inner, r, tx) {
   if (r.kind === 'fail') out.push(stuckEl(r));
   if (r.paused) {
     const n = el('div', 'resting');
-    n.append(el('span', '', `${helperName(r.name)} is resting. Messages wait in its inbox and it reads them when you resume it.`));
-    const b = el('button', 'btn small', 'Resume');
-    b.onclick = () => run(`${helperName(r.name)} is waking up`, () => App.Resume(targetOf(r.key), r.name), b, 'Waking…');
+    n.append(el('span', '', tr("{0} is resting. Messages wait in its inbox and it reads them when you resume it.", helperName(r.name))));
+    const b = el('button', 'btn small', tr('Resume'));
+    b.onclick = () => run(tr("{0} is waking up", helperName(r.name)), () => App.Resume(targetOf(r.key), r.name), b, tr('Waking…'));
     n.append(b);
     out.push(n);
   }
@@ -3903,8 +3911,8 @@ function renderFullChat(inner, r, tx) {
 const oldSidecarShown = (r) => r.oldSidecar && !r.paused && !r.asleep && r.kind !== 'fail';
 function oldSidecarEl(r) {
   const n = el('div', 'resting old-sidecar');
-  n.append(el('span', '', `${helperName(r.name)} started before ${gardenName(targetOf(r.key))} was updated, so its questions can’t reach you yet. Restart it to finish the update; its files and conversation stay.`));
-  const b = el('button', 'btn small', 'Restart');
+  n.append(el('span', '', tr("{0} started before {1} was updated, so its questions can’t reach you yet. Restart it to finish the update; its files and conversation stay.", helperName(r.name), gardenName(targetOf(r.key)))));
+  const b = el('button', 'btn small', tr('Restart'));
   b.onclick = () => restart(r, b);
   n.append(b);
   return n;
@@ -3912,7 +3920,7 @@ function oldSidecarEl(r) {
 
 function stuckEl(r) {
   const box = el('div', 'problem stuck');
-  box.append(el('p', '', r.message || `${helperName(r.name)} stopped on an error.`));
+  box.append(el('p', '', r.message || tr("{0} stopped on an error.", helperName(r.name))));
   const t = targetOf(r.key);
   const hh = state.health[r.key];
   if (!hh?.gs) {
@@ -3924,32 +3932,32 @@ function stuckEl(r) {
   const acts = el('div', 'opts');
   if (hosts.length) {
     box.append(el('p', 'hint', hosts.length === 1
-      ? `${gardenName(t)} turned away ${hosts[0]} lately. If ${helperName(r.name)} needs it, allow it and start again.`
-      : `${gardenName(t)} turned away these sites lately: ${hosts.join(', ')}. Allow the ones ${helperName(r.name)} needs, then start again.`));
+      ? tr("{0} turned away {1} lately. If {2} needs it, allow it and start again.", gardenName(t), hosts[0], helperName(r.name))
+      : tr("{0} turned away these sites lately: {1}. Allow the ones {2} needs, then start again.", gardenName(t), hosts.join(', '), helperName(r.name))));
     // A site that isn't one plain name is listed, not offered.
     const wide = hosts.filter((h) => !plainHost(h));
     if (wide.length) {
       const p = el('p', 'hint');
       wide.forEach((h, i) => p.append(i ? ', ' : '', el('span', 'tech', h)));
-      p.append(`: ${NOT_PLAIN}`);
+      p.append(tr(": {0}", NOT_PLAIN));
       box.append(p);
     }
     for (const h of hosts.filter(plainHost)) {
-      const b = el('button', 'btn small', `Allow ${h}`);
-      b.onclick = () => run(`${h} allowed: helpers reach it within a minute or two`, async () => {
+      const b = el('button', 'btn small', tr("Allow {0}", h));
+      b.onclick = () => run(tr("{0} allowed: helpers reach it within a minute or two", h), async () => {
         await App.AllowSite(t, h);
         delete state.health[r.key];
         $('#pane-body').dataset.for = '';
-      }, b, 'Allowing…');
+      }, b, tr('Allowing…'));
       acts.append(b);
     }
   }
-  const again = el('button', 'btn small primary', 'Start again');
-  again.title = 'A fresh start on the same files and conversation';
+  const again = el('button', 'btn small primary', tr('Start again'));
+  again.title = tr('A fresh start on the same files and conversation');
   again.onclick = () => restart(r, again);
   acts.append(again);
   if (eg?.mode === 'allowlist') {
-    const net = el('button', 'linkish', 'Internet settings');
+    const net = el('button', 'linkish', tr('Internet settings'));
     net.onclick = () => gardenSettings(t, 'internet');
     acts.append(net);
   }
@@ -3973,7 +3981,7 @@ function plainHost(h) {
 }
 // A refused site that isn't one plain name is shown, with this, and no
 // button: allowing it would open more than the one site.
-const NOT_PLAIN = 'This would open more than one site; add it by hand under Internet if you mean to.';
+const NOT_PLAIN = tr('This would open more than one site; add it by hand under Internet if you mean to.');
 
 // signInNeeds lays out the sites a sign-in needs, as the greenhouse's own
 // error named them: plain ones listed, any wider one shown with NOT_PLAIN.
@@ -3990,7 +3998,7 @@ function signInNeeds(hosts) {
   if (wide.length) {
     const p = el('p', 'hint not-plain');
     wide.forEach((h, i) => p.append(i ? ', ' : '', el('span', 'tech', h)));
-    p.append(`: ${NOT_PLAIN}`);
+    p.append(tr(": {0}", NOT_PLAIN));
     els.push(p);
   }
   return { els, wide: wide.length > 0 };
@@ -4016,13 +4024,13 @@ function freshRefusals(key, all = false) {
 // helper that's stuck or should pick up a new release.
 async function confirmRestart(r) {
   const busy = r.kind === 'grow';
-  const body = `${helperName(r.name)} gets a fresh container on the latest helper software, in about half a minute. Its files and conversation stay.` +
-    (busy ? ' It’s in the middle of a turn: restarting interrupts it.' : '');
-  if (await ask({ title: `Restart ${helperName(r.name)}?`, body, ok: 'Restart', keep: 'Cancel' })) restart(r);
+  const body = tr("{0} gets a fresh container on the latest helper software, in about half a minute. Its files and conversation stay.", helperName(r.name)) +
+    (busy ? tr(' It’s in the middle of a turn: restarting interrupts it.') : '');
+  if (await ask({ title: tr("Restart {0}?", helperName(r.name)), body, ok: tr('Restart'), keep: tr('Cancel') })) restart(r);
 }
 
 function restart(r, btn) {
-  run(`${helperName(r.name)} is starting again`, () => App.Restart(targetOf(r.key), r.name), btn, btn ? 'Starting…' : `Restarting ${helperName(r.name)}`);
+  run(tr("{0} is starting again", helperName(r.name)), () => App.Restart(targetOf(r.key), r.name), btn, btn ? tr('Starting…') : tr("Restarting {0}", helperName(r.name)));
 }
 
 /* Search in the conversation: highlights every match in what's shown,
@@ -4033,7 +4041,7 @@ function findBar() {
   const bar = el('div', 'findbar');
   bar.hidden = !f.open;
   const input = el('input');
-  input.placeholder = 'Search this conversation';
+  input.placeholder = tr('Search this conversation');
   input.value = f.q;
   input.spellcheck = false;
   const count = el('span', 'find-count');
@@ -4050,7 +4058,7 @@ function findBar() {
     if (e.key === 'ArrowUp') { e.preventDefault(); step(-1); }
     if (e.key === 'Escape') { e.preventDefault(); closeFind(); }
   };
-  bar.append(input, count, btn('↑', 'Previous match', () => step(-1)), btn('↓', 'Next match', () => step(1)), btn('×', 'Close search', closeFind));
+  bar.append(input, count, btn('↑', tr('Previous match'), () => step(-1)), btn('↓', tr('Next match'), () => step(1)), btn('×', tr('Close search'), closeFind));
   return bar;
 }
 
@@ -4108,7 +4116,7 @@ function applyFind(scroll) {
       n.replaceWith(frag);
     }
   }
-  if (count) count.textContent = q ? (marks.length ? `${(((f.i % marks.length) + marks.length) % marks.length) + 1} of ${marks.length}` : 'No matches') : '';
+  if (count) count.textContent = q ? (marks.length ? tr("{0} of {1}", (((f.i % marks.length) + marks.length) % marks.length) + 1, marks.length) : tr('No matches')) : '';
   if (!marks.length) return;
   f.i = ((f.i % marks.length) + marks.length) % marks.length;
   const cur = marks[f.i];
@@ -4122,22 +4130,22 @@ function applyFind(scroll) {
    so a shortcut that just ran ignores its echo. */
 
 const SHORTCUTS = [
-  { id: 'new', keys: '⌘N', what: 'New helper', match: (e) => e.key.toLowerCase() === 'n' && !e.shiftKey && !e.altKey },
-  { id: 'settings', keys: '⌘,', what: 'Settings', match: (e) => e.key === ',' },
-  { id: 'search', keys: '⌘K', what: 'Search helpers and conversations', match: (e) => e.key.toLowerCase() === 'k' },
-  { id: 'find', keys: '⌘F', what: 'Find in the conversation', match: (e) => e.key.toLowerCase() === 'f' && !e.shiftKey },
-  { id: 'prev', keys: '⌥⌘↑', what: 'Previous helper', match: (e) => e.altKey && e.key === 'ArrowUp' },
-  { id: 'next', keys: '⌥⌘↓', what: 'Next helper', match: (e) => e.altKey && e.key === 'ArrowDown' },
-  { id: 'needs', keys: '⌘J', what: 'Next helper that needs you', match: (e) => e.key.toLowerCase() === 'j' },
-  { id: 'back', keys: '⌘[ or Esc', what: 'Back to the list', match: (e) => e.key === '[' && !e.shiftKey && !e.altKey },
-  { id: 'tab', keys: '⌘1–⌘6', what: 'Chat, Changes, Files, Assistant, Shell, Monitoring', match: (e) => /^Digit[1-6]$/.test(e.code) && !e.altKey && !e.shiftKey },
-  { id: 'message', keys: '⌘L', what: 'Go to the message box', match: (e) => e.key.toLowerCase() === 'l' },
-  { id: 'stop', keys: '⌘.', what: 'Stop what the helper is doing', match: (e) => e.key === '.' },
-  { id: 'keys', keys: '⌘/', what: 'Keyboard shortcuts', match: (e) => e.key === '/' || e.key === '?' },
+  { id: 'new', keys: '⌘N', what: tr('New helper'), match: (e) => e.key.toLowerCase() === 'n' && !e.shiftKey && !e.altKey },
+  { id: 'settings', keys: '⌘,', what: tr('Settings'), match: (e) => e.key === ',' },
+  { id: 'search', keys: '⌘K', what: tr('Search helpers and conversations'), match: (e) => e.key.toLowerCase() === 'k' },
+  { id: 'find', keys: '⌘F', what: tr('Find in the conversation'), match: (e) => e.key.toLowerCase() === 'f' && !e.shiftKey },
+  { id: 'prev', keys: '⌥⌘↑', what: tr('Previous helper'), match: (e) => e.altKey && e.key === 'ArrowUp' },
+  { id: 'next', keys: '⌥⌘↓', what: tr('Next helper'), match: (e) => e.altKey && e.key === 'ArrowDown' },
+  { id: 'needs', keys: '⌘J', what: tr('Next helper that needs you'), match: (e) => e.key.toLowerCase() === 'j' },
+  { id: 'back', keys: tr('⌘[ or Esc'), what: tr('Back to the list'), match: (e) => e.key === '[' && !e.shiftKey && !e.altKey },
+  { id: 'tab', keys: '⌘1–⌘6', what: tr('Chat, Changes, Files, Assistant, Shell, Monitoring'), match: (e) => /^Digit[1-6]$/.test(e.code) && !e.altKey && !e.shiftKey },
+  { id: 'message', keys: '⌘L', what: tr('Go to the message box'), match: (e) => e.key.toLowerCase() === 'l' },
+  { id: 'stop', keys: '⌘.', what: tr('Stop what the helper is doing'), match: (e) => e.key === '.' },
+  { id: 'keys', keys: '⌘/', what: tr('Keyboard shortcuts'), match: (e) => e.key === '/' || e.key === '?' },
 ];
 const MESSAGE_KEYS = [
-  ['↩', 'Send'], ['⇧↩', 'New line'], ['⌥↩', 'Send after this turn'], ['↑ / ↓', 'Messages you sent before (in an empty box)'],
-  ['Tab', 'Take the suggestion or slash command'], ['Esc', 'Close a dialog, or stop dictating'],
+  ['↩', tr('Send')], ['⇧↩', tr('New line')], ['⌥↩', tr('Send after this turn')], ['↑ / ↓', tr('Messages you sent before (in an empty box)')],
+  [tr('Tab'), tr('Take the suggestion or slash command')], [tr('Esc'), tr('Close a dialog, or stop dictating')],
 ];
 
 // One press can arrive twice, once from each side; only a repeat from the
@@ -4218,7 +4226,7 @@ document.addEventListener('keydown', (e) => {
 const shownCache = new Map();
 const isImage = (type) => /^image\/(png|jpeg|gif|webp|svg\+xml|avif|bmp|x-icon|vnd\.microsoft\.icon)/.test(type || '');
 const fileName = (p) => p.split('/').pop();
-const sizeLabel = (n) => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+const sizeLabel = (n) => (n >= 1 << 20 ? tr("{0} MB", (n / (1 << 20)).toFixed(1)) : tr("{0} KB", Math.max(1, Math.round(n / 1024))));
 
 function loadShown(r, file) {
   const k = `${r.key}/${r.name}|${file}`;
@@ -4245,7 +4253,7 @@ function textOfData(url) {
 }
 
 function saveShown(r, file) {
-  return App.SaveShown(targetOf(r.key), r.name, file).then((dest) => { if (dest) toast(`Saved to ${dest.replace(/^\/Users\/[^/]+/, '~')}`); }, (e) => toast(friendly(e), true));
+  return App.SaveShown(targetOf(r.key), r.name, file).then((dest) => { if (dest) toast(tr("Saved to {0}", dest.replace(/^\/Users\/[^/]+/, '~'))); }, (e) => toast(friendly(e), true));
 }
 
 function shownEl(r, file) {
@@ -4258,7 +4266,7 @@ function shownEl(r, file) {
     img.src = c.url;
     img.alt = fileName(file);
     const b = el('button', 'shown-img');
-    b.title = 'Open';
+    b.title = tr('Open');
     b.append(img);
     b.onclick = () => openViewer(r, file, c);
     box.append(b);
@@ -4268,22 +4276,22 @@ function shownEl(r, file) {
   chip.append(el('span', 'shown-icon', (fileName(file).split('.').pop() || 'file').slice(0, 4)));
   const info = el('div', 'shown-info');
   info.append(el('b', '', fileName(file)), el('span', '',
-    c.state === 'loading' ? 'Loading…' : c.state === 'error' ? c.error : `${sizeLabel(c.size)} · ${file}`));
+    c.state === 'loading' ? tr('Loading…') : c.state === 'error' ? c.error : tr("{0} · {1}", sizeLabel(c.size), file)));
   chip.append(info);
   if (c.state === 'error') {
-    const again = el('button', 'btn ghost', 'Try again');
+    const again = el('button', 'btn ghost', tr('Try again'));
     again.onclick = () => { shownCache.delete(`${k}|failed`); box.replaceWith(shownEl(r, file)); };
     chip.append(again);
   } else if (c.state === 'ok') {
     // Text and Markdown open in the viewer; anything else only saves.
     if (isText(c.type) || /\.(md|markdown|txt|csv|log)$/i.test(file)) {
-      const open = el('button', 'btn ghost', 'Open');
+      const open = el('button', 'btn ghost', tr('Open'));
       open.onclick = () => openViewer(r, file, { text: textOfData(c.url) });
       chip.append(open);
       chip.classList.add('openable');
       info.onclick = open.onclick;
     }
-    const save = el('button', 'btn ghost', 'Save…');
+    const save = el('button', 'btn ghost', tr('Save…'));
     save.onclick = () => saveShown(r, file);
     chip.append(save);
   }
@@ -4383,9 +4391,9 @@ EventsOn('dictation', (d) => {
   if (d.error.startsWith('denied:')) {
     const which = d.error.slice(7);
     ask({
-      title: which === 'mic' ? 'Allow the microphone' : 'Allow speech recognition',
-      body: `Voice input needs ${which === 'mic' ? 'the microphone' : 'speech recognition'}, and macOS has it turned off for Tiny Systems. Turn it on in System Settings, then try again.`,
-      ok: 'Open System Settings', keep: 'Not now',
+      title: which === 'mic' ? tr('Allow the microphone') : tr('Allow speech recognition'),
+      body: tr("Voice input needs {0}, and macOS has it turned off for Tiny Systems. Turn it on in System Settings, then try again.", which === 'mic' ? tr('the microphone') : tr('speech recognition')),
+      ok: tr('Open System Settings'), keep: tr('Not now'),
     }).then((yes) => { if (yes) App.OpenPrivacySettings(which); });
   } else toast(d.error, true);
 });
@@ -4414,7 +4422,7 @@ function composer(r) {
   if (r.headless) {
     const note = el('div', 'composer run-once-note');
     const done = r.kind === 'done' || r.kind === 'fail';
-    note.append(el('span', '', done ? 'Ran once (claude -p): this is what it did. It takes no messages.' : 'Runs once (claude -p): it finishes on its own and takes no messages.'));
+    note.append(el('span', '', done ? tr('Ran once (claude -p): this is what it did. It takes no messages.') : tr('Runs once (claude -p): it finishes on its own and takes no messages.')));
     return note;
   }
   const c = el('div', 'composer');
@@ -4423,15 +4431,15 @@ function composer(r) {
   const inner = el('div', 'composer-inner');
   const ta = el('textarea');
   ta.rows = 1;
-  ta.placeholder = `Message ${helperName(r.name)}${r.kind === 'grow' ? ' (it reads this after the current step)' : ''}`;
+  ta.placeholder = tr("Message {0}{1}", helperName(r.name), r.kind === 'grow' ? tr(' (it reads this after the current step)') : '');
   const send = el('button', 'send');
-  send.setAttribute('aria-label', 'Send');
+  send.setAttribute('aria-label', tr('Send'));
   send.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   send.disabled = true;
   // While it works, a message can wait for the turn to end instead.
   const working = r.kind === 'grow' && !r.paused && !r.command;
-  const later = el('button', 'later', 'After this turn');
-  later.title = 'Send when it finishes what it is doing (⌥↩)';
+  const later = el('button', 'later', tr('After this turn'));
+  later.title = tr('Send when it finishes what it is doing (⌥↩)');
   later.hidden = !working;
   later.disabled = true;
 
@@ -4444,9 +4452,9 @@ function composer(r) {
   const drawPics = () => {
     tray.replaceChildren(...pics.map((p, i) => {
       const t = el('div', 'pic');
-      const img = el('img'); img.src = p.url; img.alt = 'Pasted image';
+      const img = el('img'); img.src = p.url; img.alt = tr('Pasted image');
       const x = el('button', 'pic-x', '×');
-      x.setAttribute('aria-label', 'Remove image');
+      x.setAttribute('aria-label', tr('Remove image'));
       x.onclick = () => { pics.splice(i, 1); drawPics(); sync(); };
       t.append(img, x);
       return t;
@@ -4517,17 +4525,17 @@ function composer(r) {
         const t = targetOf(r.key);
         for (const p of pics) if (!p.path) p.path = await App.AttachImage(t, r.name, p.name, p.data);
         const paths = pics.map((p) => p.path);
-        v = `${v || 'Take a look at this.'}\n\n${paths.map((p) => `[Attached image: ${p}]`).join('\n')}`;
+        v = tr("{0}\n\n{1}", v || tr('Take a look at this.'), paths.map((p) => `[Attached image: ${p}]`).join('\n'));
       }
       if (q) await App.Answer(targetOf(r.key), { name: q.question, session: r.name, text: q.text, idle: !!q.idle }, v);
       else if (queue) {
         const now = await App.QueueMessage(targetOf(r.key), r.name, v);
         toast(now
-          ? `Sent at once: ${gardenName(targetOf(r.key))} runs an older tiny that can't hold a message for later.`
-          : `Queued. ${helperName(r.name)} gets it when it finishes its turn.`);
+          ? tr("Sent at once: {0} runs an older tiny that can't hold a message for later.", gardenName(targetOf(r.key)))
+          : tr("Queued. {0} gets it when it finishes its turn.", helperName(r.name)));
       } else await App.SendMessage(targetOf(r.key), r.name, v);
-      if (r.paused) toast(`Delivered. ${helperName(r.name)} reads it when you resume it.`);
-      else if (r.asleep) toast(`Delivered. ${helperName(r.name)} is waking up to read it (about a minute).`);
+      if (r.paused) toast(tr("Delivered. {0} reads it when you resume it.", helperName(r.name)));
+      else if (r.asleep) toast(tr("Delivered. {0} is waking up to read it (about a minute).", helperName(r.name)));
       if (typed) logSent(key, typed);
       ta.value = '';
       saveDraft(key, '');
@@ -4578,8 +4586,8 @@ function composer(r) {
   ta.onblur = () => { setTimeout(() => { menu.hidden = true; }, 100); };
 
   const attach = el('button', 'attach');
-  attach.setAttribute('aria-label', 'Send files');
-  attach.title = 'Send files (or drop them here). Paste an image to add it to your message.';
+  attach.setAttribute('aria-label', tr('Send files'));
+  attach.title = tr('Send files (or drop them here). Paste an image to add it to your message.');
   attach.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M20 11.5 12.6 19a5 5 0 0 1-7.1-7.1l7.8-7.8a3.3 3.3 0 0 1 4.7 4.7l-7.6 7.6a1.7 1.7 0 0 1-2.4-2.4l7-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   attach.onclick = () => upload(r, null);
   inner.prepend(attach);
@@ -4588,20 +4596,20 @@ function composer(r) {
   // Only while it works: a helper waiting for you has nothing to stop.
   if (r.kind === 'grow' && r.attachable) {
     const stop = el('button', 'stop');
-    stop.setAttribute('aria-label', 'Stop');
-    stop.title = 'Stop what it’s doing (like Esc). It keeps the conversation and waits for you.';
+    stop.setAttribute('aria-label', tr('Stop'));
+    stop.title = tr('Stop what it’s doing (like Esc). It keeps the conversation and waits for you.');
     stop.innerHTML = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor"/></svg>';
     stop.onclick = async () => {
       stop.disabled = true;
-      try { await App.Interrupt(targetOf(r.key), r.name); toast(`${helperName(r.name)} stopped. It’s waiting for your next message.`); await refresh(); } catch (e) { toast(friendly(e), true); stop.disabled = false; }
+      try { await App.Interrupt(targetOf(r.key), r.name); toast(tr("{0} stopped. It’s waiting for your next message.", helperName(r.name))); await refresh(); } catch (e) { toast(friendly(e), true); stop.disabled = false; }
     };
     inner.append(stop);
   }
   // Voice input: click to talk, click again (or Esc) to stop.
   const mic = el('button', 'mic');
   mic.type = 'button';
-  mic.setAttribute('aria-label', 'Voice input');
-  mic.title = 'Speak your message; click again or press Esc to stop. macOS turns it into text, on this Mac where your language allows.';
+  mic.setAttribute('aria-label', tr('Voice input'));
+  mic.title = tr('Speak your message; click again or press Esc to stop. macOS turns it into text, on this Mac where your language allows.');
   mic.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
   mic.onclick = () => { if (dict.on && dict.for === c.dataset.for) stopDictation(); else { startDictation(r, ta); ta.focus(); } };
   if (dict.on && dict.for === c.dataset.for) mic.classList.add('on');
@@ -4617,8 +4625,8 @@ function composer(r) {
     sug = text || '';
     chip.replaceChildren();
     if (sug) {
-      chip.append(el('span', 'suggest-k', 'Suggested'), el('span', 'suggest-t', sug), el('kbd', '', 'Tab'));
-      chip.title = `${helperName(r.name)} suggests this. Click or press Tab to put it in the box.`;
+      chip.append(el('span', 'suggest-k', tr('Suggested')), el('span', 'suggest-t', sug), el('kbd', '', tr('Tab')));
+      chip.title = tr("{0} suggests this. Click or press Tab to put it in the box.", helperName(r.name));
     }
     chip.hidden = !sug || !!ta.value;
   };
@@ -4641,17 +4649,17 @@ function composer(r) {
 async function answer(r, m, value) {
   try {
     await App.Answer(targetOf(r.key), { name: m.question, session: r.name, text: m.text, idle: !!m.idle }, value);
-    toast('Sent');
+    toast(tr('Sent'));
     await refresh();
   } catch (e) { toast(friendly(e), true); }
 }
 
 function confirmRemove(r) {
-  ask({ title: `Remove ${helperName(r.name)}?`, body: 'It stops, and its files and conversation are deleted. This can’t be undone.', ok: 'Remove' }).then((yes) => {
+  ask({ title: tr("Remove {0}?", helperName(r.name)), body: tr('It stops, and its files and conversation are deleted. This can’t be undone.'), ok: tr('Remove') }).then((yes) => {
     if (!yes) return;
     closeTerminal();
     state.sel = null;
-    run(`${helperName(r.name)} removed`, () => App.Delete(targetOf(r.key), r.name), null, `Removing ${helperName(r.name)}`);
+    run(tr("{0} removed", helperName(r.name)), () => App.Delete(targetOf(r.key), r.name), null, tr("Removing {0}", helperName(r.name)));
   });
 }
 
@@ -4661,26 +4669,26 @@ function confirmRemove(r) {
 async function deleteGarden(g, f, btn) {
   const t = g.target, name = gardenName(t);
   const n = (f?.rows || []).length;
-  const helpers = n === 1 ? '1 helper' : `${n} helpers`;
+  const helpers = tr("{0} {1}", n, pl(n, 'helper', 'helpers'));
   const yes = g.local
     ? await ask({
-      title: `Delete ${name}?`,
-      body: `This deletes the greenhouse’s virtual machine on this Mac, with ${n ? helpers + ', their' : 'all'} files and conversations. Work not pulled or pushed is lost. This can’t be undone.`,
-      ok: 'Delete greenhouse', type: name,
+      title: tr("Delete {0}?", name),
+      body: tr("This deletes the greenhouse’s virtual machine on this Mac, with {0} files and conversations. Work not pulled or pushed is lost. This can’t be undone.", n ? helpers + tr(', their') : 'all'),
+      ok: tr('Delete greenhouse'), type: name,
     })
     : await ask({
-      title: `Remove ${name} from this app?`,
-      body: `Nothing is deleted on ${g.where || 'that computer'}: ${n ? `its ${helpers} keep running there, and ` : ''}you can add it again later. It also leaves tiny’s list of greenhouses on this Mac.`,
-      ok: 'Remove',
+      title: tr("Remove {0} from this app?", name),
+      body: tr("Nothing is deleted on {0}: {1}you can add it again later. It also leaves tiny’s list of greenhouses on this Mac.", tr(g.where || '') || tr('that computer'), n ? tr("its {0} keep running there, and ", helpers) : ''),
+      ok: tr('Remove'),
     });
   if (!yes) return;
-  run(g.local ? `${name} deleted` : `${name} removed`, async () => {
+  run(g.local ? tr("{0} deleted", name) : tr("{0} removed", name), async () => {
     await App.DeleteGarden(t, g.local);
     state.garden = null;
     if (state.sel?.key === keyOf(t)) state.sel = null;
     delete state.fleets[keyOf(t)];
     await reloadTargets();
-  }, btn, g.local ? 'Deleting…' : 'Removing…');
+  }, btn, g.local ? tr('Deleting…') : tr('Removing…'));
 }
 
 /* Permission requests: a helper asked to do something with your access
@@ -4691,9 +4699,9 @@ async function deleteGarden(g, f, btn) {
 // place you see what you're authorizing. A custom container image or user
 // gets a warning; parameters the app doesn't know are shown as they are.
 const ACTION_LABELS = {
-  exposePort: { title: (p) => `Open port ${p.port || '?'}`, fields: { port: 'Port', name: 'Name', pod: 'Where it runs', session: 'Helper' } },
-  createSession: { title: () => 'Start another helper', fields: { task: 'Task', repo: 'Code', image: 'Container image', cpu: 'CPUs', memory: 'Memory', user: 'Runs as user', name: 'Name' } },
-  enableFeature: { title: (p) => `Turn on ${p.feature || 'a feature'}`, fields: { feature: 'Feature' } },
+  exposePort: { title: (p) => tr("Open port {0}", p.port || '?'), fields: { port: tr('Port'), name: 'Name', pod: tr('Where it runs'), session: tr('Helper') } },
+  createSession: { title: () => tr('Start another helper'), fields: { task: tr('Task'), repo: tr('Code'), image: tr('Container image'), cpu: 'CPUs', memory: tr('Memory'), user: tr('Runs as user'), name: 'Name' } },
+  enableFeature: { title: (p) => tr("Turn on {0}", p.feature || tr('a feature')), fields: { feature: tr('Feature') } },
 };
 
 function actionDetails(a) {
@@ -4708,12 +4716,12 @@ function actionDetails(a) {
   for (const k of [...Object.keys(known), ...Object.keys(p).filter((k) => !isKnown(k)).sort()]) {
     if (!Object.hasOwn(p, k) || p[k] == null || p[k] === '') continue;
     const v = p[k];
-    if (typeof v !== 'string') warn.push(`“${k}” isn’t plain text; it’s shown as sent.`);
+    if (typeof v !== 'string') warn.push(tr("“{0}” isn’t plain text; it’s shown as sent.", k));
     rows.push([isKnown(k) ? known[k] : k, typeof v === 'string' ? v : JSON.stringify(v, null, 2)]);
   }
-  if (a.type === 'createSession' && p.image) warn.push('It asks for its own container image, not the greenhouse’s default.');
-  if (a.type === 'createSession' && p.user) warn.push(`It asks to run as user ${p.user}.`);
-  if (!kind) warn.push(`The app doesn’t know “${a.type}” requests; read the details before allowing.`);
+  if (a.type === 'createSession' && p.image) warn.push(tr('It asks for its own container image, not the greenhouse’s default.'));
+  if (a.type === 'createSession' && p.user) warn.push(tr("It asks to run as user {0}.", p.user));
+  if (!kind) warn.push(tr("The app doesn’t know “{0}” requests; read the details before allowing.", a.type));
   return { title: kind ? kind.title(p) : a.type, rows, warn };
 }
 
@@ -4729,9 +4737,9 @@ function actionCard(r, m) {
   for (const w of warn) card.append(el('div', 'act-warn', w));
   if (m.open) {
     const opts = el('div', 'opts');
-    const allow = el('button', 'btn small allow', 'Allow');
+    const allow = el('button', 'btn small allow', tr('Allow'));
     allow.onclick = () => answer(r, m, 'allow');
-    const deny = el('button', 'btn small', 'Deny');
+    const deny = el('button', 'btn small', tr('Deny'));
     deny.onclick = () => answer(r, m, 'deny');
     allow.dataset.act = deny.dataset.act = `answer:${m.question}`;
     opts.append(allow, deny);
@@ -4739,7 +4747,7 @@ function actionCard(r, m) {
   } else {
     const a = el('div', 'answer');
     const allowed = /^(allow|yes)$/i.test(m.answer || '');
-    a.append(allowed ? 'You allowed it' : m.answer ? 'You denied it' : 'No longer waiting');
+    a.append(allowed ? tr('You allowed it') : m.answer ? tr('You denied it') : tr('No longer waiting'));
     const res = m.action.result || '';
     if (allowed && res) {
       a.append(': ');
@@ -4761,7 +4769,7 @@ function actionCard(r, m) {
    options are read from the draft's structure (each option's label,
    intent, text and link), never out of the question's flat text. */
 
-const DONT_SEND = "Don't send"; // the answer tiny reads as "send nothing"
+const DONT_SEND = tr("Don't send"); // the answer tiny reads as "send nothing"
 const RQ_STATES = ['open', 'proposed', 'agreed', 'building', 'delivered', 'closed'];
 const RQ_OLD = /predates requests|no matches for kind|could not find the requested resource/i;
 function isDraft(m) { return m?.action?.type === 'sendRequest'; }
@@ -4808,7 +4816,7 @@ function renderRequestsBadge() {
   const b = $('#rq-badge');
   b.hidden = !n;
   b.textContent = String(n);
-  const label = n ? `Requests, ${n} wait${n === 1 ? 's' : ''} for you` : 'Requests';
+  const label = n ? tr("Requests, {0} {1} for you", n, pl(n, 'waits', 'wait')) : tr('Requests');
   btn.setAttribute('aria-label', label);
   setTitle(btn, label);
 }
@@ -4844,8 +4852,8 @@ function requestRow(key, v) {
   top.append(el('span', 'rq-row-title', v.Title || v.Name));
   if (v.WaitsForMe) {
     const dot = el('span', 'rq-dot');
-    dot.title = 'Waits for you';
-    dot.setAttribute('aria-label', 'Waits for you');
+    dot.title = tr('Waits for you');
+    dot.setAttribute('aria-label', tr('Waits for you'));
     top.append(dot);
   }
   const meta = el('div', 'rq-row-meta');
@@ -4877,10 +4885,10 @@ function renderRequests() {
   const page = $('#rq');
   const head = el('header', 'gv-head rq-top');
   const hd = el('div');
-  hd.append(el('h1', '', 'Requests'), el('p', '', 'Threads between your helpers and other people’s. Nothing reaches the other side until you approve its card.'));
+  hd.append(el('h1', '', tr('Requests')), el('p', '', tr('Threads between your helpers and other people’s. Nothing reaches the other side until you approve its card.')));
   head.append(hd);
   const loaded = state.targets.some((t) => state.requests[keyOf(t)]?.at);
-  if (!loaded) { page.replaceChildren(head, pageLoading('Reading requests…')); return; }
+  if (!loaded) { page.replaceChildren(head, pageLoading(tr('Reading requests…'))); return; }
   const all = sortedRequests();
   if (state.rqSel && !requestByName(state.rqSel.key, state.rqSel.name)) state.rqSel = null;
   if (!state.rqSel) { const first = all.find((x) => x.v.WaitsForMe) || all[0]; if (first) state.rqSel = { key: first.key, name: first.v.Name }; }
@@ -4889,14 +4897,14 @@ function renderRequests() {
   for (const { key, v } of all) list.append(requestRow(key, v));
   for (const t of state.targets) {
     const e = state.requests[keyOf(t)];
-    if (e?.err) list.append(el('p', 'rq-note', `${gardenName(t)}: couldn’t read its requests (${e.err}).`));
-    if (e?.old) { const p = el('p', 'rq-note'); p.append(el('b', '', gardenName(t)), ' This greenhouse’s runtime predates requests — update its runtime.'); list.append(p); }
+    if (e?.err) list.append(el('p', 'rq-note', tr("{0}: couldn’t read its requests ({1}).", gardenName(t), e.err)));
+    if (e?.old) { const p = el('p', 'rq-note'); p.append(el('b', '', gardenName(t)), tr(' This greenhouse’s runtime predates requests — update its runtime.')); list.append(p); }
   }
-  if (!all.length && !state.targets.some((t) => state.requests[keyOf(t)]?.old)) list.append(el('p', 'rq-note', 'No requests yet. Open a helper for collaboration from its … menu, and other people’s helpers can ask it for things. Your helpers’ requests wait here as cards for you to approve.'));
+  if (!all.length && !state.targets.some((t) => state.requests[keyOf(t)]?.old)) list.append(el('p', 'rq-note', tr('No requests yet. Open a helper for collaboration from its … menu, and other people’s helpers can ask it for things. Your helpers’ requests wait here as cards for you to approve.')));
   const pane = el('div', 'rq-thread');
   const sel = state.rqSel && requestByName(state.rqSel.key, state.rqSel.name);
   if (sel) pane.append(...requestEl(state.rqSel.key, sel));
-  else pane.append(el('p', 'rq-note', all.length ? 'Pick a request to read its thread.' : ''));
+  else pane.append(el('p', 'rq-note', all.length ? tr('Pick a request to read its thread.') : ''));
   const grid = el('div', 'rq-grid' + (all.length ? '' : ' empty'));
   // With no requests there is no thread to show: the note takes the row
   // and no empty box stands beside it.
@@ -4909,27 +4917,27 @@ function requestEl(key, v) {
   const head = el('div', 'rq-head');
   head.append(el('h2', 'rq-title', v.Title || v.Name));
   const meta = el('div', 'rq-meta');
-  meta.append(stateChip(v.State), el('span', 'rq-kind', v.Kind || 'request'), el('span', '', `with ${partyName(otherSide(v)) || 'another helper'}`));
+  meta.append(stateChip(v.State), el('span', 'rq-kind', v.Kind || 'request'), el('span', '', tr("with {0}", partyName(otherSide(v)) || tr('another helper'))));
   if (v.State === 'closed' && v.Resolution) meta.append(el('span', 'rq-res', v.Resolution));
   head.append(meta);
   out.push(head);
   if (v.Plan) {
     const p = el('div', 'rq-plan');
-    p.append(el('b', '', 'Plan'), el('div', '', v.Plan));
+    p.append(el('b', '', tr('Plan')), el('div', '', v.Plan));
     out.push(p);
   }
   if (v.Delivered || v.State === 'delivered') {
     const d = el('div', 'rq-deliv');
-    d.append(el('b', '', 'Delivered'));
+    d.append(el('b', '', tr('Delivered')));
     if (v.Delivered) d.append(el('div', '', v.Delivered));
     const link = [...(v.Messages || [])].reverse().find((m) => m.intent === 'deliver' && m.link)?.link;
     if (link) d.append(linkButton(link));
     out.push(d);
   }
-  if (v.HandledIn) out.push(el('p', 'rq-note', `Handled in another request: ${requestByName(key, v.HandledIn)?.Title || v.HandledIn}.`));
+  if (v.HandledIn) out.push(el('p', 'rq-note', tr("Handled in another request: {0}.", requestByName(key, v.HandledIn)?.Title || v.HandledIn)));
   const msgs = el('div', 'rq-msgs');
   for (const m of v.Messages || []) msgs.append(requestMsg(v, m));
-  if (!(v.Messages || []).length) msgs.append(el('p', 'rq-note', 'No messages yet.'));
+  if (!(v.Messages || []).length) msgs.append(el('p', 'rq-note', tr('No messages yet.')));
   out.push(msgs);
   for (const d of v.Drafts || []) out.push(pendingDraft(key, v, d));
   return out;
@@ -4943,7 +4951,7 @@ function requestMsg(v, m) {
   if (m.at) top.append(el('span', 'rq-time', clock(m.at)));
   box.append(top, el('div', 'rq-msg-text', m.text));
   if (m.link) box.append(linkButton(m.link));
-  if (m.approvedBy) box.append(el('div', 'rq-approved', `approved by ${m.approvedBy}${m.chosen === 'edited' ? ', in their own words' : ''}`));
+  if (m.approvedBy) box.append(el('div', 'rq-approved', tr("approved by {0}{1}", m.approvedBy, m.chosen === 'edited' ? tr(', in their own words') : '')));
   return box;
 }
 
@@ -4985,29 +4993,29 @@ function draftCard(r, m, req) {
   const toRow = req.to && (state.fleets[r.key]?.rows || []).find((x) => x.name === req.to);
   const to = known ? partyName(otherSide(known)) : req.to ? partyName({ owner: toRow?.owner, session: req.to }) : '';
   const title = known?.Title || req.title || '';
-  head.append(el('b', '', req.request ? 'Reply' : 'New request'));
-  if (to) head.append(el('span', '', ` to ${to}`));
-  if (title) head.append(el('span', 'draft-on', ` on “${title}”`));
+  head.append(el('b', '', req.request ? tr('Reply') : tr('New request')));
+  if (to) head.append(el('span', '', tr(" to {0}", to)));
+  if (title) head.append(el('span', 'draft-on', tr(" on “{0}”", title)));
   if (known) head.append(stateChip(known.State));
   card.append(head);
   // What the other side said last, so a reply is never to something unseen.
   const theirs = known && [...(known.Messages || [])].reverse().find((x) => x.side !== known.MySide);
   if (theirs && m.open) {
     const last = el('div', 'draft-last');
-    last.append(el('b', '', `${partyName(theirs.side === 'to' ? known.To : known.From) || 'They'}${theirs.intent ? ` (${theirs.intent})` : ''}: `), theirs.text || '');
+    last.append(el('b', '', tr("{0}{1}: ", partyName(theirs.side === 'to' ? known.To : known.From) || tr('They'), theirs.intent ? ` (${theirs.intent})` : '')), theirs.text || '');
     last.title = theirs.text || '';
     card.append(last);
   }
   if (!m.open) {
     const a = el('div', 'answer');
-    if (m.answer === DONT_SEND) a.append('You didn’t send it');
-    else if (drafts.some((d) => d.label === m.answer)) a.append('You sent ', el('b', '', m.answer));
-    else if (m.answer) a.append('You sent your own words');
-    else a.append('No longer waiting');
+    if (m.answer === DONT_SEND) a.append(tr('You didn’t send it'));
+    else if (drafts.some((d) => d.label === m.answer)) a.append(tr('You sent '), el('b', '', m.answer));
+    else if (m.answer) a.append(tr('You sent your own words'));
+    else a.append(tr('No longer waiting'));
     card.append(a);
     return card;
   }
-  card.append(el('div', 'draft-lead', `${helperName(r.name)} wrote this for you to approve. Nothing is sent until you pick.`));
+  card.append(el('div', 'draft-lead', tr("{0} wrote this for you to approve. Nothing is sent until you pick.", helperName(r.name))));
   for (const d of drafts) {
     const opt = el('div', 'draft-opt');
     const top = el('div', 'draft-top');
@@ -5015,16 +5023,16 @@ function draftCard(r, m, req) {
     b.dataset.act = `answer:${m.question}`;
     b.onclick = () => answerDraft(r, m, d.label);
     top.append(b);
-    if (d.label === req.suggested) top.append(el('span', 'draft-sug', 'suggested'));
+    if (d.label === req.suggested) top.append(el('span', 'draft-sug', tr('suggested')));
     if (d.intent) top.append(el('span', 'rq-intent', d.intent));
     opt.append(top, el('div', 'draft-text', d.text || ''));
     if (d.link) opt.append(linkButton(d.link));
     card.append(opt);
   }
   const acts = el('div', 'opts');
-  const edit = el('button', 'btn small', 'Edit…');
+  const edit = el('button', 'btn small', tr('Edit…'));
   edit.onclick = () => editDraftDialog(r, m, req, drafts);
-  const no = el('button', 'btn small ghost', 'Don’t send');
+  const no = el('button', 'btn small ghost', tr('Don’t send'));
   no.dataset.act = `answer:${m.question}`;
   no.onclick = () => answerDraft(r, m, DONT_SEND);
   acts.append(edit, no);
@@ -5036,7 +5044,7 @@ async function answerDraft(r, m, value) {
   const t = targetOf(r.key);
   try {
     await App.Answer(t, { name: m.question, session: r.name, text: m.text, idle: false }, value);
-    toast(value === DONT_SEND ? 'Not sent' : 'Sent');
+    toast(value === DONT_SEND ? tr('Not sent') : tr('Sent'));
     await Promise.all([refresh(), loadRequests(t, true)]);
   } catch (e) { toast(friendly(e), true); }
 }
@@ -5055,28 +5063,28 @@ function editDraftDialog(r, m, req, drafts) {
   ta.maxLength = 4000;
   ta.spellcheck = true;
   ta.value = sug?.text || '';
-  l.append('Your message', ta);
+  l.append(tr('Your message'), ta);
   form.append(l, el('p', 'hint', sug
-    ? `Sent as ${helperName(r.name)}’s “${sug.label}”${sug.intent ? ` (${sug.intent})` : ''}${sug.link ? ', with its link' : ''}, in your words.`
-    : 'Sent in your words.'));
-  const go = el('button', 'btn primary', 'Send');
+    ? tr("Sent as {0}’s “{1}”{2}{3}, in your words.", helperName(r.name), sug.label, sug.intent ? ` (${sug.intent})` : '', sug.link ? tr(', with its link') : '')
+    : tr('Sent in your words.')));
+  const go = el('button', 'btn primary', tr('Send'));
   go.type = 'submit';
-  form.append(actionsRow(wbtn('Cancel', 'ghost', () => dismiss($('#wizard'))), go));
+  form.append(actionsRow(wbtn(tr('Cancel'), 'ghost', () => dismiss($('#wizard'))), go));
   form.onsubmit = async (e) => {
     e.preventDefault();
     const v = ta.value.trim();
-    if (!v) { toast('Write something to send, or choose Don’t send', true); return; }
+    if (!v) { toast(tr('Write something to send, or choose Don’t send'), true); return; }
     const reserved = [DONT_SEND, 'allow', 'yes', 'deny', ...drafts.map((d) => d.label)];
-    if (reserved.some((w) => w.toLowerCase() === v.toLowerCase())) { toast(`“${v}” is the name of a choice: pick it on the card instead`, true); return; }
+    if (reserved.some((w) => w.toLowerCase() === v.toLowerCase())) { toast(tr("“{0}” is the name of a choice: pick it on the card instead", v), true); return; }
     const t = targetOf(r.key);
     try {
       await App.Answer(t, { name: m.question, session: r.name, text: m.text, idle: false }, v);
       $('#wizard').close();
-      toast('Sent');
+      toast(tr('Sent'));
       await Promise.all([refresh(), loadRequests(t, true)]);
     } catch (err) { toast(friendly(err), true); }
   };
-  wizard(el('h2', '', 'Send in your words'), form);
+  wizard(el('h2', '', tr('Send in your words')), form);
   ta.focus();
 }
 
@@ -5085,7 +5093,7 @@ function editDraftDialog(r, m, req, drafts) {
 
 function collabMark(r) {
   const s = el('span', 'collab-mark');
-  const label = r.about ? `Open for collaboration: ${r.about}` : 'Open for collaboration';
+  const label = r.about ? tr("Open for collaboration: {0}", r.about) : tr('Open for collaboration');
   s.title = label;
   s.setAttribute('aria-label', label);
   s.innerHTML = '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><circle cx="6" cy="8" r="3.6" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="10" cy="8" r="3.6" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
@@ -5103,25 +5111,25 @@ function collabDialog(r) {
   ta.maxLength = 200; // tiny's limit
   ta.spellcheck = true;
   ta.value = r.about || r.title || '';
-  l.append('What can it help with?', ta);
-  form.append(el('p', 'hint', 'Other people’s helpers in this greenhouse can then send it bug reports, feature asks and questions. Every reply it drafts waits for you to approve.'),
+  l.append(tr('What can it help with?'), ta);
+  form.append(el('p', 'hint', tr('Other people’s helpers in this greenhouse can then send it bug reports, feature asks and questions. Every reply it drafts waits for you to approve.')),
     l,
-    el('p', 'hint', 'In this version everyone with access to this greenhouse is trusted: anyone there can see it’s open and ask it.'));
-  const go = el('button', 'btn primary', 'Open');
+    el('p', 'hint', tr('In this version everyone with access to this greenhouse is trusted: anyone there can see it’s open and ask it.')));
+  const go = el('button', 'btn primary', tr('Open'));
   go.type = 'submit';
-  form.append(actionsRow(wbtn('Cancel', 'ghost', () => dismiss($('#wizard'))), go));
+  form.append(actionsRow(wbtn(tr('Cancel'), 'ghost', () => dismiss($('#wizard'))), go));
   form.onsubmit = async (e) => {
     e.preventDefault();
     const about = ta.value.trim().replace(/\s+/g, ' ');
-    if (!about) { toast('Say what it can help with, so other helpers know what to ask', true); return; }
+    if (!about) { toast(tr('Say what it can help with, so other helpers know what to ask'), true); return; }
     try {
       await App.SetCollaboration(t, r.name, true, about);
       $('#wizard').close();
-      toast(`${helperName(r.name)} is open for collaboration`);
+      toast(tr("{0} is open for collaboration", helperName(r.name)));
       await refresh();
     } catch (err) { toast(friendly(err), true); }
   };
-  wizard(el('h2', '', `Open ${helperName(r.name)} for collaboration`), form);
+  wizard(el('h2', '', tr("Open {0} for collaboration", helperName(r.name))), form);
   ta.select();
 }
 
@@ -5179,23 +5187,23 @@ function changesEl(r) {
   const files = d?.files || [];
   if (files.length) {
     const sum = el('span', 'ch-sum');
-    sum.append(`${files.length} file${files.length === 1 ? '' : 's'} `, el('b', 'plus', `+${d.added}`), ' ', el('b', 'minus', `−${d.deleted}`));
+    sum.append(tr("{0} {1} ", files.length, pl(files.length, 'file', 'files')), el('b', 'plus', `+${d.added}`), ' ', el('b', 'minus', `−${d.deleted}`));
     head.append(sum);
   }
   if ((d?.bundles || []).length) {
     const pr = prFor(r);
-    head.append(el('span', 'ch-out', `${d.bundles.length} finished branch${d.bundles.length === 1 ? '' : 'es'} waiting to go to GitHub`));
+    head.append(el('span', 'ch-out', tr("{0} finished {1} waiting to go to GitHub", d.bundles.length, pl(d.bundles.length, 'branch', 'branches'))));
     for (const name of d.bundles) {
-      const b = withIcon(el('button', 'btn small', pr && pr.state === 'OPEN' ? 'Update pull request' : 'Open pull request'), 'pr');
-      b.title = `Push ${name.replace(/\.bundle$/, '')} with your GitHub sign-in on this Mac and open a pull request for it`;
+      const b = withIcon(el('button', 'btn small', pr && pr.state === 'OPEN' ? tr('Update pull request') : tr('Open pull request')), 'pr');
+      b.title = tr("Push {0} with your GitHub sign-in on this Mac and open a pull request for it", name.replace(/\.bundle$/, ''));
       b.onclick = () => openPR(r, name, b);
       head.append(b);
     }
   }
   box.append(head);
 
-  const note = c.error || d?.note || (!d ? '' : !files.length ? 'Nothing changed yet.' : '');
-  if (!d && !c.error) { const w = el('div', 'ch-note'); w.append(el('span', 'spin'), 'Reading the workspace…'); box.append(w); return box; }
+  const note = c.error || d?.note || (!d ? '' : !files.length ? tr('Nothing changed yet.') : '');
+  if (!d && !c.error) { const w = el('div', 'ch-note'); w.append(el('span', 'spin'), tr('Reading the workspace…')); box.append(w); return box; }
   if (note) { box.append(el('div', 'ch-note' + (c.error ? ' bad' : ''), note)); return box; }
 
   const body = el('div', 'ch-body');
@@ -5212,7 +5220,7 @@ function changesEl(r) {
     else if (f.added < 0) size.append('binary');
     else size.append(el('b', 'plus', `+${f.added}`), ' ', el('b', 'minus', `−${f.deleted}`));
     const dot = el('span', 'ch-dot' + (f.committed ? ' on' : ''));
-    dot.title = f.committed ? 'Committed on its branch' : 'Not committed yet';
+    dot.title = f.committed ? tr('Committed on its branch') : tr('Not committed yet');
     b.append(dot, name, size);
     b.title = f.path;
     b.onclick = () => loadPatch(r, f.path);
@@ -5239,21 +5247,21 @@ function imageChangeEl(r, f) {
     imageCache.set(k, c);
     App.OpenFile(targetOf(r.key), r.name, `repo/${f.path}`).then((got) => {
       const kind = got.type.split(';')[0];
-      Object.assign(c, isImage(kind) ? { state: 'ok', url: `data:${kind};base64,${got.data}`, size: got.size } : { state: 'error', error: 'This file isn’t an image it can show.' });
+      Object.assign(c, isImage(kind) ? { state: 'ok', url: `data:${kind};base64,${got.data}`, size: got.size } : { state: 'error', error: tr('This file isn’t an image it can show.') });
     }, (e) => Object.assign(c, { state: 'error', error: friendly(e) })).then(() => {
       if (state.changes.sel === f.path) redrawChanges(r);
       if (c.state === 'error') imageCache.delete(k);
     });
   }
-  if (c.state === 'loading') { const w = el('div', 'ch-note'); w.append(el('span', 'spin'), 'Loading the image…'); view.append(w); return view; }
+  if (c.state === 'loading') { const w = el('div', 'ch-note'); w.append(el('span', 'spin'), tr('Loading the image…')); view.append(w); return view; }
   if (c.state === 'error') { view.append(el('div', 'ch-note bad', c.error)); return view; }
   const pic = el('button', 'ch-pic');
-  pic.title = 'Open';
+  pic.title = tr('Open');
   const im = el('img');
   im.src = c.url;
   im.alt = fileName(f.path);
-  const cap = el('div', 'ch-cap', `${bytesLabel(c.size)} · as it is now`);
-  im.onload = () => { cap.textContent = `${im.naturalWidth} × ${im.naturalHeight} · ${bytesLabel(c.size)} · as it is now`; };
+  const cap = el('div', 'ch-cap', tr("{0} · as it is now", bytesLabel(c.size)));
+  im.onload = () => { cap.textContent = tr("{0} × {1} · {2} · as it is now", im.naturalWidth, im.naturalHeight, bytesLabel(c.size)); };
   pic.append(im);
   pic.onclick = () => openViewer(r, `repo/${f.path}`, { url: c.url }, () => saveFile(r, `repo/${f.path}`));
   view.append(pic, cap);
@@ -5262,7 +5270,7 @@ function imageChangeEl(r, f) {
 
 function patchEl(p) {
   const view = el('div', 'ch-patch');
-  if (!p || p.loading) { const w = el('div', 'ch-note'); w.append(el('span', 'spin'), 'Loading…'); view.append(w); return view; }
+  if (!p || p.loading) { const w = el('div', 'ch-note'); w.append(el('span', 'spin'), tr('Loading…')); view.append(w); return view; }
   if (p.error) { view.append(el('div', 'ch-note bad', p.error)); return view; }
   const lines = (p.text || '').split('\n');
   if (lines[lines.length - 1] === '') lines.pop();
@@ -5282,7 +5290,7 @@ function patchEl(p) {
       continue;
     }
     if (!started) {
-      if (/^Binary files/.test(l)) table.append(el('div', 'ch-note', 'A binary file: no text to compare.'));
+      if (/^Binary files/.test(l)) table.append(el('div', 'ch-note', tr('A binary file: no text to compare.')));
       continue;
     }
     if (l.startsWith('\\')) continue; // "\ No newline at end of file"
@@ -5293,9 +5301,9 @@ function patchEl(p) {
     if (kind !== 'del') b++;
     table.append(row);
   }
-  if (!table.children.length) table.append(el('div', 'ch-note', 'No differences in text.'));
+  if (!table.children.length) table.append(el('div', 'ch-note', tr('No differences in text.')));
   view.append(table);
-  if (p.cut) view.append(el('div', 'ch-note', 'This change is long: the rest is cut. Copy it to this Mac (… menu) to see all of it.'));
+  if (p.cut) view.append(el('div', 'ch-note', tr('This change is long: the rest is cut. Copy it to this Mac (… menu) to see all of it.')));
   return view;
 }
 
@@ -5303,7 +5311,7 @@ function patchEl(p) {
    places: its project, what you sent it, and its outbox. Sign-ins and the
    assistant's own files sit beside them and aren't shown. */
 
-const FILE_ROOTS = [['repo', 'Code'], ['uploads', 'Sent to it'], ['outbox', 'Outbox']];
+const FILE_ROOTS = [['repo', tr('Code')], ['uploads', tr('Sent to it')], ['outbox', tr('Outbox')]];
 
 async function loadFiles(r, dir) {
   const f = state.files;
@@ -5341,13 +5349,13 @@ function fileTags(r, path, dir) {
   const id = `${r.key}/${r.name}`;
   const rel = path.replace(/^repo\//, '');
   const ch = state.changes.for === id ? state.changes.data?.files || [] : [];
-  if (ch.some((c) => c.path === rel || (dir && c.path.startsWith(`${rel}/`)))) tags.push(['changed', 'Changed', 'Changed since it started, not all of it committed yet']);
+  if (ch.some((c) => c.path === rel || (dir && c.path.startsWith(`${rel}/`)))) tags.push(['changed', tr('Changed'), tr('Changed since it started, not all of it committed yet')]);
   const c = copied[id];
   if (c && path.startsWith('repo/') && !path.slice(5).includes('/') && (c.entries || []).includes(path.slice(5) + (dir ? '/' : ''))) {
-    tags.push(['copied', 'Copied', `Arrived with the copy from ${copiedFrom(c)}`]);
+    tags.push(['copied', tr('Copied'), tr("Arrived with the copy from {0}", copiedFrom(c))]);
   }
   const shownPaths = state.convo.filter((m) => m.file).map((m) => m.file.replace(/^\/workspace\//, ''));
-  if (!dir && shownPaths.includes(path)) tags.push(['shown', 'Shown to you', 'It showed you this file in the chat']);
+  if (!dir && shownPaths.includes(path)) tags.push(['shown', tr('Shown to you'), tr('It showed you this file in the chat')]);
   return tags;
 }
 
@@ -5371,7 +5379,7 @@ function filesEl(r) {
   // Where you are below the top, each folder a step back.
   const crumbs = el('nav', 'fl-crumbs');
   crumbs.hidden = !f.dir.includes('/') && !(f.loading && f.list);
-  crumbs.setAttribute('aria-label', 'Folder');
+  crumbs.setAttribute('aria-label', tr('Folder'));
   const parts = f.dir.split('/');
   parts.forEach((p, i) => {
     const label = i === 0 ? FILE_ROOTS.find(([id]) => id === p)?.[1] || p : p;
@@ -5385,17 +5393,17 @@ function filesEl(r) {
   if (f.list?.length) {
     const total = el('span', 'fl-total');
     if (f.sizes) {
-      total.append(`${bytesLabel(f.sizes.total)} in total`);
-      if (f.sizes.git) { total.append(el('span', 'fl-git', ` · history (.git) ${bytesLabel(f.sizes.git)}`)); }
-      total.title = 'Every file in this folder and the folders inside it';
-    } else if (!f.loading) total.append(el('span', 'spin'), 'Measuring…');
+      total.append(tr("{0} in total", bytesLabel(f.sizes.total)));
+      if (f.sizes.git) { total.append(el('span', 'fl-git', tr(" · history (.git) {0}", bytesLabel(f.sizes.git)))); }
+      total.title = tr('Every file in this folder and the folders inside it');
+    } else if (!f.loading) total.append(el('span', 'spin'), tr('Measuring…'));
     head.append(total);
   }
   box.append(head);
   if (f.error) { box.append(el('div', 'ch-note bad', f.error)); return box; }
-  if (!f.list) { const w = el('div', 'ch-note'); w.append(el('span', 'spin'), 'Reading the workspace…'); box.append(w); return box; }
+  if (!f.list) { const w = el('div', 'ch-note'); w.append(el('span', 'spin'), tr('Reading the workspace…')); box.append(w); return box; }
   if (!f.list.length) {
-    box.append(el('div', 'ch-note', top === 'uploads' ? 'Nothing sent yet. Drop files on the chat to send them.' : top === 'outbox' ? 'Nothing waiting in its outbox.' : 'This folder is empty.'));
+    box.append(el('div', 'ch-note', top === 'uploads' ? tr('Nothing sent yet. Drop files on the chat to send them.') : top === 'outbox' ? tr('Nothing waiting in its outbox.') : tr('This folder is empty.')));
     return box;
   }
   const list = el('div', 'fl-list');
@@ -5405,13 +5413,13 @@ function filesEl(r) {
     const name = el('button', 'fl-name');
     name.append(el('span', 'fl-icon', e.dir ? '' : (e.name.split('.').pop() || '').slice(0, 4)), el('span', 'fl-label', e.name + (e.dir ? '/' : '')));
     for (const [cls, label, tip] of fileTags(r, path, e.dir)) { const t = el('span', `fl-tag ${cls}`, label); t.title = tip; name.append(t); }
-    name.title = e.dir ? `Open ${e.name}` : `Open ${e.name}`;
+    name.title = e.dir ? tr("Open {0}", e.name) : tr("Open {0}", e.name);
     name.onclick = () => (e.dir ? loadFiles(r, path) : openFile(r, path));
     const dirSize = e.dir && f.sizes ? f.sizes.dirs?.[e.name] : undefined;
     row.append(name, el('span', 'fl-size', e.dir ? (dirSize !== undefined ? bytesLabel(dirSize) : '') : bytesLabel(e.size)), el('span', 'fl-at', e.modified ? ago(e.modified) : ''));
     if (!e.dir) {
-      const save = el('button', 'btn small ghost fl-save', 'Save…');
-      save.title = `Save ${e.name} on this Mac`;
+      const save = el('button', 'btn small ghost fl-save', tr('Save…'));
+      save.title = tr("Save {0} on this Mac", e.name);
       save.onclick = () => saveFile(r, path);
       row.append(save);
     } else row.append(el('span'));
@@ -5425,7 +5433,7 @@ const isText = (type) => /^text\/|json|javascript|xml|yaml|toml/.test(type || ''
 
 async function openFile(r, path) {
   try {
-    toast(`Opening ${fileName(path)}…`);
+    toast(tr("Opening {0}…", fileName(path)));
     const f = await App.OpenFile(targetOf(r.key), r.name, path);
     $('#toast').hidden = true;
     const kind = f.type.split(';')[0];
@@ -5439,7 +5447,7 @@ async function openFile(r, path) {
 }
 
 function saveFile(r, path) {
-  return App.SaveFile(targetOf(r.key), r.name, path).then((dest) => { if (dest) toast(`Saved to ${dest.replace(/^\/Users\/[^/]+/, '~')}`); }, (e) => toast(friendly(e), true));
+  return App.SaveFile(targetOf(r.key), r.name, path).then((dest) => { if (dest) toast(tr("Saved to {0}", dest.replace(/^\/Users\/[^/]+/, '~'))); }, (e) => toast(friendly(e), true));
 }
 
 /* Sending files: drop them on the conversation, or press the paper clip.
@@ -5448,10 +5456,10 @@ function saveFile(r, path) {
 async function upload(r, paths) {
   const t = targetOf(r.key);
   try {
-    if (paths) toast(paths.length === 1 ? `Sending ${paths[0].split('/').pop()}…` : `Sending ${paths.length} files…`);
+    if (paths) toast(paths.length === 1 ? tr("Sending {0}…", paths[0].split('/').pop()) : tr("Sending {0} files…", paths.length));
     const sent = await (paths ? App.Upload(t, r.name, paths) : App.PickUpload(t, r.name));
     if (!sent || !sent.length) return;
-    toast(sent.length === 1 ? `Sent ${sent[0].split('/').pop()} to ${helperName(r.name)}` : `Sent ${sent.length} files to ${helperName(r.name)}`);
+    toast(sent.length === 1 ? tr("Sent {0} to {1}", sent[0].split('/').pop(), helperName(r.name)) : tr("Sent {0} files to {1}", sent.length, helperName(r.name)));
     refresh();
   } catch (e) { toast(friendly(e), true); }
 }
@@ -5460,7 +5468,7 @@ try {
   OnFileDrop((x, y, paths) => {
     const r = selectedRow();
     if (!r || state.view !== 'helpers' || !paths?.length) return;
-    if (isTermMode(state.mode)) { toast('Drop files on the chat to send them', true); return; }
+    if (isTermMode(state.mode)) { toast(tr('Drop files on the chat to send them'), true); return; }
     upload(r, paths);
   }, true);
 } catch { /* no native drop (web build) */ }
@@ -5473,7 +5481,7 @@ const unfinished = (r) => r.kind !== 'done' && r.kind !== 'fail' && !r.command;
 // ones to start with), across gardens.
 function manyDialog() {
   const rows = allRows().filter(unfinished);
-  if (!rows.length) { toast('No helpers to message', true); return; }
+  if (!rows.length) { toast(tr('No helpers to message'), true); return; }
   const form = el('form');
   form.className = 'many';
   const list = el('div', 'many-list');
@@ -5481,13 +5489,13 @@ function manyDialog() {
   const allBox = el('input');
   allBox.type = 'checkbox';
   allBox.checked = true;
-  all.append(allBox, `All ${rows.length} that can read it`);
+  all.append(allBox, tr("All {0} that can read it", rows.length));
   const left = allRows().filter((r) => !unfinished(r));
-  const why = left.length ? el('p', 'hint many-left', `${left.length === 1 ? `${helperName(left[0].name)} is` : `${left.length} helpers are`} left out: ${[
+  const why = left.length ? el('p', 'hint many-left', tr("{0} left out: {1}, so nothing would read it.", left.length === 1 ? tr("{0} is", helperName(left[0].name)) : tr("{0} helpers are", left.length), [
     left.some((r) => r.kind === 'done') && 'finished',
     left.some((r) => r.kind === 'fail') && 'stopped on an error',
     left.some((r) => r.command) && 'running a command, not an assistant',
-  ].filter(Boolean).join(', ')}, so nothing would read it.`) : null;
+  ].filter(Boolean).join(', '))) : null;
   const boxes = [];
   for (const t of state.targets) {
     const mine = rows.filter((r) => r.key === keyOf(t));
@@ -5508,22 +5516,22 @@ function manyDialog() {
   allBox.onchange = () => { for (const c of boxes) c.checked = allBox.checked; sync(); };
   const ta = el('textarea');
   ta.rows = 3;
-  ta.placeholder = 'Demo at 10: wrap up and open pull requests';
+  ta.placeholder = tr('Demo at 10: wrap up and open pull requests');
   const label = el('label', 'field');
-  label.append('Message', ta);
+  label.append(tr('Message'), ta);
   const send = el('button', 'btn primary');
   send.type = 'submit';
   const sync = () => {
     const n = count();
     allBox.checked = n === boxes.length;
     allBox.indeterminate = n > 0 && n < boxes.length;
-    send.textContent = n ? `Send to ${n}` : 'Send';
+    send.textContent = n ? tr("Send to {0}", n) : tr('Send');
     send.disabled = !n || !ta.value.trim();
   };
   for (const c of boxes) c.onchange = sync;
   ta.oninput = sync;
   sync();
-  form.append(all, list, ...(why ? [why] : []), label, actionsRow(wbtn('Cancel', 'ghost', () => dismiss($('#wizard'))), send));
+  form.append(all, list, ...(why ? [why] : []), label, actionsRow(wbtn(tr('Cancel'), 'ghost', () => dismiss($('#wizard'))), send));
   form.onsubmit = async (e) => {
     e.preventDefault();
     send.disabled = true;
@@ -5533,11 +5541,11 @@ function manyDialog() {
       $('#wizard').close();
       const ok = (res.delivered || []).length;
       const bad = res.failed || [];
-      toast(bad.length ? `Sent to ${ok}. Not delivered: ${bad.join('; ')}` : `Sent to ${ok} helper${ok === 1 ? '' : 's'}`, bad.length > 0);
+      toast(bad.length ? tr("Sent to {0}. Not delivered: {1}", ok, bad.join('; ')) : tr("Sent to {0} {1}", ok, pl(ok, 'helper', 'helpers')), bad.length > 0);
       refresh();
     } catch (err) { toast(friendly(err), true); sync(); }
   };
-  wizard(el('h2', '', 'Message several helpers'), form);
+  wizard(el('h2', '', tr('Message several helpers')), form);
 }
 $('#many-btn').onclick = manyDialog;
 
@@ -5545,24 +5553,24 @@ $('#many-btn').onclick = manyDialog;
 // workspace, to another helper.
 function deliverDialog(r) {
   const others = allRows().filter((x) => unfinished(x) && !(x.key === r.key && x.name === r.name));
-  if (!others.length) { toast('There’s no other helper to send to', true); return; }
+  if (!others.length) { toast(tr('There’s no other helper to send to'), true); return; }
   const form = el('form');
   form.style.cssText = 'padding:0;display:flex;flex-direction:column;gap:13px';
   const to = el('label', 'field');
-  to.append('To');
+  to.append(tr('To'));
   const sel = el('select');
-  for (const x of others) sel.append(new Option(`${helperName(x.name)} · ${gardenName(targetOf(x.key))}`, `${x.key}|${x.name}`));
+  for (const x of others) sel.append(new Option(tr("{0} · {1}", helperName(x.name), gardenName(targetOf(x.key))), `${x.key}|${x.name}`));
   to.append(sel);
   const note = el('label', 'field');
   const ta = el('textarea');
   ta.rows = 3;
-  ta.placeholder = `What ${helperName(r.name)} found, or what to do next`;
-  note.append('Note', ta);
-  const file = field('File from ' + helperName(r.name), 'file', { placeholder: 'notes/findings.md (in its code) or a full path' }, 'optional');
-  const send = el('button', 'btn primary', 'Send');
+  ta.placeholder = tr("What {0} found, or what to do next", helperName(r.name));
+  note.append(tr('Note'), ta);
+  const file = field(tr('File from ') + helperName(r.name), 'file', { placeholder: 'notes/findings.md (in its code) or a full path' }, 'optional');
+  const send = el('button', 'btn primary', tr('Send'));
   send.type = 'submit';
-  form.append(to, note, file, el('p', 'hint', 'The file is copied into the other helper’s uploads folder, and it’s told where. Up to 25 MB.'),
-    actionsRow(wbtn('Cancel', 'ghost', () => dismiss($('#wizard'))), send));
+  form.append(to, note, file, el('p', 'hint', tr('The file is copied into the other helper’s uploads folder, and it’s told where. Up to 25 MB.')),
+    actionsRow(wbtn(tr('Cancel'), 'ghost', () => dismiss($('#wizard'))), send));
   form.onsubmit = async (e) => {
     e.preventDefault();
     const [key, name] = sel.value.split('|');
@@ -5570,11 +5578,11 @@ function deliverDialog(r) {
     try {
       await App.Deliver({ target: targetOf(r.key), session: r.name }, { target: targetOf(key), session: name }, ta.value, new FormData(form).get('file') || '');
       $('#wizard').close();
-      toast(`Sent to ${helperName(name)}`);
+      toast(tr("Sent to {0}", helperName(name)));
       refresh();
     } catch (err) { toast(friendly(err), true); send.disabled = false; }
   };
-  wizard(el('h2', '', `Send from ${helperName(r.name)} to another helper`), form);
+  wizard(el('h2', '', tr("Send from {0} to another helper", helperName(r.name))), form);
 }
 
 // What a copy brought, per helper ("key/name"), shown above its
@@ -5586,17 +5594,17 @@ function rememberCopied(id, c) {
   try { localStorage.setItem('copied', JSON.stringify(copied)); } catch {}
 }
 
-const plural = (n, one, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+const plural = (n, one, many = `${one}s`) => `${n.toLocaleString()} ${pl(n, one, many)}`;
 function bytesLabel(n) {
-  if (n >= 1 << 30) return `${(n / (1 << 30)).toFixed(1)} GB`;
-  if (n >= 1 << 20) return `${Math.round(n / (1 << 20))} MB`;
-  return `${Math.max(1, Math.round(n / 1024))} KB`;
+  if (n >= 1 << 30) return tr("{0} GB", (n / (1 << 30)).toFixed(1));
+  if (n >= 1 << 20) return tr("{0} MB", Math.round(n / (1 << 20)));
+  return tr("{0} KB", Math.max(1, Math.round(n / 1024)));
 }
 
 // copiedFrom says where a copy came from, in words.
 function copiedFrom(c) {
-  if (!c.fromKey) return `this Mac, ${c.from.replace(/^\/Users\/[^/]+/, '~')}`;
-  return `${helperName(c.from)} in ${gardenName(targetOf(c.fromKey)) || 'another greenhouse'}`;
+  if (!c.fromKey) return tr("this Mac, {0}", c.from.replace(/^\/Users\/[^/]+/, '~'));
+  return tr("{0} in {1}", helperName(c.from), gardenName(targetOf(c.fromKey)) || tr('another greenhouse'));
 }
 
 // copiedList is the body of a summary: counts, the top of the project,
@@ -5604,21 +5612,21 @@ function copiedFrom(c) {
 function copiedList(c) {
   const box = el('div', 'copied-body');
   if (c.unknown) {
-    box.append(el('p', '', 'The copy finished, but its contents couldn’t be read back. Open Files to look.'));
+    box.append(el('p', '', tr('The copy finished, but its contents couldn’t be read back. Open Files to look.')));
   } else if (!c.files && !(c.entries || []).length) {
-    box.append(el('p', '', 'The code folder was empty.'));
+    box.append(el('p', '', tr('The code folder was empty.')));
   } else {
-    let line = `${plural(c.files, 'file')}, ${bytesLabel(c.bytes)}`;
-    if (c.git) line += c.branch ? ` · git, on ${c.branch}` : ' · git history';
-    if (c.git) line += c.changed ? `, ${plural(c.changed, 'uncommitted change')}` : ', nothing uncommitted';
+    let line = tr("{0}, {1}", plural(c.files, 'file'), bytesLabel(c.bytes));
+    if (c.git) line += c.branch ? tr(" · git, on {0}", c.branch) : tr(' · git history');
+    if (c.git) line += c.changed ? tr(", {0}", plural(c.changed, 'uncommitted change')) : tr(', nothing uncommitted');
     box.append(el('p', 'copied-counts', line));
     const tree = el('div', 'copied-tree');
     for (const e of c.entries || []) tree.append(el('span', e.endsWith('/') ? 'dir' : 'file', e));
-    if (c.more) tree.append(el('span', 'more', `+${c.more} more`));
+    if (c.more) tree.append(el('span', 'more', tr("+{0} more", c.more)));
     box.append(tree);
   }
-  box.append(el('p', '', c.conversation ? `${c.conversation} conversation: came along, so it carries on.` : 'No conversation came: it starts fresh.'));
-  if (c.leftBehind) box.append(el('p', 'copied-note', 'Stayed behind on purpose: sign-ins, the repo key (~/.ssh) and tool logins.'));
+  box.append(el('p', '', c.conversation ? tr("{0} conversation: came along, so it carries on.", c.conversation) : tr('No conversation came: it starts fresh.')));
+  if (c.leftBehind) box.append(el('p', 'copied-note', tr('Stayed behind on purpose: sign-ins, the repo key (~/.ssh) and tool logins.')));
   return box;
 }
 
@@ -5629,11 +5637,11 @@ function copiedCard(r) {
   if (!c) return null;
   const card = el('section', 'copied-card');
   const head = el('div', 'copied-head');
-  head.append(el('b', '', `Copied from ${copiedFrom(c)}`));
+  head.append(el('b', '', tr("Copied from {0}", copiedFrom(c))));
   const x = el('button', 'copied-x', '×');
   x.type = 'button';
-  x.title = 'Dismiss';
-  x.setAttribute('aria-label', 'Dismiss what was copied');
+  x.title = tr('Dismiss');
+  x.setAttribute('aria-label', tr('Dismiss what was copied'));
   x.onclick = () => { rememberCopied(id, null); card.remove(); };
   head.append(x);
   card.append(head, copiedList(c));
@@ -5643,25 +5651,25 @@ function copiedCard(r) {
 // copyHome copies a helper's project and conversation into a new folder
 // on this Mac and pauses the helper.
 async function copyHome(r) {
-  if (r.paused || r.asleep || !r.attachable) { toast(`Resume ${helperName(r.name)} first: its files are read from its running machine`, true); return; }
+  if (r.paused || r.asleep || !r.attachable) { toast(tr("Resume {0} first: its files are read from its running machine", helperName(r.name)), true); return; }
   try {
     const m = await App.MoveToMac(targetOf(r.key), r.name);
     if (!m?.dest) return;
     const where = m.dest.replace(/^\/Users\/[^/]+/, '~');
     const body = el('div', 'copied-dialog');
-    body.append(el('p', '', `In ${where}. ${helperName(r.name)} is resting in its greenhouse.`), copiedList({ ...m.copied, leftBehind: true }));
-    const done = wbtn('Done', 'primary', () => $('#wizard').close());
+    body.append(el('p', '', tr("In {0}. {1} is resting in its greenhouse.", where, helperName(r.name))), copiedList({ ...m.copied, leftBehind: true }));
+    const done = wbtn(tr('Done'), 'primary', () => $('#wizard').close());
     if (m.resume) {
-      const cmd = `cd ${JSON.stringify(m.dest)} && ${m.resume}`;
+      const cmd = tr("cd {0} && {1}", JSON.stringify(m.dest), m.resume);
       const pre = el('pre', 'copied-cmd', cmd);
-      body.append(el('p', '', 'To carry on, paste this into Terminal. On this Mac it asks before acting again.'), pre);
-      const cp = wbtn('Copy command', 'ghost', () => { navigator.clipboard?.writeText(cmd).then(() => toast('Command copied')).catch(() => {}); });
+      body.append(el('p', '', tr('To carry on, paste this into Terminal. On this Mac it asks before acting again.')), pre);
+      const cp = wbtn(tr('Copy command'), 'ghost', () => { navigator.clipboard?.writeText(cmd).then(() => toast(tr('Command copied'))).catch(() => {}); });
       body.append(actionsRow(cp, done));
     } else {
       body.append(actionsRow(done));
     }
     if (m.note) body.prepend(el('p', 'hint', m.note));
-    wizard(el('h2', '', `${helperName(r.name)} copied to this Mac`), body);
+    wizard(el('h2', '', tr("{0} copied to this Mac", helperName(r.name))), body);
     refresh();
   } catch (e) { toast(friendly(e), true); }
 }
@@ -5677,12 +5685,12 @@ function copyDialog(r) {
   const to = el('label', 'field');
   const sel = el('select');
   for (const t of gardens) sel.append(new Option(gardenName(t), keyOf(t)));
-  to.append('To', sel);
-  const go = el('button', 'btn primary', 'Copy');
+  to.append(tr('To'), sel);
+  const go = el('button', 'btn primary', tr('Copy'));
   go.type = 'submit';
   form.append(to,
-    el('p', 'hint', `A new helper there gets ${helperName(r.name)}’s code (uncommitted changes included) and conversation, and carries on where it left off, with that greenhouse’s sign-ins. ${helperName(r.name)} is paused, not removed: remove it once you’re happy. You’ll see what arrived above the new helper’s conversation.`),
-    actionsRow(wbtn('Cancel', 'ghost', () => dismiss($('#wizard'))), go));
+    el('p', 'hint', tr("A new helper there gets {0}’s code (uncommitted changes included) and conversation, and carries on where it left off, with that greenhouse’s sign-ins. {1} is paused, not removed: remove it once you’re happy. You’ll see what arrived above the new helper’s conversation.", helperName(r.name), helperName(r.name))),
+    actionsRow(wbtn(tr('Cancel'), 'ghost', () => dismiss($('#wizard'))), go));
   form.onsubmit = async (e) => {
     e.preventDefault();
     const t = targetOf(sel.value);
@@ -5690,12 +5698,12 @@ function copyDialog(r) {
     try {
       const name = await App.MoveHelper(targetOf(r.key), r.name, t);
       $('#wizard').close();
-      toast(`Copying ${helperName(r.name)} to ${gardenName(t)}`);
+      toast(tr("Copying {0} to {1}", helperName(r.name), gardenName(t)));
       await refresh();
       select(keyOf(t), name);
     } catch (err) { toast(friendly(err), true); go.disabled = false; }
   };
-  wizard(el('h2', '', `Copy ${helperName(r.name)} to another greenhouse`), form);
+  wizard(el('h2', '', tr("Copy {0} to another greenhouse", helperName(r.name))), form);
 }
 
 /* Modals: one rule for every dialog. A click on the dimmed area, Esc or
@@ -5716,7 +5724,7 @@ function openModal(d) {
 // ask is the small confirm dialog; it resolves true on the danger button.
 // ask shows the confirm dialog. With type, OK stays disabled until that
 // exact word is typed: for what can't be undone and takes a lot with it.
-function ask({ title, body, ok, keep = 'Keep', type = '' }) {
+function ask({ title, body, ok, keep = tr('Keep'), type = '' }) {
   const d = $('#confirm-dialog');
   $('#confirm-title').textContent = title;
   $('#confirm-body').textContent = body;
@@ -5726,7 +5734,7 @@ function ask({ title, body, ok, keep = 'Keep', type = '' }) {
   box.hidden = !type;
   input.value = '';
   okb.disabled = !!type;
-  $('#confirm-type-label').textContent = type ? `Type ${type} to confirm` : '';
+  $('#confirm-type-label').textContent = type ? tr("Type {0} to confirm", type) : '';
   input.oninput = () => { okb.disabled = input.value.trim() !== type; };
   input.onkeydown = (e) => { if (e.key === 'Enter' && okb.disabled) e.preventDefault(); };
   d.returnValue = '';
@@ -5741,7 +5749,7 @@ async function dismiss(d) {
   const c = $('#confirm-dialog');
   if (d !== c && c.open) return;
   if (d._snap != null && fieldsOf(d) !== d._snap) {
-    const yes = await ask({ title: 'Discard what you entered?', body: 'Closing this window loses it.', ok: 'Discard', keep: 'Keep editing' });
+    const yes = await ask({ title: tr('Discard what you entered?'), body: tr('Closing this window loses it.'), ok: tr('Discard'), keep: tr('Keep editing') });
     if (!yes) return;
   }
   d.close('cancel');
@@ -5782,7 +5790,7 @@ function openMenu(anchor, items) {
       // The menu is gone at once; slow work says so until its own toast.
       const r = fn();
       if (r && typeof r.then === 'function') {
-        activity(`${label.replace(/\s+⌘.*$|…$/g, '')}…`, r).catch((err) => toast(friendly(err), true));
+        activity(tr("{0}…", label.replace(/\s+⌘.*$|…$/g, '')), r).catch((err) => toast(friendly(err), true));
       }
     };
     return b;
@@ -5830,7 +5838,7 @@ async function openTerminal(r, wrap, kind = 'terminal') {
   const entry = { id: null, key: r.key, name: r.name, kind, term, fit, host, closed: false };
   state.term = entry;
   const shell = kind === 'shell';
-  term.write(`\x1b[2m${shell ? (r.phase === 'Running' && !r.paused ? `opening a shell beside ${helperName(r.name)}…` : `starting a shell on ${helperName(r.name)}’s files (it’s not running, so this takes a moment)…`) : `connecting to ${helperName(r.name)}…`}\x1b[0m\r\n`);
+  term.write(`\x1b[2m${shell ? (r.phase === 'Running' && !r.paused ? tr("opening a shell beside {0}…", helperName(r.name)) : tr("starting a shell on {0}’s files (it’s not running, so this takes a moment)…", helperName(r.name))) : tr("connecting to {0}…", helperName(r.name))}\x1b[0m\r\n`);
   // A helper that was just started isn't attachable until its agent
   // container runs. The app answers "starting: <step>" meanwhile; show each
   // new step and try again. Other errors get a few retries, then show.
@@ -5842,7 +5850,7 @@ async function openTerminal(r, wrap, kind = 'terminal') {
   const stepKey = (step) => step.replace(/: [\d.]+ [KMG]B of .*$/, '');
   const showStep = (step) => {
     const secs = Math.round((Date.now() - since) / 1000);
-    const took = step.startsWith('downloading') && secs >= 3 ? ` · ${secs < 60 ? `${secs}s` : `${Math.floor(secs / 60)}m ${String(secs % 60).padStart(2, '0')}s`}` : '';
+    const took = step.startsWith('downloading') && secs >= 3 ? tr(" · {0}", secs < 60 ? tr("{0}s", secs) : tr("{0}m {1}s", Math.floor(secs / 60), String(secs % 60).padStart(2, '0'))) : '';
     term.write(`\r\x1b[2K\x1b[2m${step}${took}…\x1b[0m`);
   };
   for (let fails = 0; ;) {
@@ -5876,7 +5884,7 @@ async function openTerminal(r, wrap, kind = 'terminal') {
   EventsOn(`term:${entry.id}`, (b64) => term.write(fromB64(b64)));
   EventsOn(`term-closed:${entry.id}`, (reason) => {
     entry.closed = true;
-    term.write(`\r\n\x1b[2m[${shell && !reason ? 'shell closed' : 'disconnected'}${reason ? `: ${reason}` : ''}]\x1b[0m\r\n`);
+    term.write(`\r\n\x1b[2m[${shell && !reason ? tr('shell closed') : 'disconnected'}${reason ? tr(": {0}", reason) : ''}]\x1b[0m\r\n`);
     EventsOff(`term:${entry.id}`, `term-closed:${entry.id}`);
   });
   term.onData((d) => { if (!entry.closed) App.TermInput(entry.id, toB64(d)); });
@@ -5900,16 +5908,16 @@ new ResizeObserver(() => { if (state.term) state.term.fit.fit(); }).observe($('#
 // sandboxFact is the garden's Sandboxed / Not sandboxed label, with a
 // tooltip saying what that means for its helpers.
 function sandboxFact(cls, on) {
-  const f = el('span', cls, on ? 'Sandboxed' : 'Not sandboxed');
+  const f = el('span', cls, on ? tr('Sandboxed') : tr('Not sandboxed'));
   f.title = on
-    ? 'New helpers run under gVisor, a separate kernel between them and this machine. A helper that breaks out of its container still can’t reach the machine itself. Some tools run a little slower.'
-    : 'Helpers run in ordinary containers: confined, but sharing this machine’s kernel. Where the greenhouse has gVisor installed, the sandbox puts a separate kernel between them.';
+    ? tr('New helpers run under gVisor, a separate kernel between them and this machine. A helper that breaks out of its container still can’t reach the machine itself. Some tools run a little slower.')
+    : tr('Helpers run in ordinary containers: confined, but sharing this machine’s kernel. Where the greenhouse has gVisor installed, the sandbox puts a separate kernel between them.');
   return f;
 }
 
 async function renderGardens() {
   const box = $('#gv-rows');
-  if (!box.children.length) box.replaceChildren(pageLoading('Reading your greenhouses…'));
+  if (!box.children.length) box.replaceChildren(pageLoading(tr('Reading your greenhouses…')));
   state.gardens = (await App.Gardens()) || [];
   const page = state.garden && state.gardens.find((g) => keyOf(g.target) === state.garden);
   if (!page && state.garden) { state.garden = null; renderTop(); }
@@ -5977,32 +5985,32 @@ function gardenRow(g, f, h, gs, checking = false) {
   const kind = asleep ? 'rest' : 'grow';
   const name = el('div', 'gname');
   const title = el('button', 'glink', gardenName(t));
-  title.title = `Open ${gardenName(t)}`;
+  title.title = tr("Open {0}", gardenName(t));
   title.onclick = () => openGarden(t);
-  name.append(title, g.where ? el('span', '', g.where) : el('span', 'tech', t.context));
+  name.append(title, g.where ? el('span', '', tr(g.where)) : el('span', 'tech', t.context));
   const status = el('div', 'cell');
   const waking = [...running.keys()].some((k) => k.startsWith(`${keyOf(t)}|`) && k.endsWith('|Wake'));
   // No answer yet (just launched, still connecting): neither awake nor
   // asleep is known, so it says it's checking.
   const unknown = !f && !asleep;
-  const pill = el('span', 'pill' + (asleep || unknown ? ' off' : ''), waking ? 'Waking…' : unknown ? 'Checking…' : asleep ? (g.local ? 'Asleep' : 'Unreachable') : 'Awake');
+  const pill = el('span', 'pill' + (asleep || unknown ? ' off' : ''), waking ? tr('Waking…') : unknown ? tr('Checking…') : asleep ? (g.local ? tr('Asleep') : tr('Unreachable')) : tr('Awake'));
   if (unknown || waking) pill.setAttribute('aria-busy', 'true');
   status.append(pill);
   if (!asleep && h) status.append(sandboxFact(h.sandbox ? 'sbx on' : 'sbx', h.sandbox));
   if (!asleep && checking) {
     const c = el('span', 'skel-label gv-checking');
     c.setAttribute('aria-busy', 'true');
-    c.append(el('span', 'spin'), 'Checking…');
+    c.append(el('span', 'spin'), tr('Checking…'));
     status.append(c);
   }
   const helpers = el('div', 'cell');
-  helpers.append(el('b', '', asleep ? '—' : `${(f?.rows || []).length} helper${(f?.rows || []).length === 1 ? '' : 's'}`),
-    el('span', '', f?.needsYou ? `${f.needsYou} need${f.needsYou === 1 ? 's' : ''} you` : ''));
+  helpers.append(el('b', '', asleep ? '—' : tr("{0} {1}", (f?.rows || []).length, pl((f?.rows || []).length, 'helper', 'helpers'))),
+    el('span', '', f?.needsYou ? tr("{0} {1} you", f.needsYou, pl(f.needsYou, 'needs', 'need')) : ''));
   const disk = el('div', 'cell');
   const n = h?.nodes?.[0];
   if (n && n.diskTotalGB > 0) {
     const used = 1 - n.diskFreeGB / n.diskTotalGB;
-    disk.append(el('span', '', `${(n.diskTotalGB - n.diskFreeGB).toFixed(0)} of ${n.diskTotalGB.toFixed(0)} GB used`));
+    disk.append(el('span', '', tr("{0} of {1} GB used", (n.diskTotalGB - n.diskFreeGB).toFixed(0), n.diskTotalGB.toFixed(0))));
     const bar = el('div', 'disk' + (n.diskPressure ? ' full' : diskLow(n) ? ' low' : ''));
     disk.title = diskSay(n);
     const fill = el('i');
@@ -6014,15 +6022,15 @@ function gardenRow(g, f, h, gs, checking = false) {
   }
   const actions = el('div', 'gv-actions');
   if (asleep && g.local) {
-    const b = el('button', 'btn small green', 'Wake');
-    b.onclick = () => { pill.textContent = 'Waking…'; pill.setAttribute('aria-busy', 'true'); return run(`${gardenName(t)} is awake`, () => App.StartVM(t.context)); };
+    const b = el('button', 'btn small green', tr('Wake'));
+    b.onclick = () => { pill.textContent = tr('Waking…'); pill.setAttribute('aria-busy', 'true'); return run(tr("{0} is awake", gardenName(t)), () => App.StartVM(t.context)); };
     actions.append(b);
   }
   if (!asleep) {
     const b = newButton('btn small', t);
     const set = el('button', 'icon-btn', '');
-    set.setAttribute('aria-label', `${gardenName(t)} settings`);
-    set.title = 'Greenhouse settings';
+    set.setAttribute('aria-label', tr("{0} settings", gardenName(t)));
+    set.title = tr('Greenhouse settings');
     set.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="15" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
     set.onclick = () => gardenSettings(t);
     actions.append(b, set);
@@ -6049,19 +6057,19 @@ function gardenNotes(g, f, h, gs, done = () => {}, m = state.monitor[keyOf(g.tar
   const notes = [];
   const out = [];
   if (asleep) h = null;
-  if (n?.diskPressure) notes.push(['bad', 'Out of disk: new helpers can’t start until space is freed on this computer.']);
-  if (h && ((h.runtimeMissing || []).length || h.runtimeOutdated)) notes.push(['', 'An update is available for this greenhouse.', 'Update', async () => { gardenSettings(t, 'advanced'); updateRuntime(t); }]);
-  if (h && !h.sandbox && h.sandboxAvailable) notes.push(['', 'Helpers here run without the sandbox, though it’s installed.', 'Turn on', async () => { await App.SetSandbox(t, true); toast('Sandbox on: new helpers run sealed off'); state.health = {}; renderGardens(); }]);
-  if (h && h.signIn === 'none') notes.push(['', 'Helpers can’t sign in here yet.', 'copy']);
+  if (n?.diskPressure) notes.push(['bad', tr('Out of disk: new helpers can’t start until space is freed on this computer.')]);
+  if (h && ((h.runtimeMissing || []).length || h.runtimeOutdated)) notes.push(['', tr('An update is available for this greenhouse.'), tr('Update'), async () => { gardenSettings(t, 'advanced'); updateRuntime(t); }]);
+  if (h && !h.sandbox && h.sandboxAvailable) notes.push(['', tr('Helpers here run without the sandbox, though it’s installed.'), tr('Turn on'), async () => { await App.SetSandbox(t, true); toast(tr('Sandbox on: new helpers run sealed off')); state.health = {}; renderGardens(); }]);
+  if (h && h.signIn === 'none') notes.push(['', tr('Helpers can’t sign in here yet.'), 'copy']);
   const fresh = unseenRefusals(t, gs);
-  if (!asleep && fresh.length) notes.push(['', `Helpers here were turned away from ${fresh.length === 1 ? fresh[0].host : `${fresh.length} sites`} not on your list.`, 'Review', async () => gardenSettings(t, 'internet')]);
+  if (!asleep && fresh.length) notes.push(['', tr("Helpers here were turned away from {0} not on your list.", fresh.length === 1 ? fresh[0].host : tr("{0} sites", fresh.length)), tr('Review'), async () => gardenSettings(t, 'internet')]);
   // From the greenhouse's monitor, once read (its page reads it).
   if (!asleep && m) {
-    for (const p of m.problems || []) notes.push(['bad', `${helperName(p.session)}: ${p.text}`, 'Open', async () => openHelper(keyOf(t), p.session)]);
+    for (const p of m.problems || []) notes.push(['bad', tr("{0}: {1}", helperName(p.session), p.text), tr('Open'), async () => openHelper(keyOf(t), p.session)]);
     if (m.dead) {
-      notes.push(['', `${m.dead} old container${m.dead === 1 ? '' : 's'} left over from restarts or a full disk. They use nothing but clutter the greenhouse; each was already replaced.`, 'Clean up', async () => {
+      notes.push(['', tr("{0} old {1} left over from restarts or a full disk. They use nothing but clutter the greenhouse; each was already replaced.", m.dead, pl(m.dead, 'container', 'containers')), tr('Clean up'), async () => {
         const n = await App.CleanUp(t);
-        toast(n ? `Removed ${n} old container${n === 1 ? '' : 's'}` : 'Nothing to clean up');
+        toast(n ? tr("Removed {0} old {1}", n, pl(n, 'container', 'containers')) : tr('Nothing to clean up'));
         delete state.monitor[keyOf(t)];
         renderGardens();
       }]);
@@ -6072,14 +6080,14 @@ function gardenNotes(g, f, h, gs, done = () => {}, m = state.monitor[keyOf(g.tar
     note.append(text);
     if (act === 'copy') {
       const others = state.targets.filter((x) => keyOf(x) !== keyOf(t) && !state.fleets[keyOf(x)]?.error && x.context !== '__demo__');
-      const add = el('button', 'btn small', 'Sign in');
+      const add = el('button', 'btn small', tr('Sign in'));
       add.onclick = () => { done(); gardenSettings(t, 'assistants'); };
       note.append(add);
       if (others.length) {
         const sel = el('select');
-        for (const o of others) sel.append(new Option(`from ${gardenName(o)}`, keyOf(o)));
-        const b = el('button', 'btn small', 'Copy sign-in');
-        b.onclick = () => run('Sign-in copied', async () => { await App.CopyCredentials(targetOf(sel.value), t); state.health = {}; done(); });
+        for (const o of others) sel.append(new Option(tr("from {0}", gardenName(o)), keyOf(o)));
+        const b = el('button', 'btn small', tr('Copy sign-in'));
+        b.onclick = () => run(tr('Sign-in copied'), async () => { await App.CopyCredentials(targetOf(sel.value), t); state.health = {}; done(); });
         note.append(sel, b);
       }
     } else if (act) {
@@ -6120,9 +6128,9 @@ function notifyBtn(t, notes) {
   const bad = unread.some((n) => n.classList.contains('bad'));
   const b = el('button', 'icon-btn notif-btn' + (unread.length ? ' unread' : '') + (bad ? ' bad' : ''));
   b.innerHTML = BELL;
-  const say = () => (unread.length ? `${unread.length} unread` : 'all read');
-  b.setAttribute('aria-label', `${gardenName(t)} notifications: ${say()}`);
-  b.title = 'Notifications';
+  const say = () => (unread.length ? tr("{0} unread", unread.length) : tr('all read'));
+  b.setAttribute('aria-label', tr("{0} notifications: {1}", gardenName(t), say()));
+  b.title = tr('Notifications');
   if (unread.length) b.append(el('span', 'notif-n', String(unread.length)));
   b.onclick = (e) => {
     e.stopPropagation();
@@ -6136,7 +6144,7 @@ function notifyBtn(t, notes) {
       list.append(li);
     }
     const head = el('div', 'notif-head');
-    head.append(el('b', '', 'Notifications'), el('span', '', gardenName(t)));
+    head.append(el('b', '', tr('Notifications')), el('span', '', gardenName(t)));
     pop.replaceChildren(head, list);
     pop.dataset.for = keyOf(t);
     pop.hidden = false;
@@ -6147,7 +6155,7 @@ function notifyBtn(t, notes) {
     markNotesRead(t, notes);
     b.classList.remove('unread', 'bad');
     b.querySelector('.notif-n')?.remove();
-    b.setAttribute('aria-label', `${gardenName(t)} notifications: all read`);
+    b.setAttribute('aria-label', tr("{0} notifications: all read", gardenName(t)));
   };
   return b;
 }
@@ -6165,8 +6173,8 @@ function pageBack() {
   const b = el('button', 'back-btn back');
   b.type = 'button';
   b.innerHTML = SVG_BACK;
-  b.append('Back');
-  b.title = 'Back to where you were';
+  b.append(tr('Back'));
+  b.title = tr('Back to where you were');
   b.onclick = () => goBack();
   return b;
 }
@@ -6199,7 +6207,7 @@ window.addEventListener('blur', releasePage);
 // readAgo says how long ago the page's facts were read.
 function readAgo(at) {
   const s = Math.max(0, Math.floor((Date.now() - at) / 1000));
-  return s < 5 ? 'Read just now' : s < 60 ? `Read ${s} s ago` : `Read ${Math.floor(s / 60)} min ago`;
+  return s < 5 ? tr('Read just now') : s < 60 ? tr("Read {0} s ago", s) : tr("Read {0} min ago", Math.floor(s / 60));
 }
 setInterval(() => {
   const r = document.getElementById('gh-read');
@@ -6247,7 +6255,7 @@ async function renderGardenPage(g) {
   const shownFor = $('#gp').dataset.key;
   if (shownFor !== key && (!state.health[key] || (!asleep && !state.monitor[key]))) {
     const body = el('div', 'gp-body');
-    body.append(pageLoading('Reading this greenhouse…'));
+    body.append(pageLoading(tr('Reading this greenhouse…')));
     gpRead(key, state.gardenTab, 0);
     drawPage(key, [gpHead(t), body]);
   }
@@ -6275,7 +6283,7 @@ async function renderGardenPage(g) {
   let gs = hh.gs;
   let notes = [];
   if (tab !== 'overview' && !gs) {
-    try { gs = hh.gs = await App.GardenSettings(t); } catch (e) { body.append(el('div', 'gv-note', `Couldn’t read this greenhouse’s settings: ${friendly(e)}`)); draw(gs); return; }
+    try { gs = hh.gs = await App.GardenSettings(t); } catch (e) { body.append(el('div', 'gv-note', tr("Couldn’t read this greenhouse’s settings: {0}", friendly(e)))); draw(gs); return; }
   }
   if (tab === 'internet') markRefusalsSeen(t, gs);
   if (!asleep) notes = gardenNotes(g, f, hh.h, gs, () => renderGardens(), m);
@@ -6284,25 +6292,25 @@ async function renderGardenPage(g) {
     // Not answering: what's wrong, and what can be done from here. Its
     // tabs can't be read, so Remove is here rather than on Advanced.
     const n = el('div', 'gp-notes gp-asleep');
-    n.append(el('div', 'gv-note', g.local ? 'This greenhouse’s computer is asleep. Wake it to see and start helpers.' : `Can’t reach this greenhouse: ${f?.error || 'its computer is off'}`));
+    n.append(el('div', 'gv-note', g.local ? tr('This greenhouse’s computer is asleep. Wake it to see and start helpers.') : tr("Can’t reach this greenhouse: {0}", f?.error || tr('its computer is off'))));
     const acts = [];
     if (g.local) {
-      const b = el('button', 'btn small primary', 'Wake');
+      const b = el('button', 'btn small primary', tr('Wake'));
       b.onclick = () => {
         const pill = $('#gh-bar-pill');
-        if (pill) { pill.textContent = 'Waking…'; pill.hidden = false; pill.setAttribute('aria-busy', 'true'); }
-        return run(`${gardenName(t)} is awake`, () => App.StartVM(t.context));
+        if (pill) { pill.textContent = tr('Waking…'); pill.hidden = false; pill.setAttribute('aria-busy', 'true'); }
+        return run(tr("{0} is awake", gardenName(t)), () => App.StartVM(t.context));
       };
       acts.push(b);
     }
     // After a network change (a Tailscale share accepted, a VPN joined):
     // ask again now instead of waiting for the next check.
-    acts.push(gsBtn('Try again', () => run(null, async () => {
-      try { await App.Retry(t); toast(`${gardenName(t)} answers`); } catch (e) { toast(`Still can’t reach ${gardenName(t)}: ${friendly(e)}`, true); }
+    acts.push(gsBtn(tr('Try again'), () => run(null, async () => {
+      try { await App.Retry(t); toast(tr("{0} answers", gardenName(t))); } catch (e) { toast(tr("Still can’t reach {0}: {1}", gardenName(t), friendly(e)), true); }
       await refresh();
       renderGardens();
     })));
-    const del = el('button', 'btn small ghost danger-text', g.local ? 'Delete greenhouse…' : 'Remove…');
+    const del = el('button', 'btn small ghost danger-text', g.local ? tr('Delete greenhouse…') : tr('Remove…'));
     del.onclick = () => deleteGarden(g, f, del);
     acts.push(del);
     n.append(gsRow(...acts));
@@ -6311,7 +6319,7 @@ async function renderGardenPage(g) {
     return;
   }
   if (tab === 'people') {
-    body.append(el('p', 'gp-lead gp-people', 'Only you. Inviting a person comes later.'));
+    body.append(el('p', 'gp-lead gp-people', tr('Only you. Inviting a person comes later.')));
     draw(gs);
     return;
   }
@@ -6326,7 +6334,7 @@ async function renderGardenPage(g) {
   const main = el('div', 'gp-main');
   // What needs a look, read as soon as it's shown.
   if (notes.length) {
-    const sec = gpSection('Needs a look');
+    const sec = gpSection(tr('Needs a look'));
     sec.classList.add('gp-look');
     const list = el('div', 'gp-notes');
     list.append(...notes);
@@ -6337,15 +6345,15 @@ async function renderGardenPage(g) {
 
   // The machine(s), and what each helper takes of it, folded away.
   if (m?.nodes?.length || (m && rows.length)) {
-    const sec = gpSection((m.nodes || []).length > 1 ? 'Its computers' : 'Its computer');
+    const sec = gpSection((m.nodes || []).length > 1 ? tr('Its computers') : tr('Its computer'));
     for (const n of m.nodes || []) {
       const card = el('div', 'gp-node gp-strip');
-      if (m.nodes.length > 1) card.append(el('div', 'gp-node-name', n.name + (n.ready ? '' : ' (not ready)')));
+      if (m.nodes.length > 1) card.append(el('div', 'gp-node-name', n.name + (n.ready ? '' : tr(' (not ready)'))));
       const meters = el('div', 'gp-meters');
       meters.append(
-        meter('Processor', n.cpuUsed, n.cpuTotal, (u, tot) => `${u.toFixed(1)} of ${fmtNum(tot)} cores busy`),
-        meter('Memory', n.memUsedGB, n.memTotalGB, (u, tot) => `${u.toFixed(1)} of ${tot.toFixed(0)} GB in use`, n.memoryPressure),
-        meter('Disk', n.diskTotalGB - n.diskFreeGB, n.diskTotalGB, (u, tot) => `${u.toFixed(0)} of ${tot.toFixed(0)} GB used, ${(tot - u).toFixed(0)} free`, n.diskPressure, n.diskFreeGB < 0),
+        meter(tr('Processor'), n.cpuUsed, n.cpuTotal, (u, tot) => tr("{0} of {1} cores busy", u.toFixed(1), fmtNum(tot))),
+        meter(tr('Memory'), n.memUsedGB, n.memTotalGB, (u, tot) => tr("{0} of {1} GB in use", u.toFixed(1), tot.toFixed(0)), n.memoryPressure),
+        meter(tr('Disk'), n.diskTotalGB - n.diskFreeGB, n.diskTotalGB, (u, tot) => tr("{0} of {1} GB used, {2} free", u.toFixed(0), tot.toFixed(0), (tot - u).toFixed(0)), n.diskPressure, n.diskFreeGB < 0),
       );
       card.append(meters);
       sec.append(card);
@@ -6353,26 +6361,26 @@ async function renderGardenPage(g) {
     if (rows.length) sec.append(helperUses(key, rows, m));
     main.append(sec);
   } else if (mo?.err) {
-    main.append(el('div', 'gv-note', `Couldn’t read how busy it is: ${mo.err}`));
+    main.append(el('div', 'gv-note', tr("Couldn’t read how busy it is: {0}", mo.err)));
   }
 
   // What is in it: counted here, listed on the helpers list.
-  const what = gpSection('What is in it');
+  const what = gpSection(tr('What is in it'));
   const counts = {};
   for (const r of rows) counts[r.kind] = (counts[r.kind] || 0) + 1;
   const line = el('div', 'gp-counts');
-  line.append(el('b', '', rows.length ? `${rows.length} helper${rows.length === 1 ? '' : 's'}` : 'No helpers here yet'));
+  line.append(el('b', '', rows.length ? tr("{0} {1}", rows.length, pl(rows.length, 'helper', 'helpers')) : tr('No helpers here yet')));
   for (const k of ['grow', 'wait', 'ask', 'seed', 'wake', 'rest', 'sleep', 'fail', 'done']) {
     if (!counts[k]) continue;
     const c = el('span', `gp-count k-${k}`);
-    c.append(glyph(k, 14), `${counts[k]} ${STATE[k].toLowerCase()}`);
+    c.append(glyph(k, 14), tr("{0} {1}", counts[k], STATE[k].toLowerCase()));
     line.append(c);
   }
   const acts = [];
   if (rows.length) {
-    const show = el('button', 'btn small', 'Show them');
+    const show = el('button', 'btn small', tr('Show them'));
     show.type = 'button';
-    show.title = `${gardenName(t)}’s helpers, on the helpers list`;
+    show.title = tr("{0}’s helpers, on the helpers list", gardenName(t));
     show.onclick = () => goToList(t);
     acts.push(show);
   }
@@ -6391,10 +6399,10 @@ async function renderGardenPage(g) {
 // its helper.
 function helperUses(key, rows, m) {
   const box = el('details', 'gp-uses');
-  box.append(el('summary', '', 'What each helper uses'));
+  box.append(el('summary', '', tr('What each helper uses')));
   const tbl = el('div', 'gp-helpers');
   const hd = el('div', 'gp-hrow gp-hhead');
-  hd.append(el('span'), el('span', '', 'Helper'), el('span', '', 'Processor'), el('span', '', 'Memory'), el('span', '', 'Workspace'));
+  hd.append(el('span'), el('span', '', tr('Helper')), el('span', '', tr('Processor')), el('span', '', tr('Memory')), el('span', '', tr('Workspace')));
   tbl.append(hd);
   for (const r of rows) {
     const u = m?.helpers?.[r.name];
@@ -6402,7 +6410,7 @@ function helperUses(key, rows, m) {
     line.type = 'button';
     line.onclick = () => openHelper(key, r.name);
     const nm = el('span', 'gp-hname');
-    const what = r.kind === 'seed' ? cap(r.stage || u?.stage || 'Starting') : r.kind === 'grow' ? (r.title || STATE.grow) : r.kind === 'wait' ? (r.title || '') : STATE[r.kind] + (r.title ? ` · ${r.title}` : '');
+    const what = r.kind === 'seed' ? cap(r.stage || u?.stage || tr('Starting')) : r.kind === 'grow' ? (r.title || STATE.grow) : r.kind === 'wait' ? (r.title || '') : STATE[r.kind] + (r.title ? tr(" · {0}", r.title) : '');
     nm.append(el('b', '', helperName(r.name)), el('span', '', what));
     line.append(glyph(r.kind, 18, { tile: true }), nm,
       el('span', 'gp-num', u ? fmtCores(u.cpu) : '—'),
@@ -6434,23 +6442,23 @@ function gpAbout(g, h, gs, rows) {
     facts.append(r);
   };
   // With no place known, the connection's own name says it (.tech).
-  fact('Where', g.where || el('span', 'tech', t.context));
-  fact('Safety', h ? sandboxFact(h.sandbox ? 'fact on' : 'fact', h.sandbox) : '—');
+  fact(tr('Where'), tr(g.where || '') || el('span', 'tech', t.context));
+  fact(tr('Safety'), h ? sandboxFact(h.sandbox ? 'fact on' : 'fact', h.sandbox) : '—');
   const mode = gs?.egress?.mode;
-  fact('Internet', EGRESS[mode] ? EGRESS[mode][0] : '—');
-  const v = (x) => `tiny ${x.replace(/^v/, '')}`;
+  fact(tr('Internet'), EGRESS[mode] ? EGRESS[mode][0] : '—');
+  const v = (x) => tr("tiny {0}", x.replace(/^v/, ''));
   const behind = h && (h.runtimeOutdated || (h.runtimeMissing || []).length);
-  fact('Runtime', !h ? '—' : behind ? `Update available${h.runtimeVersion ? ` (${v(h.runtimeVersion)})` : ''}` : h.runtimeVersion ? `Up to date: ${v(h.runtimeVersion)}` : 'Up to date');
-  fact('People', 'Only you');
+  fact(tr('Runtime'), !h ? '—' : behind ? tr("Update available{0}", h.runtimeVersion ? ` (${v(h.runtimeVersion)})` : '') : h.runtimeVersion ? tr("Up to date: {0}", v(h.runtimeVersion)) : tr('Up to date'));
+  fact(tr('People'), tr('Only you'));
   box.append(facts);
   if (g.local) {
     const working = rows.filter((r) => r.kind === 'grow' || r.kind === 'seed').length;
-    const b = el('button', 'btn small', 'Put to sleep');
+    const b = el('button', 'btn small', tr('Put to sleep'));
     b.type = 'button';
-    b.title = 'Stop this greenhouse’s computer on this Mac until you wake it';
+    b.title = tr('Stop this greenhouse’s computer on this Mac until you wake it');
     b.onclick = async () => {
-      if (working && !(await ask({ title: `Put ${gardenName(t)} to sleep?`, body: `Its computer stops, and ${working === 1 ? 'the helper' : `the ${working} helpers`} working now stop with it until you wake it.`, ok: 'Put to sleep', keep: 'Keep it awake' }))) return;
-      return run(`${gardenName(t)} is asleep`, async () => { await App.StopVM(t.context); await readGardens(); });
+      if (working && !(await ask({ title: tr("Put {0} to sleep?", gardenName(t)), body: tr("Its computer stops, and {0} working now stop with it until you wake it.", working === 1 ? tr('the helper') : tr("the {0} helpers", working)), ok: tr('Put to sleep'), keep: tr('Keep it awake') }))) return;
+      return run(tr("{0} is asleep", gardenName(t)), async () => { await App.StopVM(t.context); await readGardens(); });
     };
     box.append(gsRow(b));
   }
@@ -6470,9 +6478,9 @@ function gpSection(title) {
 const DISK_WARN_USED = 0.85;
 const diskLow = (n) => n.diskTotalGB > 0 && 1 - n.diskFreeGB / n.diskTotalGB > DISK_WARN_USED;
 function diskSay(n) {
-  if (n.diskPressure) return 'Out of disk: new helpers can’t start until space is freed. Clean up old containers on the greenhouse page.';
-  if (diskLow(n)) return 'Getting low: the greenhouse stops starting helpers below about 10% free. Clean up old containers on the greenhouse page.';
-  return 'Plenty of room. The greenhouse stops starting helpers only below about 10–15% free.';
+  if (n.diskPressure) return tr('Out of disk: new helpers can’t start until space is freed. Clean up old containers on the greenhouse page.');
+  if (diskLow(n)) return tr('Getting low: the greenhouse stops starting helpers below about 10% free. Clean up old containers on the greenhouse page.');
+  return tr('Plenty of room. The greenhouse stops starting helpers only below about 10–15% free.');
 }
 
 function meter(label, used, total, say, pressure = false, unknown = false) {
@@ -6484,13 +6492,13 @@ function meter(label, used, total, say, pressure = false, unknown = false) {
   const warnAt = label === 'Disk' ? DISK_WARN_USED : 0.75;
   const lvl = pressure || (label !== 'Disk' && frac > 0.9) ? ' bad' : frac > warnAt ? ' warn' : '';
   const top = el('div', 'meter-top');
-  top.append(el('b', '', label), el('span', '', ok ? say(used, total) : 'not reported'));
+  top.append(el('b', '', label), el('span', '', ok ? say(used, total) : tr('not reported')));
   const bar = el('div', 'meter-bar' + lvl);
   const fill = el('i');
   fill.style.width = `${Math.round(frac * 100)}%`;
   bar.append(fill);
   box.append(top, bar);
-  if (pressure) box.append(el('span', 'meter-warn', label === 'Disk' ? 'Out of disk: new helpers can’t start.' : 'Running out: helpers may be stopped.'));
+  if (pressure) box.append(el('span', 'meter-warn', label === 'Disk' ? tr('Out of disk: new helpers can’t start.') : tr('Running out: helpers may be stopped.')));
   return box;
 }
 
@@ -6499,11 +6507,11 @@ const fmtNum = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 function fmtCores(c) {
   if (c < 0) return '—';
   if (c < 0.02) return 'idle';
-  return `${c < 1 ? c.toFixed(2) : c.toFixed(1)} cores`;
+  return tr("{0} cores", c < 1 ? c.toFixed(2) : c.toFixed(1));
 }
 function fmtGB(g) {
   if (g < 0) return '—';
-  return g < 1 ? `${Math.round(g * 1024)} MB` : `${g.toFixed(1)} GB`;
+  return g < 1 ? tr("{0} MB", Math.round(g * 1024)) : tr("{0} GB", g.toFixed(1));
 }
 
 function openHelper(key, name) {
@@ -6543,14 +6551,14 @@ function dismissRefusal(t, r) {
 }
 
 const EGRESS = {
-  open: ['Anywhere', 'Helpers can reach any address on any port.'],
-  fenced: ['Web only', 'Helpers can reach websites (ports 80 and 443) and nothing else outside this greenhouse.'],
-  allowlist: ['Sites you allow', 'Helpers reach only the sites below. Everything else is refused and listed here for you to decide.'],
+  open: [tr('Anywhere'), tr('Helpers can reach any address on any port.')],
+  fenced: [tr('Web only'), tr('Helpers can reach websites (ports 80 and 443) and nothing else outside this greenhouse.')],
+  allowlist: [tr('Sites you allow'), tr('Helpers reach only the sites below. Everything else is refused and listed here for you to decide.')],
 };
 
 /* Garden settings: tabs on the garden's own page */
 
-const GARDEN_TABS = [['overview', 'Overview'], ['people', 'People'], ['assistants', 'Sign-ins'], ['internet', 'Internet'], ['advanced', 'Advanced']];
+const GARDEN_TABS = [['overview', tr('Overview')], ['people', tr('People')], ['assistants', tr('Sign-ins')], ['internet', tr('Internet')], ['advanced', tr('Advanced')]];
 // Each greenhouse-bar button's icon, left of its words (icons.js).
 const MODE_ICONS = { chat: 'bubble', changes: 'diff', files: 'folder', terminal: 'terminal', shell: 'terminal', monitor: 'pulse' };
 const BAR_ICONS = { helpers: 'sprout', requests: 'bubbles', overview: 'grid', people: 'people', assistants: 'key', internet: 'globe', advanced: 'sliders' };
@@ -6600,7 +6608,7 @@ for (const [id, label] of GARDEN_TABS) {
     state.gardenTab = id;
     renderGhBar();
     gpPending = null; // a page held for the press belongs to the old tab
-    $('#gp .gp-body')?.replaceChildren(pageLoading('Loading…'));
+    $('#gp .gp-body')?.replaceChildren(pageLoading(tr('Loading…')));
     return renderGardens();
   };
   $('#gh-tabs').append(b);
@@ -6627,26 +6635,26 @@ function runtimeSection(t, h) {
   const run = runtimeRuns[key];
   const sec = el('section', 'gp-sec gs-sec');
   sec.append(sectionHead('Greenhouse runtime'));
-  const v = (x) => `tiny ${x.replace(/^v/, '')}`;
-  const have = h.runtimeVersion ? v(h.runtimeVersion) : 'an earlier tiny';
-  const latest = h.runtimeLatest ? v(h.runtimeLatest) : 'this app’s copy';
+  const v = (x) => tr("tiny {0}", x.replace(/^v/, ''));
+  const have = h.runtimeVersion ? v(h.runtimeVersion) : tr('an earlier tiny');
+  const latest = h.runtimeLatest ? v(h.runtimeLatest) : tr('this app’s copy');
   const behind = h.runtimeOutdated || (h.runtimeMissing || []).length;
   if (run?.busy) {
     const w = el('div', 'signin-wait');
-    w.append(el('span', 'spinner', ''), el('p', '', `Updating to ${latest}: session definitions, admission policies, roles and add-ons. This takes a few seconds.`));
+    w.append(el('span', 'spinner', ''), el('p', '', tr("Updating to {0}: session definitions, admission policies, roles and add-ons. This takes a few seconds.", latest)));
     sec.append(w);
-    const b = gsBtn('Updating…', null);
+    const b = gsBtn(tr('Updating…'), null);
     b.disabled = true;
     sec.append(gsRow(b));
     return sec;
   }
-  if (run?.error) sec.append(el('p', 'hint warn', `The last update stopped: ${run.error}`));
-  else if (run?.at && !behind) sec.append(el('p', '', `Updated at ${clock(run.at)}: this greenhouse now runs ${h.runtimeVersion ? have : latest}.`));
+  if (run?.error) sec.append(el('p', 'hint warn', tr("The last update stopped: {0}", run.error)));
+  else if (run?.at && !behind) sec.append(el('p', '', tr("Updated at {0}: this greenhouse now runs {1}.", clock(run.at), h.runtimeVersion ? have : latest)));
   else sec.append(el('p', '', behind
-    ? `Set up by ${have}. This app carries ${latest}, with newer rules for helpers.`
-    : h.runtimeVersion ? `Up to date: set up by ${have}.` : 'Up to date.'));
-  sec.append(el('p', 'hint', 'Updating keeps your settings and helpers. Running helpers pick up changes when they restart.'));
-  sec.append(gsRow(gsBtn(behind || run?.error ? 'Update runtime' : 'Reinstall runtime', () => updateRuntime(t),
+    ? tr("Set up by {0}. This app carries {1}, with newer rules for helpers.", have, latest)
+    : h.runtimeVersion ? tr("Up to date: set up by {0}.", have) : tr('Up to date.')));
+  sec.append(el('p', 'hint', tr('Updating keeps your settings and helpers. Running helpers pick up changes when they restart.')));
+  sec.append(gsRow(gsBtn(behind || run?.error ? tr('Update runtime') : tr('Reinstall runtime'), () => updateRuntime(t),
     behind || run?.error ? 'btn small primary' : 'btn small')));
   return sec;
 }
@@ -6659,7 +6667,7 @@ async function updateRuntime(t) {
   try {
     await App.UpgradeRuntime(t);
     runtimeRuns[key] = { at: Date.now() };
-    toast('Runtime updated');
+    toast(tr('Runtime updated'));
   } catch (e) {
     runtimeRuns[key] = { at: Date.now(), error: friendly(e) };
     toast(friendly(e), true);
@@ -6684,17 +6692,17 @@ const allowedBy = (hosts, h) => (hosts || []).some((x) => x === h || (x.startsWi
 const ASSIST = {
   claude: {
     hosts: ['api.anthropic.com'],
-    key: { label: 'Claude API key', ph: 'sk-ant-…', save: (t, v) => App.SignIn(t, v), link: ['Create one in the Claude Console', 'https://console.anthropic.com/settings/keys'], note: 'Billed per use. A token from claude setup-token works here too.' },
+    key: { label: tr('Claude API key'), ph: tr('sk-ant-…'), save: (t, v) => App.SignIn(t, v), link: [tr('Create one in the Claude Console'), 'https://console.anthropic.com/settings/keys'], note: tr('Billed per use. A token from claude setup-token works here too.') },
   },
   codex: {
     hosts: ['api.openai.com', 'chatgpt.com'],
-    key: { label: 'OpenAI API key', ph: 'sk-…', save: (t, v) => App.CodexSignInKey(t, v), link: ['Create one at platform.openai.com', 'https://platform.openai.com/api-keys'], note: 'Billed to your OpenAI account per use.' },
+    key: { label: tr('OpenAI API key'), ph: tr('sk-…'), save: (t, v) => App.CodexSignInKey(t, v), link: [tr('Create one at platform.openai.com'), 'https://platform.openai.com/api-keys'], note: tr('Billed to your OpenAI account per use.') },
     mac: (t) => App.CodexUseMacLogin(t),
     signOut: (t) => App.CodexSignOut(t),
   },
   gemini: {
     hosts: ['generativelanguage.googleapis.com', 'cloudcode-pa.googleapis.com', 'oauth2.googleapis.com'],
-    key: { label: 'Gemini API key', ph: 'Paste the key', save: (t, v) => App.GeminiSignInKey(t, v), link: ['Create one in Google AI Studio', 'https://aistudio.google.com/apikey'], note: 'Free tier limits apply, then billed per use.' },
+    key: { label: tr('Gemini API key'), ph: tr('Paste the key'), save: (t, v) => App.GeminiSignInKey(t, v), link: [tr('Create one in Google AI Studio'), 'https://aistudio.google.com/apikey'], note: tr('Free tier limits apply, then billed per use.') },
     mac: (t) => App.GeminiUseMacLogin(t),
     signOut: (t) => App.GeminiSignOut(t),
   },
@@ -6731,7 +6739,7 @@ async function signInHere(t, agent) {
     await App.AgentSignIn(t, agent);
     off();
     delete assistUI[uiKey(t, agent)];
-    toast(`${SIGN_IN[agent].name} helpers in ${gardenName(t)} sign in with ${SIGN_IN[agent].account}`);
+    toast(tr("{0} helpers in {1} sign in with {2}", SIGN_IN[agent].name, gardenName(t), SIGN_IN[agent].account));
     await rereadSettings(t);
   } catch (e) {
     off();
@@ -6746,16 +6754,16 @@ async function signInHere(t, agent) {
 function assistStatus(agent, gs) {
   if (agent === 'claude') {
     const m = gs.model || {};
-    if (m.mode === 'gateway') return { on: true, how: 'With your key, kept out of helpers' };
-    if (m.mode === 'federation') return { on: true, how: 'Through Claude Console federation', locked: true };
+    if (m.mode === 'gateway') return { on: true, how: tr('With your key, kept out of helpers') };
+    if (m.mode === 'federation') return { on: true, how: tr('Through Claude Console federation'), locked: true };
     if (m.mode === 'none') return { on: false };
-    return { on: true, how: m.stored === 'apikey' ? 'With a Claude API key' : 'With your Claude subscription', removable: true };
+    return { on: true, how: m.stored === 'apikey' ? tr('With a Claude API key') : tr('With your Claude subscription'), removable: true };
   }
   const kind = gs[agent]?.kind || '';
   if (!kind) return { on: false };
-  if (agent === 'gemini' && gs.gemini?.gateway) return { on: true, how: 'With a Gemini API key, kept out of helpers', removable: true };
-  const account = agent === 'codex' ? 'With your ChatGPT account' : 'With your Google account';
-  return { on: true, how: kind === 'apikey' ? `With ${agent === 'codex' ? 'an OpenAI' : 'a Gemini'} API key` : account, removable: true };
+  if (agent === 'gemini' && gs.gemini?.gateway) return { on: true, how: tr('With a Gemini API key, kept out of helpers'), removable: true };
+  const account = agent === 'codex' ? tr('With your ChatGPT account') : tr('With your Google account');
+  return { on: true, how: kind === 'apikey' ? tr("With {0} API key", agent === 'codex' ? tr('an OpenAI') : tr('a Gemini')) : account, removable: true };
 }
 
 function assistCard(t, agent, gs, mac) {
@@ -6767,11 +6775,11 @@ function assistCard(t, agent, gs, mac) {
   card.dataset.agent = agent;
   card.setAttribute('aria-label', a.name);
   const head = el('div', 'as-head');
-  head.append(el('h3', '', a.name), el('span', 'as-state', st.on ? 'Signed in' : 'Not signed in'));
+  head.append(el('h3', '', a.name), el('span', 'as-state', st.on ? tr('Signed in') : tr('Not signed in')));
   // Gemini: Google ended free Google-account sign-in for Gemini CLI in
   // June 2026, so a key leads; Google sign-in is for Code Assist plans.
   const keyFirst = agent === 'gemini';
-  const idle = keyFirst ? 'Add a Gemini API key from Google AI Studio to use Gemini here.' : `Sign in with your ${a.account} account to use ${a.name} here.`;
+  const idle = keyFirst ? tr('Add a Gemini API key from Google AI Studio to use Gemini here.') : tr("Sign in with your {0} account to use {1} here.", a.account, a.name);
   card.append(head, el('p', 'as-how', st.on ? st.how : idle));
 
   const eg = gs.egress || {};
@@ -6780,28 +6788,28 @@ function assistCard(t, agent, gs, mac) {
   const missing = eg.mode === 'allowlist' ? hosts.filter((h) => !allowedBy(eg.hosts, h)) : [];
   if (st.on && missing.length && !ui) {
     const w = el('div', 'as-warn');
-    const say = el('span', '', missing.length === 1 ? `Needs ${missing[0]}, which this greenhouse doesn’t allow yet.` : `Needs ${missing.length} sites this greenhouse doesn’t allow yet.`);
+    const say = el('span', '', missing.length === 1 ? tr("Needs {0}, which this greenhouse doesn’t allow yet.", missing[0]) : tr("Needs {0} sites this greenhouse doesn’t allow yet.", missing.length));
     say.title = missing.join('\n');
-    w.append(say, gsBtn(missing.length === 1 ? 'Allow it' : 'Allow them', gsAct(t, async () => { for (const h of missing) await App.AllowSite(t, h); }, 'Allowed: live in a minute or two')));
+    w.append(say, gsBtn(missing.length === 1 ? tr('Allow it') : tr('Allow them'), gsAct(t, async () => { for (const h of missing) await App.AllowSite(t, h); }, tr('Allowed: live in a minute or two'))));
     card.append(w);
   }
 
   if (ui?.mode === 'signing') {
     const w = el('div', 'signin-wait');
-    const say = { waiting: 'Finish signing in in your browser. This carries on by itself.', downloading: `${gardenName(t)} is downloading the assistant first (about 1 GB, once). The sign-in page opens right after.` }[ui.step] || `Getting a sign-in page from ${gardenName(t)}…`;
+    const say = { waiting: tr('Finish signing in in your browser. This carries on by itself.'), downloading: tr("{0} is downloading the assistant first (about 1 GB, once). The sign-in page opens right after.", gardenName(t)) }[ui.step] || tr("Getting a sign-in page from {0}…", gardenName(t));
     w.append(el('span', 'spinner', ''), el('p', '', say));
-    card.append(w, el('p', 'hint', `Your password goes only to ${a.vendor}. The sign-in stays in this greenhouse, not on this Mac.`),
-      gsRow(gsBtn('Cancel', () => App.AgentSignInCancel())));
+    card.append(w, el('p', 'hint', tr("Your password goes only to {0}. The sign-in stays in this greenhouse, not on this Mac.", a.vendor)),
+      gsRow(gsBtn(tr('Cancel'), () => App.AgentSignInCancel())));
     return card;
   }
   if (ui?.mode === 'allow') {
     const need = signInNeeds(ui.hosts);
-    card.append(el('p', '', 'Signing in needs these sites, which this greenhouse doesn’t allow yet:'), ...need.els,
-      need.wide ? '' : el('p', 'hint', `${a.name} helpers need them too. The change takes about a minute to reach the greenhouse.`),
-      gsRow(need.wide ? null : gsBtn('Allow and sign in', async () => {
+    card.append(el('p', '', tr('Signing in needs these sites, which this greenhouse doesn’t allow yet:')), ...need.els,
+      need.wide ? '' : el('p', 'hint', tr("{0} helpers need them too. The change takes about a minute to reach the greenhouse.", a.name)),
+      gsRow(need.wide ? null : gsBtn(tr('Allow and sign in'), async () => {
         try { for (const h of ui.hosts) await App.AllowSite(t, h); } catch (e) { toast(friendly(e), true); return; }
         signInHere(t, agent);
-      }, 'btn small primary'), gsBtn('Cancel', () => setAssistUI(t, agent, null))));
+      }, 'btn small primary'), gsBtn(tr('Cancel'), () => setAssistUI(t, agent, null))));
     return card;
   }
   if (ui?.mode === 'key') {
@@ -6809,7 +6817,7 @@ function assistCard(t, agent, gs, mac) {
     const inp = el('input');
     Object.assign(inp, { type: 'password', placeholder: spec.key.ph, autocomplete: 'off', spellcheck: false });
     inp.setAttribute('aria-label', spec.key.label);
-    const save = el('button', 'btn small primary', 'Use this key');
+    const save = el('button', 'btn small primary', tr('Use this key'));
     save.type = 'submit';
     const line = el('div', 'gs-add');
     line.append(inp, save);
@@ -6818,13 +6826,13 @@ function assistCard(t, agent, gs, mac) {
     link.onclick = () => BrowserOpenURL(spec.key.link[1]);
     const hint = el('p', 'hint');
     hint.append(link, '. ', spec.key.note);
-    form.append(el('b', '', spec.key.label), line, hint, gsRow(gsBtn('Cancel', () => setAssistUI(t, agent, null))));
+    form.append(el('b', '', spec.key.label), line, hint, gsRow(gsBtn(tr('Cancel'), () => setAssistUI(t, agent, null))));
     form.onsubmit = async (e) => {
       e.preventDefault();
       save.disabled = true;
       try { await spec.key.save(t, inp.value); } catch (err) { toast(friendly(err), true); save.disabled = false; return; }
       delete assistUI[uiKey(t, agent)];
-      toast(`${a.name} helpers in ${gardenName(t)} sign in with the key`);
+      toast(tr("{0} helpers in {1} sign in with the key", a.name, gardenName(t)));
       await rereadSettings(t);
     };
     card.append(form);
@@ -6833,21 +6841,21 @@ function assistCard(t, agent, gs, mac) {
   }
 
   if (st.locked) {
-    card.append(el('p', 'hint', 'Change this under Advanced.'));
+    card.append(el('p', 'hint', tr('Change this under Advanced.')));
     return card;
   }
-  const signIn = st.on ? 'Switch account' : `Sign in with ${a.account}`;
+  const signIn = st.on ? tr('Switch account') : tr("Sign in with {0}", a.account);
   const main = keyFirst
-    ? gsBtn(st.on ? 'Use another key' : 'Use an API key', () => setAssistUI(t, agent, { mode: 'key' }), st.on ? 'btn small' : 'btn small primary')
+    ? gsBtn(st.on ? tr('Use another key') : tr('Use an API key'), () => setAssistUI(t, agent, { mode: 'key' }), st.on ? 'btn small' : 'btn small primary')
     : gsBtn(signIn, () => signInHere(t, agent), st.on ? 'btn small' : 'btn small primary');
   // Signed in with a key, Google sign-in is no longer the next step.
   const useKey = keyFirst
-    ? (st.on && gs.gemini?.kind === 'apikey' ? null : gsBtn(`${signIn} (Code Assist plans only)`, () => signInHere(t, agent), 'linkish'))
-    : gsBtn('Use an API key', () => setAssistUI(t, agent, { mode: 'key' }), 'linkish');
-  const useMac = spec.mac && mac?.[agent] && !st.on ? gsBtn(`Use this Mac’s ${a.account} login`, gsAct(t, () => spec.mac(t), `${a.name} helpers in ${gardenName(t)} sign in with ${a.account}`), 'linkish') : null;
-  const out = st.removable ? gsBtn('Sign out', async () => {
-    if (!(await ask({ title: `Sign ${a.name} out of ${gardenName(t)}?`, body: `New ${a.name} helpers can’t sign in until you sign in again. Helpers already running keep working.`, ok: 'Sign out', keep: 'Keep' }))) return;
-    await gsAct(t, () => (spec.signOut ? spec.signOut(t) : App.ClaudeSignOut(t)), `${a.name} signed out`)();
+    ? (st.on && gs.gemini?.kind === 'apikey' ? null : gsBtn(tr("{0} (Code Assist plans only)", signIn), () => signInHere(t, agent), 'linkish'))
+    : gsBtn(tr('Use an API key'), () => setAssistUI(t, agent, { mode: 'key' }), 'linkish');
+  const useMac = spec.mac && mac?.[agent] && !st.on ? gsBtn(tr("Use this Mac’s {0} login", a.account), gsAct(t, () => spec.mac(t), tr("{0} helpers in {1} sign in with {2}", a.name, gardenName(t), a.account)), 'linkish') : null;
+  const out = st.removable ? gsBtn(tr('Sign out'), async () => {
+    if (!(await ask({ title: tr("Sign {0} out of {1}?", a.name, gardenName(t)), body: tr("New {0} helpers can’t sign in until you sign in again. Helpers already running keep working.", a.name), ok: tr('Sign out'), keep: tr('Keep') }))) return;
+    await gsAct(t, () => (spec.signOut ? spec.signOut(t) : App.ClaudeSignOut(t)), tr("{0} signed out", a.name))();
   }, 'linkish danger-text') : null;
   if (useKey || useMac) card.append(gsRow(main), gsRow(useKey, useMac, out));
   else card.append(gsRow(main, out));
@@ -6862,24 +6870,24 @@ function accountsEl(t, gs) {
   const m = gs.model || {};
   const eg = gs.egress || {};
   const box = el('div', 'as-accounts');
-  box.append(el('b', '', 'Accounts'));
+  box.append(el('b', '', tr('Accounts')));
   const ui = assistUI[uiKey(t, 'claude-account')];
   if (m.mode !== 'gateway') {
-    box.append(el('p', 'hint', 'Add another Claude account and helpers carry on with it when this one reaches its usage limit. That needs the key kept out of helpers, so the greenhouse’s site filter can switch keys without restarting them.'));
-    const go = gsBtn('Keep the key out of helpers', gsAct(t, () => App.SetGateway(t, true), 'Key moved: now add another account'));
-    if (eg.mode !== 'allowlist') { go.disabled = true; box.append(el('p', 'hint', 'First set Internet to “Sites you allow”: the filter is where the keys live.')); }
+    box.append(el('p', 'hint', tr('Add another Claude account and helpers carry on with it when this one reaches its usage limit. That needs the key kept out of helpers, so the greenhouse’s site filter can switch keys without restarting them.')));
+    const go = gsBtn(tr('Keep the key out of helpers'), gsAct(t, () => App.SetGateway(t, true), tr('Key moved: now add another account')));
+    if (eg.mode !== 'allowlist') { go.disabled = true; box.append(el('p', 'hint', tr('First set Internet to “Sites you allow”: the filter is where the keys live.'))); }
     box.append(gsRow(go));
     return box;
   }
   const list = el('ul', 'acct-list');
   for (const a of m.accounts || []) {
     const li = el('li', '');
-    li.append(el('span', 'acct-name', a.main ? 'Main account' : a.label));
-    li.append(el('span', 'acct-kind', a.kind === 'apikey' ? 'API key' : 'Subscription'));
+    li.append(el('span', 'acct-name', a.main ? tr('Main account') : a.label));
+    li.append(el('span', 'acct-kind', a.kind === 'apikey' ? tr('API key') : tr('Subscription')));
     if (!a.main) {
-      li.append(gsBtn('Remove', async () => {
-        if (!(await ask({ title: `Remove the account “${a.label}”?`, body: 'Helpers stop switching to it. The other accounts stay.', ok: 'Remove', keep: 'Keep' }))) return;
-        await gsAct(t, () => App.RemoveClaudeAccount(t, a.label), `Account ${a.label} removed`)();
+      li.append(gsBtn(tr('Remove'), async () => {
+        if (!(await ask({ title: tr("Remove the account “{0}”?", a.label), body: tr('Helpers stop switching to it. The other accounts stay.'), ok: tr('Remove'), keep: tr('Keep') }))) return;
+        await gsAct(t, () => App.RemoveClaudeAccount(t, a.label), tr("Account {0} removed", a.label))();
       }, 'linkish danger-text'));
     }
     list.append(li);
@@ -6887,44 +6895,44 @@ function accountsEl(t, gs) {
   box.append(list);
   const extra = (m.accounts || []).length > 1;
   box.append(el('p', 'hint', extra
-    ? 'Helpers use the accounts in this order. When one reaches its usage limit they carry on with the next, and it comes back first once its limit resets. Nobody restarts.'
-    : 'Add another account and helpers carry on with it when the main one reaches its usage limit, without restarting.'));
+    ? tr('Helpers use the accounts in this order. When one reaches its usage limit they carry on with the next, and it comes back first once its limit resets. Nobody restarts.')
+    : tr('Add another account and helpers carry on with it when the main one reaches its usage limit, without restarting.')));
   if (ui?.mode === 'signing') {
     const w = el('div', 'signin-wait');
-    w.append(el('span', 'spinner', ''), el('p', '', `Sign in to the other Claude account in your browser; if it’s signed in to this one, log out there first. This carries on by itself.`));
-    box.append(w, gsRow(gsBtn('Cancel', () => App.AgentSignInCancel())));
+    w.append(el('span', 'spinner', ''), el('p', '', tr("Sign in to the other Claude account in your browser; if it’s signed in to this one, log out there first. This carries on by itself.")));
+    box.append(w, gsRow(gsBtn(tr('Cancel'), () => App.AgentSignInCancel())));
     return box;
   }
   if (ui?.mode === 'add') {
     const form = el('form', 'as-key');
     const name = el('input');
     Object.assign(name, { name: 'label', placeholder: 'work', autocomplete: 'off', spellcheck: false, required: true, pattern: '[a-z0-9][a-z0-9-]{0,31}', maxLength: 32 });
-    name.setAttribute('aria-label', 'Account name');
+    name.setAttribute('aria-label', tr('Account name'));
     const tok = el('input');
-    Object.assign(tok, { name: 'token', type: 'password', placeholder: m.kind === 'apikey' ? 'sk-ant-api…' : 'sk-ant-oat… (from claude setup-token)', autocomplete: 'off', spellcheck: false });
-    tok.setAttribute('aria-label', m.kind === 'apikey' ? 'API key' : 'Subscription token');
-    const paste = el('button', 'btn small primary', 'Add');
+    Object.assign(tok, { name: 'token', type: 'password', placeholder: m.kind === 'apikey' ? tr('sk-ant-api…') : tr('sk-ant-oat… (from claude setup-token)'), autocomplete: 'off', spellcheck: false });
+    tok.setAttribute('aria-label', m.kind === 'apikey' ? tr('API key') : tr('Subscription token'));
+    const paste = el('button', 'btn small primary', tr('Add'));
     paste.type = 'submit';
-    const browser = m.kind === 'apikey' ? null : gsBtn('Sign in in the browser instead', async () => {
+    const browser = m.kind === 'apikey' ? null : gsBtn(tr('Sign in in the browser instead'), async () => {
       if (!name.reportValidity()) return;
       const label = name.value;
       setAssistUI(t, 'claude-account', { mode: 'signing', label });
       try {
         await App.AgentSignInAccount(t, label);
-        toast(`Account ${label} added`);
+        toast(tr("Account {0} added", label));
       } catch (e) { if (!/cancelled/.test(String(e?.message || e))) toast(friendly(e), true); }
       setAssistUI(t, 'claude-account', null);
       await rereadSettings(t);
     }, 'linkish');
-    form.append(el('label', 'acct-field', 'Name'), name, el('label', 'acct-field', m.kind === 'apikey' ? 'API key' : 'Subscription token'), tok,
-      el('p', 'hint', m.kind === 'apikey' ? 'Another Claude API key, from a different Console organization or workspace.' : 'Run claude setup-token signed in to the other account, and paste what it prints. Or sign in in the browser.'),
-      gsRow(paste, browser, gsBtn('Cancel', () => setAssistUI(t, 'claude-account', null), 'linkish')));
+    form.append(el('label', 'acct-field', tr('Name')), name, el('label', 'acct-field', m.kind === 'apikey' ? tr('API key') : tr('Subscription token')), tok,
+      el('p', 'hint', m.kind === 'apikey' ? tr('Another Claude API key, from a different Console organization or workspace.') : tr('Run claude setup-token signed in to the other account, and paste what it prints. Or sign in in the browser.')),
+      gsRow(paste, browser, gsBtn(tr('Cancel'), () => setAssistUI(t, 'claude-account', null), 'linkish')));
     form.onsubmit = async (e) => {
       e.preventDefault();
       if (!tok.value.trim()) { tok.focus(); return; }
       paste.disabled = true;
       try { await App.AddClaudeAccount(t, name.value, tok.value); } catch (err) { toast(friendly(err), true); paste.disabled = false; return; }
-      toast(`Account ${name.value} added`);
+      toast(tr("Account {0} added", name.value));
       setAssistUI(t, 'claude-account', null);
       await rereadSettings(t);
     };
@@ -6934,13 +6942,13 @@ function accountsEl(t, gs) {
     setTimeout(() => { if (!form.contains(document.activeElement)) name.focus(); }, 0);
     return box;
   }
-  box.append(gsRow(gsBtn('Add an account', () => setAssistUI(t, 'claude-account', { mode: 'add' }))));
+  box.append(gsRow(gsBtn(tr('Add an account'), () => setAssistUI(t, 'claude-account', { mode: 'add' }))));
   return box;
 }
 
 function assistantsTab(t, gs, mac) {
   const sec = el('section', 'gp-sec');
-  sec.append(el('p', 'gp-lead', 'Each assistant signs in with your own account. The sign-in stays in this greenhouse; helpers use it while they work.'));
+  sec.append(el('p', 'gp-lead', tr('Each assistant signs in with your own account. The sign-in stays in this greenhouse; helpers use it while they work.')));
   const grid = el('div', 'as-grid');
   grid.append(...['claude', 'codex', 'gemini'].map((a) => assistCard(t, a, gs, mac)));
   sec.append(grid);
@@ -6959,65 +6967,65 @@ function egressSection(t, gs) {
   net.append(sectionHead('What helpers may reach'));
   const seg = el('div', 'seg');
   seg.setAttribute('role', 'group');
-  seg.setAttribute('aria-label', 'What helpers may reach');
+  seg.setAttribute('aria-label', tr('What helpers may reach'));
   for (const [mode, [label]] of Object.entries(EGRESS)) {
     const b = el('button', '', label);
     b.type = 'button';
     b.setAttribute('aria-pressed', String(eg.mode === mode));
     b.onclick = async () => {
       if (eg.mode === mode) return;
-      if (mode === 'open' && !(await ask({ title: 'Let helpers reach anything?', body: 'Helpers could connect to any address on any port, including services on your own network.', ok: 'Allow everything', keep: 'Cancel' }))) return;
+      if (mode === 'open' && !(await ask({ title: tr('Let helpers reach anything?'), body: tr('Helpers could connect to any address on any port, including services on your own network.'), ok: tr('Allow everything'), keep: tr('Cancel') }))) return;
       b.disabled = true;
-      await gsAct(t, () => App.SetEgressMode(t, mode), `${gardenName(t)}: ${label.toLowerCase()}`)();
+      await gsAct(t, () => App.SetEgressMode(t, mode), tr("{0}: {1}", gardenName(t), label.toLowerCase()))();
     };
     seg.append(b);
   }
   net.append(seg, el('p', 'hint', EGRESS[eg.mode]?.[1] || ''));
-  if (/NOT ENFORCED/.test(eg.enforced || '')) net.append(el('p', 'hint bad', 'This computer’s network doesn’t enforce the limit, so helpers aren’t actually held to it.'));
+  if (/NOT ENFORCED/.test(eg.enforced || '')) net.append(el('p', 'hint bad', tr('This computer’s network doesn’t enforce the limit, so helpers aren’t actually held to it.')));
   if (eg.mode !== 'allowlist') return net;
-  if (eg.proxy && eg.proxy !== 'running') net.append(el('p', 'hint warn', eg.proxy === 'starting' ? 'The filter is starting: helpers can reach nothing until it’s up.' : `The filter isn’t running: ${eg.proxy}`));
+  if (eg.proxy && eg.proxy !== 'running') net.append(el('p', 'hint warn', eg.proxy === 'starting' ? tr('The filter is starting: helpers can reach nothing until it’s up.') : tr("The filter isn’t running: {0}", eg.proxy)));
   const cols = el('div', 'gs-cols');
   const left = el('div', 'gs-col');
   left.append(sectionHead('Allowed sites', 'h3'));
   const add = el('form', 'gs-add');
   const inp = el('input');
-  Object.assign(inp, { placeholder: 'example.com, or .example.com for its subdomains', spellcheck: false, autocomplete: 'off' });
+  Object.assign(inp, { placeholder: tr('example.com, or .example.com for its subdomains'), spellcheck: false, autocomplete: 'off' });
   inp.setAttribute('autocapitalize', 'off');
-  inp.setAttribute('aria-label', 'Site to allow');
-  add.append(inp, gsBtn('Allow', null));
+  inp.setAttribute('aria-label', tr('Site to allow'));
+  add.append(inp, gsBtn(tr('Allow'), null));
   add.lastChild.type = 'submit';
-  add.onsubmit = (e) => { e.preventDefault(); const h = inp.value.trim(); if (h) return gsAct(t, () => App.AllowHost(t, h), `${h} allowed: helpers can reach it within a minute or two`)(); };
+  add.onsubmit = (e) => { e.preventDefault(); const h = inp.value.trim(); if (h) return gsAct(t, () => App.AllowHost(t, h), tr("{0} allowed: helpers can reach it within a minute or two", h))(); };
   const list = el('ul', 'gs-hosts');
   for (const h of eg.hosts || []) {
     const li = el('li');
     const x = el('button', 'icon-btn', '');
-    x.title = `Remove ${h}`;
-    x.setAttribute('aria-label', `Remove ${h}`);
+    x.title = tr("Remove {0}", h);
+    x.setAttribute('aria-label', tr("Remove {0}", h));
     x.innerHTML = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-    x.onclick = gsAct(t, () => App.RemoveHost(t, h), `${h} removed`);
+    x.onclick = gsAct(t, () => App.RemoveHost(t, h), tr("{0} removed", h));
     li.append(el('span', '', h), x);
     list.append(li);
   }
-  if (!(eg.hosts || []).length) list.append(el('li', 'hint', 'Nothing allowed yet.'));
+  if (!(eg.hosts || []).length) list.append(el('li', 'hint', tr('Nothing allowed yet.')));
   left.append(add, list);
   const right = el('div', 'gs-col');
   right.append(sectionHead('Turned away lately', 'h3'));
   const refused = (gs.refused || []).filter((r) => !dismissedRefusal(t, r));
-  if (!refused.length) right.append(el('p', 'hint', 'Nothing turned away lately.'));
+  if (!refused.length) right.append(el('p', 'hint', tr('Nothing turned away lately.')));
   else {
     const rl = el('ul', 'gs-refused');
     for (const r of refused.slice(0, 20)) {
       const li = el('li');
       const what = el('div');
       const plain = plainHost(r.host);
-      what.append(el('b', plain ? '' : 'tech', r.host), el('span', 'hint', `${r.count}× · last ${clock(r.last)}${r.lookup ? ' · looked up, not connected: allowing it may not help' : ''}`));
+      what.append(el('b', plain ? '' : 'tech', r.host), el('span', 'hint', tr("{0}× · last {1}{2}", r.count, clock(r.last), r.lookup ? tr(' · looked up, not connected: allowing it may not help') : '')));
       if (!plain) what.append(el('span', 'hint not-plain', NOT_PLAIN));
-      const no = gsBtn('Dismiss', () => { dismissRefusal(t, r); toast(`${r.host} dismissed: it comes back only if a helper is turned away from it again`); renderGardens(); }, 'btn small ghost');
-      no.title = 'Keep it blocked and take it off this list';
-      li.append(what, plain ? gsRow(gsBtn('Allow', gsAct(t, () => App.AllowSite(t, r.host), `${r.host} allowed`)), no) : gsRow(no));
+      const no = gsBtn(tr('Dismiss'), () => { dismissRefusal(t, r); toast(tr("{0} dismissed: it comes back only if a helper is turned away from it again", r.host)); renderGardens(); }, 'btn small ghost');
+      no.title = tr('Keep it blocked and take it off this list');
+      li.append(what, plain ? gsRow(gsBtn(tr('Allow'), gsAct(t, () => App.AllowSite(t, r.host), tr("{0} allowed", r.host))), no) : gsRow(no));
       rl.append(li);
     }
-    right.append(rl, el('p', 'hint', 'A helper asking for a site nobody expected is worth a look before you allow it.'));
+    right.append(rl, el('p', 'hint', tr('A helper asking for a site nobody expected is worth a look before you allow it.')));
   }
   cols.append(left, right);
   net.append(cols);
@@ -7030,73 +7038,73 @@ function advancedTab(t, gs, h, g, f) {
   const box = el('div', 'gp-adv');
   const nm = el('section', 'gp-sec gs-sec');
   nm.append(sectionHead('Name'), el('p', '', gardenName(t) === title(t.name)
-    ? `Shown as ${gardenName(t)}, its own name. You can give it one of yours; only this app on this Mac shows it.`
-    : `Shown as ${gardenName(t)}, your name for it. Its own name, which tiny in the terminal uses, is ${t.name}.`),
-  gsRow(gsBtn('Rename…', () => renameGarden(t))));
+    ? tr("Shown as {0}, its own name. You can give it one of yours; only this app on this Mac shows it.", gardenName(t))
+    : tr("Shown as {0}, your name for it. Its own name, which tiny in the terminal uses, is {1}.", gardenName(t), t.name)),
+  gsRow(gsBtn(tr('Rename…'), () => renameGarden(t))));
   box.append(nm);
   if (h) {
     const sb = el('section', 'gp-sec gs-sec');
     sb.append(sectionHead('Sandbox'));
     if (h.sandbox) {
-      sb.append(el('p', '', 'On. New helpers run under gVisor, a separate kernel between them and this machine: a helper that breaks out of its container still can’t reach the machine itself.'),
-        gsRow(gsBtn('Turn off', async () => {
-          if (!(await ask({ title: 'Turn the sandbox off?', body: 'New helpers would share this machine’s kernel. They stay confined to their containers, but a container escape would reach the machine. Helpers already running keep their sandbox until they restart.', ok: 'Turn off', keep: 'Keep it on' }))) return;
-          await gsAct(t, () => App.SetSandbox(t, false), 'Sandbox off for new helpers')();
+      sb.append(el('p', '', tr('On. New helpers run under gVisor, a separate kernel between them and this machine: a helper that breaks out of its container still can’t reach the machine itself.')),
+        gsRow(gsBtn(tr('Turn off'), async () => {
+          if (!(await ask({ title: tr('Turn the sandbox off?'), body: tr('New helpers would share this machine’s kernel. They stay confined to their containers, but a container escape would reach the machine. Helpers already running keep their sandbox until they restart.'), ok: tr('Turn off'), keep: tr('Keep it on') }))) return;
+          await gsAct(t, () => App.SetSandbox(t, false), tr('Sandbox off for new helpers'))();
         })));
     } else if (h.sandboxAvailable) {
-      sb.append(el('p', '', 'Off. Helpers run in ordinary containers: confined, but sharing this machine’s kernel. gVisor is installed here, so new helpers can run sealed off. Some tools run a little slower.'),
-        gsRow(gsBtn('Turn on', gsAct(t, () => App.SetSandbox(t, true), 'Sandbox on: new helpers run sealed off'), 'btn small primary')));
+      sb.append(el('p', '', tr('Off. Helpers run in ordinary containers: confined, but sharing this machine’s kernel. gVisor is installed here, so new helpers can run sealed off. Some tools run a little slower.')),
+        gsRow(gsBtn(tr('Turn on'), gsAct(t, () => App.SetSandbox(t, true), tr('Sandbox on: new helpers run sealed off')), 'btn small primary')));
     } else {
-      sb.append(el('p', '', 'Not available. This greenhouse’s computer doesn’t have gVisor installed, so helpers run in ordinary containers, confined but sharing its kernel.'),
-        el('p', 'hint', 'Greenhouses created with “Extra isolation” have it. Installing it on an existing computer needs its own setup; see the docs.'));
+      sb.append(el('p', '', tr('Not available. This greenhouse’s computer doesn’t have gVisor installed, so helpers run in ordinary containers, confined but sharing its kernel.')),
+        el('p', 'hint', tr('Greenhouses created with “Extra isolation” have it. Installing it on an existing computer needs its own setup; see the docs.')));
     }
-    sb.append(el('p', 'hint', 'A single helper can opt out under New helper → Advanced.'));
+    sb.append(el('p', 'hint', tr('A single helper can opt out under New helper → Advanced.')));
     box.append(sb);
   }
   const gw = el('section', 'gp-sec gs-sec');
   gw.append(sectionHead('Keep the Claude key out of helpers'));
   if (m.mode === 'gateway') {
-    gw.append(el('p', '', 'On. Your key stays in this greenhouse’s site filter, which adds it to Claude requests on the way out. Helpers never hold it.'),
-      gsRow(gsBtn('Give helpers the key again', gsAct(t, () => App.SetGateway(t, false), 'Helpers hold the key again: new ones pick it up'))));
+    gw.append(el('p', '', tr('On. Your key stays in this greenhouse’s site filter, which adds it to Claude requests on the way out. Helpers never hold it.')),
+      gsRow(gsBtn(tr('Give helpers the key again'), gsAct(t, () => App.SetGateway(t, false), tr('Helpers hold the key again: new ones pick it up')))));
   } else {
-    gw.append(el('p', '', 'Off. Each Claude helper holds the key while it works. With this on, the key stays in the greenhouse’s site filter instead.'));
-    const on = gsBtn('Turn on', gsAct(t, () => App.SetGateway(t, true), 'Key moved: new helpers never hold it'));
-    if (m.mode !== 'stored') { on.disabled = true; on.title = 'Sign Claude in first'; }
-    if (eg.mode !== 'allowlist') { on.disabled = true; gw.append(el('p', 'hint', 'Needs Internet set to “Sites you allow”: the filter is where the key lives.')); }
+    gw.append(el('p', '', tr('Off. Each Claude helper holds the key while it works. With this on, the key stays in the greenhouse’s site filter instead.')));
+    const on = gsBtn(tr('Turn on'), gsAct(t, () => App.SetGateway(t, true), tr('Key moved: new helpers never hold it')));
+    if (m.mode !== 'stored') { on.disabled = true; on.title = tr('Sign Claude in first'); }
+    if (eg.mode !== 'allowlist') { on.disabled = true; gw.append(el('p', 'hint', tr('Needs Internet set to “Sites you allow”: the filter is where the key lives.'))); }
     gw.append(gsRow(on));
   }
   const fed = el('section', 'gp-sec gs-sec');
   fed.append(sectionHead('Claude Console federation'));
   if (m.mode === 'federation') {
-    fed.append(el('p', '', 'On. Helpers sign in through a federation rule; no key is stored here.'),
-      el('p', 'hint', `Rule ${m.federation?.rule || ''} · organization ${m.federation?.organization || ''}`));
-    if (m.leftover) fed.append(el('p', 'hint warn', 'An old key is still stored here, unused, where helpers could read it.'));
+    fed.append(el('p', '', tr('On. Helpers sign in through a federation rule; no key is stored here.')),
+      el('p', 'hint', tr("Rule {0} · organization {1}", m.federation?.rule || '', m.federation?.organization || '')));
+    if (m.leftover) fed.append(el('p', 'hint warn', tr('An old key is still stored here, unused, where helpers could read it.')));
     fed.append(gsRow(
-      m.leftover ? gsBtn('Remove the old key', async () => { if (await ask({ title: 'Remove the stored key?', body: 'Helpers keep signing in through federation. To go back to a key later, sign in again.', ok: 'Remove', keep: 'Keep' })) await gsAct(t, () => App.RemoveStoredKey(t), 'Key removed')(); }) : null,
-      gsBtn('Turn off federation', gsAct(t, () => App.ClearFederation(t), 'Federation off: helpers use a stored key')),
+      m.leftover ? gsBtn(tr('Remove the old key'), async () => { if (await ask({ title: tr('Remove the stored key?'), body: tr('Helpers keep signing in through federation. To go back to a key later, sign in again.'), ok: tr('Remove'), keep: tr('Keep') })) await gsAct(t, () => App.RemoveStoredKey(t), tr('Key removed'))(); }) : null,
+      gsBtn(tr('Turn off federation'), gsAct(t, () => App.ClearFederation(t), tr('Federation off: helpers use a stored key'))),
     ));
   } else {
-    fed.append(el('p', '', 'For teams on the Claude Console: helpers sign in with this greenhouse’s identity, and no key is stored anywhere.'));
+    fed.append(el('p', '', tr('For teams on the Claude Console: helpers sign in with this greenhouse’s identity, and no key is stored anywhere.')));
     const form = el('form', 'gs-fed');
     form.append(
-      field('Federation rule', 'rule', { placeholder: 'fdrl_…', required: true }),
-      field('Organization', 'organization', { placeholder: 'the organization ID from the Claude Console', required: true }),
-      field('Service account', 'serviceAccount', { placeholder: 'svac_…' }, 'optional'),
-      field('Workspace', 'workspace', { placeholder: 'wrkspc_…' }, 'needed when the rule covers several'),
-      el('p', 'hint', 'None of these IDs is a secret.'),
+      field(tr('Federation rule'), 'rule', { placeholder: tr('fdrl_…'), required: true }),
+      field(tr('Organization'), 'organization', { placeholder: tr('the organization ID from the Claude Console'), required: true }),
+      field(tr('Service account'), 'serviceAccount', { placeholder: tr('svac_…') }, 'optional'),
+      field(tr('Workspace'), 'workspace', { placeholder: tr('wrkspc_…') }, tr('needed when the rule covers several')),
+      el('p', 'hint', tr('None of these IDs is a secret.')),
     );
-    const save = el('button', 'btn small', 'Use federation');
+    const save = el('button', 'btn small', tr('Use federation'));
     save.type = 'submit';
     form.append(gsRow(save));
     form.onsubmit = async (e) => {
       e.preventDefault();
       save.disabled = true;
-      await gsAct(t, () => App.SetFederation(t, Object.fromEntries(new FormData(form))), 'Federation on: new helpers sign in without a key')();
+      await gsAct(t, () => App.SetFederation(t, Object.fromEntries(new FormData(form))), tr('Federation on: new helpers sign in without a key'))();
       save.disabled = false;
     };
     const more = el('details', 'advanced');
     const steps = el('div', 'gs-fed-steps');
-    more.append(el('summary', '', 'Set up federation'), steps, form);
+    more.append(el('summary', '', tr('Set up federation')), steps, form);
     more.addEventListener('toggle', () => { if (more.open && !steps.childElementCount) fedSteps(t, steps); });
     fed.append(more);
   }
@@ -7107,9 +7115,9 @@ function advancedTab(t, gs, h, g, f) {
     const del = el('section', 'gp-sec gs-sec gs-danger');
     del.append(sectionHead(g.local ? 'Delete this greenhouse' : 'Remove this greenhouse'));
     del.append(el('p', '', g.local
-      ? `Deletes its virtual machine on this Mac${n ? `, with ${n === 1 ? 'its helper' : `its ${n} helpers`}, their files and conversations` : ''}. This can’t be undone.`
-      : `Takes it off this app. Nothing is deleted on ${g.where || 'that computer'}${n ? `: its helpers keep running there` : ''}, and you can add it again later.`));
-    const b = gsBtn(g.local ? 'Delete greenhouse…' : 'Remove…', () => deleteGarden(g, f, b), 'btn small danger');
+      ? tr("Deletes its virtual machine on this Mac{0}. This can’t be undone.", n ? tr(", with {0}, their files and conversations", n === 1 ? tr('its helper') : tr("its {0} helpers", n)) : '')
+      : tr("Takes it off this app. Nothing is deleted on {0}{1}, and you can add it again later.", tr(g.where || '') || tr('that computer'), n ? tr(": its helpers keep running there") : '')));
+    const b = gsBtn(g.local ? tr('Delete greenhouse…') : tr('Remove…'), () => deleteGarden(g, f, b), 'btn small danger');
     del.append(gsRow(b));
     box.append(del);
   }
@@ -7119,37 +7127,37 @@ function advancedTab(t, gs, h, g, f) {
 // fedSteps is what the Claude Console asks for, read from the greenhouse
 // itself, each value with its own copy button: no command line needed.
 async function fedSteps(t, box) {
-  box.replaceChildren(pageLoading('Reading this greenhouse’s identity…'));
+  box.replaceChildren(pageLoading(tr('Reading this greenhouse’s identity…')));
   let f;
   try { f = await App.FederationSetup(t); } catch (err) {
-    box.replaceChildren(el('p', 'hint warn', `Couldn’t read this greenhouse’s identity: ${friendly(err)}`));
+    box.replaceChildren(el('p', 'hint warn', tr("Couldn’t read this greenhouse’s identity: {0}", friendly(err))));
     return;
   }
-  const copy = (label, value, what) => gsBtn(label, () => navigator.clipboard?.writeText(value).then(() => toast(`${what} copied`)));
+  const copy = (label, value, what) => gsBtn(label, () => navigator.clipboard?.writeText(value).then(() => toast(tr("{0} copied", what))));
   const row = (name, value) => {
     const r = el('div', 'gs-fed-val');
-    r.append(el('span', 'k', name), el('code', 'tech', value), copy('Copy', value, name));
+    r.append(el('span', 'k', name), el('code', 'tech', value), copy(tr('Copy'), value, name));
     return r;
   };
   // The Console's own tile names are kept as the Console shows them
   // (.tech): the person has to find them there.
   const tileName = (name) => el('b', 'tech', name);
-  const choose = el('p', '', 'In the Claude Console, open Settings → Workload identity → Connect workload, and choose ');
-  choose.append(tileName(f.public ? 'Kubernetes' : 'Custom OIDC'), '.');
-  let why = el('p', 'hint', 'This greenhouse’s issuer is on the internet, so the Console can fetch its keys itself.');
+  const choose = el('p', '', tr('In the Claude Console, open Settings → Workload identity → Connect workload, and choose '));
+  choose.append(tileName(f.public ? tr('Kubernetes') : tr('Custom OIDC')), '.');
+  let why = el('p', 'hint', tr('This greenhouse’s issuer is on the internet, so the Console can fetch its keys itself.'));
   if (!f.public) {
-    why = el('p', 'hint', 'This greenhouse is only reachable on your network, and the ');
-    why.append(tileName('Kubernetes'), ' tile only takes public issuers. ', tileName('Custom OIDC'),
-      ' takes its keys pasted in instead: paste them, and tick the box about being reachable. Anthropic never fetches keys you paste.');
+    why = el('p', 'hint', tr('This greenhouse is only reachable on your network, and the '));
+    why.append(tileName(tr('Kubernetes')), tr(' tile only takes public issuers. '), tileName(tr('Custom OIDC')),
+      tr(' takes its keys pasted in instead: paste them, and tick the box about being reachable. Anthropic never fetches keys you paste.'));
   }
   box.replaceChildren(...[
     choose,
     why,
-    row('Issuer URL', f.issuer),
-    row('Subject', f.subject),
-    row('Audience', f.audience),
-    f.public ? null : gsRow(copy('Copy keys', f.keys, 'Signing keys')),
-    el('p', 'hint', 'Enable the rule in one workspace, create a service account for it, then fill in the IDs the Console shows.'),
+    row(tr('Issuer URL'), f.issuer),
+    row(tr('Subject'), f.subject),
+    row(tr('Audience'), f.audience),
+    f.public ? null : gsRow(copy(tr('Copy keys'), f.keys, tr('Signing keys'))),
+    el('p', 'hint', tr('Enable the rule in one workspace, create a service account for it, then fill in the IDs the Console shows.')),
   ].filter(Boolean));
 }
 
@@ -7188,10 +7196,10 @@ for (const b of document.querySelectorAll('.top-btn[data-view]')) {
 $('#help').onclick = (e) => {
   e.stopPropagation();
   openMenu($('#help'), [
-    ['Help and docs', '', () => BrowserOpenURL('https://tinysystems.dev/docs/')],
-    ['Keyboard shortcuts  ⌘/', '', () => runShortcut('keys', undefined, 'click')],
-    ['Check for updates…', '', checkNow],
-    ['Copy diagnostics', '', () => App.CopyDiagnostics().then(() => toast('Diagnostics copied: paste them into your message to support')).catch((err) => toast(friendly(err), true))],
+    [tr('Help and docs'), '', () => BrowserOpenURL('https://tinysystems.dev/docs/')],
+    [tr('Keyboard shortcuts  ⌘/'), '', () => runShortcut('keys', undefined, 'click')],
+    [tr('Check for updates…'), '', checkNow],
+    [tr('Copy diagnostics'), '', () => App.CopyDiagnostics().then(() => toast(tr('Diagnostics copied: paste them into your message to support'))).catch((err) => toast(friendly(err), true))],
     [`Tiny Systems ${appVersion}`.trim(), 'menu-version'],
   ]);
 };
@@ -7218,28 +7226,28 @@ function phoneSection(st) {
     // Direct access, for people who'd rather not use the relay.
     const direct = el('details', 'advanced');
     direct.open = s.tailscale || s.wifi;
-    direct.append(el('summary', '', 'Without the relay'),
+    direct.append(el('summary', '', tr('Without the relay')),
       toggle('Also over Tailscale, directly', s.tailscale, (v) => App.SetPhoneTailscale(v)),
       toggle('Also on Wi-Fi, directly', s.wifi, (v) => App.SetPhoneWiFi(v)));
-    if (s.wifi) direct.append(el('p', 'hint warn', 'On Wi-Fi the page isn’t encrypted. Anyone who can intercept traffic on that network could change the page and take over your phone’s pairing. Use it only on a network you trust.'));
+    if (s.wifi) direct.append(el('p', 'hint warn', tr('On Wi-Fi the page isn’t encrypted. Anyone who can intercept traffic on that network could change the page and take over your phone’s pairing. Use it only on a network you trust.')));
     if (!s.on) {
-      box.append(el('p', 'hint', 'Scan a code with your phone to answer questions, allow requests and message helpers from anywhere, and get a notification when a helper needs you. Nothing to install.'), direct);
+      box.append(el('p', 'hint', tr('Scan a code with your phone to answer questions, allow requests and message helpers from anywhere, and get a notification when a helper needs you. Nothing to install.')), direct);
       return;
     }
     let pick = 0;
     const qr = el('img', 'phone-qr');
-    qr.alt = 'Code to scan with your phone';
+    qr.alt = tr('Code to scan with your phone');
     const where = el('p', 'hint');
     const show = () => {
       const k = s.links[pick];
       qr.src = k.qr;
       where.textContent = k.label === 'Anywhere'
         ? (s.relay
-          ? 'Works anywhere your phone has internet, through phone.tinysystems.io. Messages are encrypted with a key only your Mac and phone hold; the relay passes them along without being able to read them.'
-          : 'Connecting to phone.tinysystems.io… Your phone can scan now; it works as soon as the Mac is connected.')
+          ? tr('Works anywhere your phone has internet, through phone.tinysystems.io. Messages are encrypted with a key only your Mac and phone hold; the relay passes them along without being able to read them.')
+          : tr('Connecting to phone.tinysystems.io… Your phone can scan now; it works as soon as the Mac is connected.'))
         : k.label === 'Tailscale'
-          ? `Over Tailscale (${k.host}): works anywhere your phone is on your tailnet, encrypted${k.host.startsWith('https:') ? ' with a certificate' : ''}.`
-          : `On your Wi-Fi (${k.host}): not encrypted. Someone who can intercept traffic on this network could take over the pairing. Your phone forgets the code here.`;
+          ? tr("Over Tailscale ({0}): works anywhere your phone is on your tailnet, encrypted{1}.", k.host, k.host.startsWith('https:') ? tr(' with a certificate') : '')
+          : tr("On your Wi-Fi ({0}): not encrypted. Someone who can intercept traffic on this network could take over the pairing. Your phone forgets the code here.", k.host);
     };
     if (s.links.length > 1) {
       const seg = el('div', 'seg');
@@ -7253,13 +7261,13 @@ function phoneSection(st) {
       box.append(seg);
     }
     show();
-    const forget = el('button', 'btn small ghost', 'Unpair phones');
+    const forget = el('button', 'btn small ghost', tr('Unpair phones'));
     forget.type = 'button';
-    forget.onclick = async () => { try { draw(await App.ForgetPhone()); toast('Phones paired before can’t do anything now; scan the new code'); } catch (err) { toast(friendly(err), true); } };
+    forget.onclick = async () => { try { draw(await App.ForgetPhone()); toast(tr('Phones paired before can’t do anything now; scan the new code')); } catch (err) { toast(friendly(err), true); } };
     const push = el('p', 'hint', s.notified
-      ? `${s.notified} phone${s.notified === 1 ? ' gets' : 's get'} a notification when a helper needs you.`
-      : 'For notifications, tap Turn on in the phone page. On iPhone, add the page to the Home Screen first.');
-    box.append(qr, where, push, el('p', 'hint', 'Your Mac has to be awake and Tiny Systems open. Anyone holding a paired phone can answer for you.'), forget, direct);
+      ? tr("{0} {1} a notification when a helper needs you.", s.notified, pl(s.notified, 'phone gets', 'phones get'))
+      : tr('For notifications, tap Turn on in the phone page. On iPhone, add the page to the Home Screen first.'));
+    box.append(qr, where, push, el('p', 'hint', tr('Your Mac has to be awake and Tiny Systems open. Anyone holding a paired phone can answer for you.')), forget, direct);
     // The relay connects in the background; show when it does.
     if (!s.relay) setTimeout(async () => { if (box.isConnected) { try { const n = await App.PhoneStatus(); if (n.on) draw(n); } catch { /* next open */ } } }, 3000);
   };
@@ -7271,11 +7279,11 @@ function phoneSection(st) {
 function tsWords(s) {
   const name = (s.name || '').split('.')[0];
   switch (s.state) {
-    case 'connected': return `Connected to ${s.tailnet || 'your tailnet'}${name ? ` as ${name}` : ''}${s.ip ? ` (${s.ip})` : ''}`;
-    case 'needsLogin': return 'Waiting for you to sign in, in the browser';
-    case 'needsApproval': return 'Waiting for your tailnet’s admin to approve this Mac';
-    case 'starting': return 'Connecting…';
-    default: return 'Not signed in';
+    case 'connected': return tr("Connected to {0}{1}{2}", s.tailnet || tr('your tailnet'), name ? tr(" as {0}", name) : '', s.ip ? ` (${s.ip})` : '');
+    case 'needsLogin': return tr('Waiting for you to sign in, in the browser');
+    case 'needsApproval': return tr('Waiting for your tailnet’s admin to approve this Mac');
+    case 'starting': return tr('Connecting…');
+    default: return tr('Not signed in');
   }
 }
 
@@ -7291,10 +7299,10 @@ function tailscaleSection(st) {
     fallback.hidden = true;
     const showLink = (url) => {
       if (!url) return;
-      const a = el('a', '', 'open the sign-in page');
+      const a = el('a', '', tr('open the sign-in page'));
       a.href = '#';
       a.onclick = (e) => { e.preventDefault(); BrowserOpenURL(url); };
-      fallback.replaceChildren('Sign in in the browser window that opened. Didn’t open? ', a, '.');
+      fallback.replaceChildren(tr('Sign in in the browser window that opened. Didn’t open? '), a, '.');
       fallback.hidden = false;
     };
     if (s.state === 'needsLogin') showLink(s.loginURL);
@@ -7307,21 +7315,21 @@ function tailscaleSection(st) {
       try {
         const n = await App.TailnetSignIn();
         draw(n);
-        toast('On your tailnet: greenhouses there are reachable from the app');
+        toast(tr('On your tailnet: greenhouses there are reachable from the app'));
       } catch (err) {
         toast(friendly(err), true);
         try { draw(await App.TailnetStatus()); } catch { /* keep what's shown */ }
       } finally { clearInterval(poll); }
     };
     const signOut = async () => {
-      try { draw(await App.TailnetSignOut()); toast('Signed out of Tailscale'); } catch (err) { toast(friendly(err), true); }
+      try { draw(await App.TailnetSignOut()); toast(tr('Signed out of Tailscale')); } catch (err) { toast(friendly(err), true); }
     };
     const on = s.state === 'connected' || s.state === 'needsApproval';
     box.replaceChildren(line,
-      el('p', 'hint sv-hint', 'Reach greenhouses on your tailnet without the Tailscale app; nothing is opened to the internet. Only connections to tailnet addresses go through it.'),
+      el('p', 'hint sv-hint', tr('Reach greenhouses on your tailnet without the Tailscale app; nothing is opened to the internet. Only connections to tailnet addresses go through it.')),
       fallback,
       ...(s.error ? [el('p', 'hint sv-hint warn', s.error)] : []),
-      gsRow(on ? gsBtn('Sign out', signOut) : gsBtn('Sign in', signIn, 'btn small primary')));
+      gsRow(on ? gsBtn(tr('Sign out'), signOut) : gsBtn(tr('Sign in'), signIn, 'btn small primary')));
   };
   draw(st);
   return box;
@@ -7333,18 +7341,37 @@ async function renderSettings() {
   const page = $('#sv');
   let cur, updater, phone, tailnet;
   try { [cur, updater, phone, tailnet] = await Promise.all([App.GetSettings(), App.Updater(), App.PhoneStatus(), App.TailnetStatus().catch(() => ({ state: 'off' }))]); } catch (err) {
-    page.replaceChildren(el('p', 'gv-note', `Couldn’t read the settings: ${friendly(err)}`));
+    page.replaceChildren(el('p', 'gv-note', tr("Couldn’t read the settings: {0}", friendly(err))));
     return;
   }
   if (state.view !== 'settings') return;
-  const vals = { openAtLogin: !!cur.openAtLogin, startVMs: !!cur.startVMs, checkUpdates: !!cur.checkUpdates, autoUpdate: !!cur.autoUpdate };
+  const vals = { openAtLogin: !!cur.openAtLogin, startVMs: !!cur.startVMs, checkUpdates: !!cur.checkUpdates, autoUpdate: !!cur.autoUpdate, language: cur.language || 'system' };
+  // The language list names each language in its own words; System
+  // follows this Mac. A change reloads the page in the new language.
+  const langPick = () => {
+    const sel = el('select', 'sv-lang');
+    sel.name = 'language';
+    sel.setAttribute('aria-label', tr('Language'));
+    for (const [code, name] of [['system', tr('System')], ...LANGUAGES]) sel.append(new Option(name, code, false, code === vals.language));
+    sel.onchange = async () => {
+      const was = vals.language;
+      vals.language = sel.value;
+      try {
+        await App.SaveSettings({ ...vals });
+        const sys = await App.SystemLanguages().catch(() => []);
+        if (!setLanguage(pickLanguage(vals.language, sys || []))) toast(tr('Saved'));
+        else location.reload();
+      } catch (err) { vals.language = was; sel.value = was; toast(friendly(err), true); }
+    };
+    return sel;
+  };
   const check = (name, label) => {
     const l = el('label', 'check');
     const c = el('input');
     c.type = 'checkbox'; c.name = name; c.checked = vals[name];
     c.onchange = async () => {
       vals[name] = c.checked;
-      try { await App.SaveSettings({ ...vals }); toast('Saved'); } catch (err) { vals[name] = !c.checked; c.checked = !c.checked; toast(friendly(err), true); }
+      try { await App.SaveSettings({ ...vals }); toast(tr('Saved')); } catch (err) { vals[name] = !c.checked; c.checked = !c.checked; toast(friendly(err), true); }
     };
     l.append(c, label);
     return l;
@@ -7352,8 +7379,8 @@ async function renderSettings() {
   const head = el('header', 'gv-head');
   const words = el('div');
   const st = el('div', 'gv-title');
-  st.append(pageBack(), el('h1', '', 'Settings'));
-  words.append(st, el('p', '', 'How Tiny Systems behaves on this Mac.'));
+  st.append(pageBack(), el('h1', '', tr('Settings')));
+  words.append(st, el('p', '', tr('How Tiny Systems behaves on this Mac.')));
   head.append(words);
   const section = (title, ...body) => {
     const sc = el('section', 'sv-card');
@@ -7361,18 +7388,21 @@ async function renderSettings() {
     return sc;
   };
   page.replaceChildren(head,
-    section('This Mac',
-      check('openAtLogin', 'Open Tiny Systems when you log in'),
-      check('startVMs', 'Start this Mac’s greenhouses when the app opens'),
-      el('p', 'hint sv-hint', 'Closing the window keeps Tiny Systems running, so helpers can still reach you. Quit with ⌘Q.')),
-    section('Updates',
-      check('checkUpdates', 'Tell me when a new version is out'),
-      ...(updater ? [check('autoUpdate', 'Install updates automatically when the app quits')] : [])),
-    section('Tailscale', tailscaleSection(tailnet)),
-    section('Phone', phoneSection(phone)),
-    section('Help',
-      el('p', 'hint sv-hint', 'Each part of the app has a ? that explains it, and opens that card by itself the first time you see it.'),
-      gsRow(gsBtn('Show tips again', () => { tipsReset(); toast('Tips will show again in each part of the app'); }))));
+    section(tr('This Mac'),
+      check('openAtLogin', tr('Open Tiny Systems when you log in')),
+      check('startVMs', tr('Start this Mac’s greenhouses when the app opens')),
+      el('p', 'hint sv-hint', tr('Closing the window keeps Tiny Systems running, so helpers can still reach you. Quit with ⌘Q.'))),
+    section(tr('Language'),
+      langPick(),
+      el('p', 'hint sv-hint', tr('The app’s language. System follows this Mac’s languages.'))),
+    section(tr('Updates'),
+      check('checkUpdates', tr('Tell me when a new version is out')),
+      ...(updater ? [check('autoUpdate', tr('Install updates automatically when the app quits'))] : [])),
+    section(tr('Tailscale'), tailscaleSection(tailnet)),
+    section(tr('Phone'), phoneSection(phone)),
+    section(tr('Help'),
+      el('p', 'hint sv-hint', tr('Each part of the app has a ? that explains it, and opens that card by itself the first time you see it.')),
+      gsRow(gsBtn(tr('Show tips again'), () => { tipsReset(); toast(tr('Tips will show again in each part of the app')); }))));
 }
 
 // renderBadge counts what needs you: the Helpers button for the
@@ -7384,10 +7414,10 @@ function renderBadge() {
   b.hidden = !here;
   b.textContent = String(here);
   const btn = b.closest('.top-btn');
-  const label = here ? `Helpers, ${here} need${here === 1 ? 's' : ''} you` : 'Helpers';
+  const label = here ? tr("Helpers, {0} {1} you", here, pl(here, 'needs', 'need')) : tr('Helpers');
   btn.setAttribute('aria-label', label);
   setTitle(btn, label);
-  document.title = n ? `Tiny Systems (${n})` : 'Tiny Systems';
+  document.title = n ? tr("Tiny Systems ({0})", n) : tr('Tiny Systems');
   if (renderBadge.n !== n) { renderBadge.n = n; App.SetBadge(n).catch(() => {}); }
 }
 
@@ -7443,7 +7473,7 @@ async function readRuns(key, t) {
       const id = `${key}/${r.lead}`;
       if (r.decided && runDecided[id] === null) {
         App.Notify('Tiny Systems', `${r.title || r.playbook} decided: ${r.decision} (${voteWords(r)})`);
-        toast(`${r.title || r.playbook} decided: ${r.decision}`);
+        toast(tr("{0} decided: {1}", r.title || r.playbook, r.decision));
       }
       runDecided[id] = r.decided ? r.decision : null;
     }
@@ -7469,7 +7499,7 @@ function watchRuns() {
 
 function voteWords(r) {
   const n = Object.values(r.votes || {}).reduce((a, b) => a + b, 0);
-  return `${r.votes?.[r.decision] || 0} of ${n}, quorum ${r.quorum}`;
+  return tr("{0} of {1}, quorum {2}", r.votes?.[r.decision] || 0, n, r.quorum);
 }
 
 // The list reads the runs of the greenhouse on show at most every 5 s
@@ -7511,9 +7541,9 @@ const runName = (run) => run.title || run.playbook;
 const runOptions = (run) => (run.options?.length ? run.options : Object.keys(run.votes || {}));
 const votedCount = (run) => (run.seats || []).filter((s) => s.state === 'voted').length;
 function runStatus(run) {
-  if (run.decided) return { text: `Decided: ${run.decision}`, cls: 'ok' };
-  if (run.open) return { text: `Voting · ${left(run.deadline)}`, cls: 'live' };
-  return { text: 'No decision', cls: 'off' };
+  if (run.decided) return { text: tr("Decided: {0}", run.decision), cls: 'ok' };
+  if (run.open) return { text: tr("Voting · {0}", left(run.deadline)), cls: 'live' };
+  return { text: tr('No decision'), cls: 'off' };
 }
 
 // runState is how a run stands for you, taking the most urgent state of
@@ -7526,13 +7556,13 @@ function runStatus(run) {
 function runState(run, byName, except = '') {
   const members = [run.lead, ...(run.seats || []).filter((s) => !s.human).map((s) => s.name)]
     .filter((n) => n !== except && byName.has(n)).map((n) => ({ ...byName.get(n), kind: plantKind(byName.get(n)) }));
-  const role = (r) => (r.name === run.lead ? 'the lead' : 'a seat');
+  const role = (r) => (r.name === run.lead ? tr('the lead') : tr('a seat'));
   const asks = members.find(needsYou);
-  if (asks) return { needs: true, why: `${role(asks)} asks you`, who: asks.name };
+  if (asks) return { needs: true, why: tr("{0} asks you", role(asks)), who: asks.name };
   const stuck = members.find((r) => r.kind === 'fail');
-  if (stuck) return { stuck: true, why: `${role(stuck)} is stuck`, who: stuck.name };
+  if (stuck) return { stuck: true, why: tr("{0} is stuck", role(stuck)), who: stuck.name };
   // A teammate's seat is theirs to answer, not yours: said, in grey.
-  if (run.open && (run.seats || []).some((s) => s.human && s.state === 'pending')) return { waits: true, why: 'waiting on a teammate', who: '' };
+  if (run.open && (run.seats || []).some((s) => s.human && s.state === 'pending')) return { waits: true, why: tr('waiting on a teammate'), who: '' };
   return {};
 }
 const fleetByName = (key) => new Map((state.fleets[key]?.rows || []).map((r) => [r.name, r]));
@@ -7607,31 +7637,31 @@ function runRowEl(r, { project = '' } = {}) {
   const name = cell('c-name');
   const rn = el('span', 'rn', runName(run));
   rn.title = runName(run);
-  name.append(runMark(), rn, el('span', 'run-sub', `run · ${seats} seat${seats === 1 ? '' : 's'}`));
+  name.append(runMark(), rn, el('span', 'run-sub', tr("run · {0} {1}", seats, pl(seats, 'seat', 'seats'))));
   const st = cell('c-state');
   const voted = votedCount(run);
-  const votes = `${voted} of ${seats} seats have voted; ${run.quorum} votes decide`;
+  const votes = tr("{0} of {1} seats have voted; {2} votes decide", voted, seats, run.quorum);
   // One of its helpers asks you or is stuck: that, in words, before the vote.
   if (r.needs || r.stuck) {
     const kind = r.needs ? 'ask' : 'fail';
     st.append(glyph(kind, 14), el('span', `st st-${kind}`, r.why));
-    st.title = `${cap(r.why)}${r.who ? ` (${helperName(r.who)})` : ''}. ${votes}`;
+    st.title = tr("{0}{1}. {2}", cap(r.why), r.who ? ` (${helperName(r.who)})` : '', votes);
   } else if (r.waits) {
     st.append(glyph('wait', 14), el('span', 'st st-wait', r.why));
-    st.title = `A teammate’s seat is waiting for an answer. ${votes}`;
+    st.title = tr("A teammate’s seat is waiting for an answer. {0}", votes);
   } else {
-    st.append(voteBar(run), el('span', 'run-count', `${voted} of ${seats}`));
+    st.append(voteBar(run), el('span', 'run-count', tr("{0} of {1}", voted, seats)));
     st.title = votes;
   }
   const ag = cell('c-agent');
   for (const a of [...new Set((run.seats || []).filter((s) => !s.human).map(seatAgent))]) ag.append(agentMark(a));
   const status = runStatus(run);
-  const detail = `${status.text} · ${run.inputKind === 'pr' ? `on ${run.input}` : run.input}`;
+  const detail = tr("{0} · {1}", status.text, run.inputKind === 'pr' ? tr("on {0}", run.input) : run.input);
   const latest = cell('c-latest');
   const lt = el('span', 'latest', detail);
   lt.title = detail;
   latest.append(lt);
-  b.append(name, st, cell('c-project', project), ag, latest, cell('c-when', r.age));
+  b.append(name, st, cell('c-project', project), ag, latest, cell('c-when', ageWord(r.age)));
   b.onclick = () => showRun(r.key, run.lead);
   b.onkeydown = (e) => {
     if (e.target !== b || e.metaKey || e.altKey || e.ctrlKey || (e.key !== 'Enter' && e.key !== ' ')) return;
@@ -7698,15 +7728,15 @@ function renderRunPane(body) {
   const bar = el('div', 'tabbar run-tabbar');
   const who = el('div', 'who');
   const nm = el('span', 'who-name', run ? runName(run) : helperName(lead));
-  who.append(runMark(16), nm, el('span', 'where', `· ${gardenName(t)}`));
+  who.append(runMark(16), nm, el('span', 'where', tr("· {0}", gardenName(t))));
   const st = run ? runStatus(run) : null;
   bar.append(backBtn(), who, st ? el('span', `pill run-pill ${st.cls}`, st.text) : '', el('div', 'fill'), ...stepper());
   const page = el('div', 'run-page');
   page.id = 'run-page';
   const col = el('div', 'run-col');
   if (run) col.append(...runPage(key, t, run));
-  else if (got?.err) col.append(el('p', 'hint warn', `Couldn’t read the runs: ${got.err}`), gsRow(gsBtn('Try again', () => rereadRuns(t))));
-  else col.append(pageLoading('Reading the run…'));
+  else if (got?.err) col.append(el('p', 'hint warn', tr("Couldn’t read the runs: {0}", got.err)), gsRow(gsBtn(tr('Try again'), () => rereadRuns(t))));
+  else col.append(pageLoading(tr('Reading the run…')));
   page.append(col);
   body.replaceChildren(bar, page);
   if (keep != null) page.scrollTop = keep;
@@ -7719,10 +7749,10 @@ function runPage(key, t, run) {
   const out = [];
   const byName = new Map((state.fleets[key]?.rows || []).map((r) => [r.name, r]));
   const [rq, rslot] = tip('runs');
-  const what = el('p', 'run-what', 'A run puts one question to several assistants: each seat votes on its own, and enough matching votes decide.');
+  const what = el('p', 'run-what', tr('A run puts one question to several assistants: each seat votes on its own, and enough matching votes decide.'));
   what.append(rq);
   out.push(what, rslot);
-  out.push(el('p', 'run-kind', run.inputKind === 'pr' ? 'Pull request' : 'Question'), el('h2', 'run-q', run.input));
+  out.push(el('p', 'run-kind', run.inputKind === 'pr' ? tr('Pull request') : tr('Question')), el('h2', 'run-q', run.input));
 
   const opts = runOptions(run);
   const total = (run.seats || []).length || 1;
@@ -7735,20 +7765,20 @@ function runPage(key, t, run) {
     fill.style.width = `${(n / total) * 100}%`;
     const q = el('div', 'run-quorum');
     q.style.left = `${Math.min(run.quorum / total, 1) * 100}%`;
-    q.title = `Quorum: ${run.quorum}`;
+    q.title = tr("Quorum: {0}", run.quorum);
     track.append(fill, q);
     b.append(el('span', 'run-opt', o), track, el('span', 'run-n', String(n)));
     bars.append(b);
   });
-  out.push(bars, el('p', 'hint', `${votedCount(run)} of ${total} seats have voted. ${run.quorum} votes for one answer decide.`));
+  out.push(bars, el('p', 'hint', tr("{0} of {1} seats have voted. {2} votes for one answer decide.", votedCount(run), total, run.quorum)));
 
   // What makes its row amber (or stuck), said above the tiles: the tile
   // it names is marked, one click away.
   const why = runState(run, byName);
   if (why.who) {
-    const whom = why.who === run.lead ? 'The lead' : `${(run.seats || []).find((s) => s.name === why.who)?.who || helperName(why.who)}’s seat`;
-    out.push(el('p', `run-needs ${why.needs ? 'ask' : 'fail'}`, why.needs ? `${whom} asks you: open its tile to answer.` : `${whom} is stuck: open its tile to see why.`));
-  } else if (why.waits) out.push(el('p', 'run-needs wait', 'A teammate’s seat is waiting for an answer.'));
+    const whom = why.who === run.lead ? tr('The lead') : tr("{0}’s seat", (run.seats || []).find((s) => s.name === why.who)?.who || helperName(why.who));
+    out.push(el('p', `run-needs ${why.needs ? 'ask' : 'fail'}`, why.needs ? tr("{0} asks you: open its tile to answer.", whom) : tr("{0} is stuck: open its tile to see why.", whom)));
+  } else if (why.waits) out.push(el('p', 'run-needs wait', tr('A teammate’s seat is waiting for an answer.')));
   const seats = el('div', 'run-seats');
   seats.append(seatTile(key, run, { name: run.lead, lead: true }, byName));
   for (const s of run.seats || []) seats.append(seatTile(key, run, s, byName));
@@ -7756,20 +7786,20 @@ function runPage(key, t, run) {
 
   if (run.summary) {
     const sum = el('section', 'run-summary');
-    sum.append(el('h3', '', 'Lead’s summary'), el('p', '', run.summary));
+    sum.append(el('h3', '', tr('Lead’s summary')), el('p', '', run.summary));
     out.push(sum);
   }
   if (run.error) out.push(el('p', 'hint warn', run.error));
-  const open = gsBtn('Open the lead’s chat', () => openSeat(key, run.lead, run.lead));
-  if (!byName.has(run.lead)) { open.disabled = true; open.title = 'Its lead isn’t in the greenhouse any more'; }
+  const open = gsBtn(tr('Open the lead’s chat'), () => openSeat(key, run.lead, run.lead));
+  if (!byName.has(run.lead)) { open.disabled = true; open.title = tr('Its lead isn’t in the greenhouse any more'); }
   // A finished run still holding its seats: delete them (each lead keeps
   // the count and its conversation).
   // Clean up deletes the seats of every finished run in the greenhouse,
   // and says so: this run's alone only when it is the only one.
   const held = listRuns(key).filter((x) => x.over && !x.cleaned);
   const only = held.length === 1 && held[0].lead === run.lead;
-  const clean = run.over && held.length ? gsBtn(only ? 'Clean up this run’s seats' : `Clean up all finished runs’ seats (${held.length} run${held.length === 1 ? '' : 's'})`, () => cleanRuns(t, held.length)) : null;
-  if (clean) clean.title = `Delete the seats of ${only ? 'this finished run' : `the ${held.length} finished runs in this greenhouse`}; each run keeps its count and its lead`;
+  const clean = run.over && held.length ? gsBtn(only ? tr('Clean up this run’s seats') : tr("Clean up all finished runs’ seats ({0} {1})", held.length, pl(held.length, 'run', 'runs')), () => cleanRuns(t, held.length)) : null;
+  if (clean) clean.title = tr("Delete the seats of {0}; each run keeps its count and its lead", only ? tr('this finished run') : tr("the {0} finished runs in this greenhouse", held.length));
   out.push(gsRow(open, clean));
   return out;
 }
@@ -7783,20 +7813,20 @@ function seatTile(key, run, s, byName) {
   const there = !s.human && byName.has(s.name);
   const cls = s.lead ? 'lead' : voted ? `o${Math.max(0, opts.indexOf(s.decision)) % 4}` : `s-${(s.state || '').replace(/\s+/g, '-')}`;
   const tile = el(there ? 'button' : 'div', `run-seat ${cls}${there ? '' : ' off'}`);
-  const who = s.lead ? helperName(run.lead) : s.human ? (s.by ? `Teammate ${s.by}` : 'Teammate') : s.who;
-  tile.append(el('b', '', who), el('span', '', s.lead ? 'lead · counts the votes' : voted ? s.decision : s.state));
-  if (!there && !s.human) tile.append(el('em', 'seat-gone', 'not there'));
+  const who = s.lead ? helperName(run.lead) : s.human ? (s.by ? tr("Teammate {0}", s.by) : tr('Teammate')) : s.who;
+  tile.append(el('b', '', who), el('span', '', s.lead ? tr('lead · counts the votes') : voted ? s.decision : s.state));
+  if (!there && !s.human) tile.append(el('em', 'seat-gone', tr('not there')));
   // A lead or seat that asks you or is stuck says so on its tile.
   const row = there ? byName.get(s.name) : null;
   const mark = row && (needsYou(row) ? 'asks' : plantKind(row) === 'fail' ? 'stuck' : '');
   if (mark) {
     tile.classList.add(mark);
-    tile.append(el('em', 'seat-flag', mark === 'asks' ? 'asks you' : 'stuck'));
+    tile.append(el('em', 'seat-flag', mark === 'asks' ? tr('asks you') : tr('stuck')));
   }
   const about = s.lead ? '' : [s.role, s.state, voted && !s.human ? `confidence ${s.confidence}, ${s.findings} findings` : '', s.by ? `by ${s.by}` : ''].filter(Boolean).join(' · ');
   if (there) {
     tile.type = 'button';
-    tile.title = [about, `Open ${s.lead ? 'the lead' : who}’s chat`].filter(Boolean).join('\n');
+    tile.title = [about, tr('Open {0}’s chat', s.lead ? tr('the lead') : who)].filter(Boolean).join('\n');
     tile.onclick = () => openSeat(key, run.lead, s.name);
   } else {
     tile.title = [about, s.human ? 'A teammate’s seat: it is answered as a question, not by a helper'
@@ -7811,7 +7841,7 @@ function seatTile(key, run, s, byName) {
 async function cleanRuns(t, runs) {
   try {
     const gone = await App.CleanRuns(t);
-    toast(gone?.length ? `Deleted ${gone.length} finished ${gone.length === 1 ? 'seat' : 'seats'} from ${runs} run${runs === 1 ? '' : 's'}; the counts are kept` : 'Nothing to clean');
+    toast(gone?.length ? tr("Deleted {0} finished {1} from {2} {3}; the counts are kept", gone.length, pl(gone.length, 'seat', 'seats'), runs, pl(runs, 'run', 'runs')) : tr('Nothing to clean'));
   } catch (err) { toast(friendly(err), true); }
   await rereadRuns(t);
   await askFleet(t);
@@ -7820,8 +7850,8 @@ async function cleanRuns(t, runs) {
 function left(deadline) {
   const m = Math.round((new Date(deadline).getTime() - Date.now()) / 60000);
   if (!isFinite(m)) return '';
-  if (m <= 0) return 'time’s up';
-  return m < 60 ? `${m}m left` : `${Math.floor(m / 60)}h ${m % 60}m left`;
+  if (m <= 0) return tr('time’s up');
+  return m < 60 ? tr("{0}m left", m) : tr("{0}h {1}m left", Math.floor(m / 60), m % 60);
 }
 
 // usable: a playbook this greenhouse can run now, so it can be picked.
@@ -7833,9 +7863,9 @@ const usable = (b) => !b.error && !(b.unready || []).length;
 function runNeed(w) {
   const raw = String(w || '').trim();
   let m = raw.match(/signed in to ([^;,.]+?)\s*[;,.]/i);
-  if (m) return { key: `sign:${m[1].toLowerCase()}`, text: `Sign in to ${title(m[1].trim())}`, short: `${title(m[1].trim())} sign-in`, tab: 'assistants', go: 'Open Sign-ins', raw };
+  if (m) return { key: `sign:${m[1].toLowerCase()}`, text: tr("Sign in to {0}", title(m[1].trim())), short: tr("{0} sign-in", title(m[1].trim())), tab: 'assistants', go: tr('Open Sign-ins'), raw };
   m = raw.match(/allow-list lacks hosts (\S+) needs/i);
-  if (m) return { key: `net:${m[1].toLowerCase()}`, text: `Let ${title(m[1])} reach the sites it needs`, short: `${title(m[1])} internet access`, tab: 'internet', go: 'Open Internet', raw };
+  if (m) return { key: `net:${m[1].toLowerCase()}`, text: tr("Let {0} reach the sites it needs", title(m[1])), short: tr("{0} internet access", title(m[1])), tab: 'internet', go: tr('Open Internet'), raw };
   const text = raw.split(';')[0];
   return { key: `raw:${raw}`, text: title(text), short: text, raw };
 }
@@ -7845,7 +7875,7 @@ function runForm(t, redraw, done) {
   const st = runForms[key];
   const sec = el('div', 'run-form');
   if (!st.books) {
-    sec.append(pageLoading('Reading playbooks…'));
+    sec.append(pageLoading(tr('Reading playbooks…')));
     App.Playbooks(t).then((b) => { st.books = b || []; st.playbook = st.playbook || st.books.find(usable)?.name; redraw(true); })
       .catch((e) => { st.books = []; st.err = friendly(e); redraw(true); });
     return sec;
@@ -7853,17 +7883,17 @@ function runForm(t, redraw, done) {
   const form = el('form', 'run-fields');
   const pick = el('div', 'run-books');
   pick.setAttribute('role', 'radiogroup');
-  pick.setAttribute('aria-label', 'Playbook');
+  pick.setAttribute('aria-label', tr('Playbook'));
   for (const b of st.books) {
     const l = el('label', 'run-book' + (usable(b) ? '' : ' broken') + (st.playbook === b.name ? ' on' : ''));
     const r = el('input');
     r.type = 'radio'; r.name = 'playbook'; r.value = b.name; r.checked = st.playbook === b.name; r.disabled = !usable(b);
     r.onchange = () => { st.playbook = b.name; st.check = st.checkErr = ''; redraw(); };
-    const shape = b.error ? `Can’t be used: ${b.error}` : `${b.seats} assistant${b.seats === 1 ? '' : 's'}${b.people ? ` + ${b.people} teammate${b.people === 1 ? '' : 's'}` : ''} · quorum ${b.quorum} · up to ${b.maxMinutes} min`;
-    l.append(r, el('b', '', b.title || b.name), el('span', '', b.description || ''), el('span', 'hint', shape + (b.team ? ' · this greenhouse’s own' : '')));
+    const shape = b.error ? tr("Can’t be used: {0}", b.error) : tr("{0} {1}{2} · quorum {3} · up to {4} min", b.seats, pl(b.seats, 'assistant', 'assistants'), b.people ? tr(" + {0} {1}", b.people, pl(b.people, 'teammate', 'teammates')) : '', b.quorum, b.maxMinutes);
+    l.append(r, el('b', '', b.title || b.name), el('span', '', b.description || ''), el('span', 'hint', shape + (b.team ? tr(' · this greenhouse’s own') : '')));
     // What it still needs, in a few words; the steps are above the list.
     if (b.unready?.length) {
-      const why = el('span', 'hint warn run-why', `Needs ${b.unready.map((w) => runNeed(w).short).join(' and ')}`);
+      const why = el('span', 'hint warn run-why', tr("Needs {0}", b.unready.map((w) => runNeed(w).short).join(' and ')));
       why.title = b.unready.join('\n');
       l.append(why);
     }
@@ -7876,7 +7906,7 @@ function runForm(t, redraw, done) {
   if (needs.size) {
     const none = !st.books.some(usable);
     const box = el('div', 'run-needs');
-    box.append(el('p', 'run-needs-h', none ? 'No playbook can run in this greenhouse yet. To run them:' : 'Some playbooks can’t run here yet. To run them:'));
+    box.append(el('p', 'run-needs-h', none ? tr('No playbook can run in this greenhouse yet. To run them:') : tr('Some playbooks can’t run here yet. To run them:')));
     const ul = el('ul');
     for (const n of needs.values()) {
       const li = el('li');
@@ -7901,21 +7931,21 @@ function runForm(t, redraw, done) {
     inp.name = 'input';
     inp.required = true;
     inp.value = st.input || '';
-    inp.placeholder = isPR ? 'owner/repo#123' : 'The question to decide, e.g. Should we commit vendor/ for the CLI?';
+    inp.placeholder = isPR ? 'owner/repo#123' : tr('The question to decide, e.g. Should we commit vendor/ for the CLI?');
     if (!isPR) inp.rows = 3;
     inp.oninput = () => { st.input = inp.value; st.check = st.checkErr = ''; };
     const l = el('label', 'field');
-    l.append(isPR ? 'Pull request' : 'Question', inp);
+    l.append(isPR ? tr('Pull request') : tr('Question'), inp);
     form.append(l);
     const more = el('details', 'advanced');
     more.open = !!(st.seats || st.quorum || st.for);
-    more.append(el('summary', '', 'Seats and quorum'));
+    more.append(el('summary', '', tr('Seats and quorum')));
     const num = (label, k, ph) => { const f = field(label, k, { type: 'number', min: 1, max: 12, placeholder: String(ph), value: st[k] || '' }, 'optional'); f.querySelector('input').oninput = (e) => { st[k] = e.target.value; st.check = ''; }; return f; };
     const row = el('div', 'row2');
-    row.append(num('Assistant seats', 'seats', book.seats), num('Votes to decide', 'quorum', book.quorum));
+    row.append(num(tr('Assistant seats'), 'seats', book.seats), num(tr('Votes to decide'), 'quorum', book.quorum));
     more.append(row);
     if (book.people) {
-      const f = field('Teammate seats are for', 'for', { placeholder: 'anyone with access, or e.g. anna, group:backend', value: st.for || '' }, 'optional');
+      const f = field(tr('Teammate seats are for'), 'for', { placeholder: tr('anyone with access, or e.g. anna, group:backend'), value: st.for || '' }, 'optional');
       f.querySelector('input').oninput = (e) => { st.for = e.target.value; st.check = ''; };
       more.append(f);
     }
@@ -7930,12 +7960,12 @@ function runForm(t, redraw, done) {
   }
   if (st.checkErr) form.append(el('p', 'hint warn', st.checkErr));
   if (st.err) form.append(el('p', 'hint warn', st.err));
-  const go = el('button', 'btn small primary', st.starting ? 'Starting…' : st.check ? 'Start run' : st.checking ? 'Checking…' : 'Check');
+  const go = el('button', 'btn small primary', st.starting ? tr('Starting…') : st.check ? tr('Start run') : st.checking ? tr('Checking…') : tr('Check'));
   go.type = 'submit';
   go.disabled = !book || st.checking || st.starting;
-  const cancel = gsBtn('Cancel', () => dismiss($('#run-dialog')));
+  const cancel = gsBtn(tr('Cancel'), () => dismiss($('#run-dialog')));
   form.append(gsRow(go, cancel));
-  if (st.check) form.append(el('p', 'hint', book?.input === 'pr' ? 'The pull request is fetched with this Mac’s git access and copied into each seat; no helper gets a GitHub token.' : 'Each seat is a helper in this greenhouse until the run is cleaned up.'));
+  if (st.check) form.append(el('p', 'hint', book?.input === 'pr' ? tr('The pull request is fetched with this Mac’s git access and copied into each seat; no helper gets a GitHub token.') : tr('Each seat is a helper in this greenhouse until the run is cleaned up.')));
   form.onsubmit = async (e) => {
     e.preventDefault();
     if (!st.check) {
@@ -7947,7 +7977,7 @@ function runForm(t, redraw, done) {
     st.starting = true; redraw();
     try {
       await App.StartRun(t, req());
-      toast('Run started');
+      toast(tr('Run started'));
       runForms[key] = { books: st.books };
       done();
       // Its row takes the place of its lead and seats: the runs first.
@@ -7968,7 +7998,7 @@ function runForm(t, redraw, done) {
 let runFor = null;
 function openRun(target) {
   const live = state.targets.filter((t) => !state.fleets[keyOf(t)]?.error);
-  if (!live.length) { toast('Add a greenhouse first: that’s where runs happen.', true); return; }
+  if (!live.length) { toast(tr('Add a greenhouse first: that’s where runs happen.'), true); return; }
   const pick = target ? keyOf(target) : state.garden || state.sel?.key;
   runFor = live.find((t) => keyOf(t) === pick) || live[0];
   const key = keyOf(runFor);
@@ -7982,7 +8012,7 @@ function drawRun(loaded) {
   const t = runFor;
   const key = keyOf(t);
   const box = el('div', 'run-dlg');
-  box.append(el('h2', '', 'New run'));
+  box.append(el('h2', '', tr('New run')));
   const live = state.targets.filter((x) => !state.fleets[keyOf(x)]?.error);
   if (live.length > 1) {
     const sel = el('select');
@@ -7994,7 +8024,7 @@ function drawRun(loaded) {
       drawRun();
     };
     const l = el('label', 'field');
-    l.append('Greenhouse', sel);
+    l.append(tr('Greenhouse'), sel);
     box.append(l);
   }
   box.append(runForm(t, drawRun, () => {
@@ -8041,19 +8071,19 @@ async function renderMap() {
   if (!renderMap.head) {
     const head = el('header', 'gv-head mv-head');
     const hd = el('div');
-    const mh = el('h1', '', 'Map');
+    const mh = el('h1', '', tr('Map'));
     const [mq, mslot] = tip('map');
     mh.append(mq);
     const mt = el('div', 'gv-title');
     mt.append(pageBack(), mh);
-    hd.append(mt, el('p', '', 'Every greenhouse you’ve added, live: who is working, which runs are voting, and who has answered.'));
+    hd.append(mt, el('p', '', tr('Every greenhouse you’ve added, live: who is working, which runs are voting, and who has answered.')));
     head.append(hd);
     renderMap.head = [head, mslot];
   }
   const [head, mslot] = renderMap.head;
   const zones = el('div', 'mv-zones');
   for (const t of targets) zones.append(mapZone(t));
-  if (!targets.length) zones.append(el('p', 'runs-empty', 'No greenhouses yet.'));
+  if (!targets.length) zones.append(el('p', 'runs-empty', tr('No greenhouses yet.')));
   if (mv.firstChild !== head || head.nextSibling !== mslot) mv.replaceChildren(head, mslot);
   while (mslot.nextSibling) mslot.nextSibling.remove();
   mv.append(zones, mapFound());
@@ -8068,7 +8098,7 @@ function mapZone(t) {
   top.onclick = () => { const t = targetOf(key); if (t) openGarden(t); };
   const live = runs.filter((r) => r.open).length;
   top.append(el('b', '', gardenName(t)), el('span', '', ghState(t).where),
-    el('span', 'mv-zone-count', f?.error ? 'unreachable' : `${(f?.rows || []).length} helpers${runs.length ? ` · ${live ? `${live} voting` : `${runs.length} run${runs.length === 1 ? '' : 's'}`}` : ''}`));
+    el('span', 'mv-zone-count', f?.error ? 'unreachable' : tr("{0} {1}{2}", (f?.rows || []).length, pl((f?.rows || []).length, 'helper', 'helpers'), runs.length ? tr(" · {0}", live ? tr("{0} voting", live) : tr("{0} {1}", runs.length, pl(runs.length, 'run', 'runs'))) : '')));
   zone.append(top);
   if (f?.error) return zone;
   const body = el('div', 'mv-zone-body');
@@ -8086,14 +8116,14 @@ function mapZone(t) {
     for (const r of rows) {
       const kind = plantKind(r);
       const d = el('button', `mv-dot k-${kind}`);
-      d.title = `${helperName(r.name)} · ${STATE[kind]}${r.title ? ` · ${r.title}` : ''}`;
+      d.title = tr("{0} · {1}{2}", helperName(r.name), STATE[kind], r.title ? tr(" · {0}", r.title) : '');
       d.onclick = () => openHelper(key, r.name);
       d.append(el('i'), el('span', '', helperName(r.name)));
       dots.append(d);
     }
     body.append(dots);
   }
-  if (!shown.length && !rows.length) body.append(el('p', 'mv-quiet', 'Quiet: no helpers or runs.'));
+  if (!shown.length && !rows.length) body.append(el('p', 'mv-quiet', tr('Quiet: no helpers or runs.')));
   zone.append(body);
   return zone;
 }
@@ -8104,9 +8134,9 @@ function mapZone(t) {
 function runStar(key, run) {
   const W = 220, H = 196, cx = W / 2, cy = 92, R = 64;
   const wrap = el('button', 'mv-star');
-  wrap.title = `${run.title || run.playbook}: ${run.input}`;
+  wrap.title = tr("{0}: {1}", run.title || run.playbook, run.input);
   wrap.onclick = () => { if (targetOf(key)) showRun(key, run.lead); };
-  const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img', 'aria-label': `${run.title || run.playbook}, ${run.decided ? `decided ${run.decision}` : run.open ? 'voting' : 'no decision'}` });
+  const s = svg('svg', { viewBox: tr("0 0 {0} {1}", W, H), width: W, height: H, role: 'img', 'aria-label': tr("{0}, {1}", run.title || run.playbook, run.decided ? tr("decided {0}", run.decision) : run.open ? 'voting' : tr('no decision')) });
   const opts = run.options?.length ? run.options : Object.keys(run.votes || {});
   const seats = run.seats || [];
   seats.forEach((seat, i) => {
@@ -8119,7 +8149,7 @@ function runStar(key, run) {
       ? svg('rect', { x: x - 10, y: y - 10, width: 20, height: 20, rx: 6, class: `mv-seat ${cls}` })
       : svg('circle', { cx: x, cy: y, r: 10, class: `mv-seat ${cls}` });
     const tip = svg('title');
-    tip.textContent = `${seat.human ? (seat.by ? `Teammate ${seat.by}` : 'Teammate') : seat.who}: ${voted ? seat.decision : seat.state}`;
+    tip.textContent = tr("{0}: {1}", seat.human ? (seat.by ? tr("Teammate {0}", seat.by) : tr('Teammate')) : seat.who, voted ? seat.decision : seat.state);
     node.append(tip);
     s.append(node);
     const label = svg('text', { x, y: y + (Math.sin(a) > 0.3 ? 24 : -15), class: 'mv-label', 'text-anchor': 'middle' });
@@ -8146,7 +8176,7 @@ async function findGreenhouses() {
 function mapFound() {
   const sec = el('section', 'gp-sec mv-found');
   const again = el('button', 'icon-btn mv-again' + (mapState.finding ? ' busy' : ''));
-  again.title = mapState.finding ? 'Looking…' : 'Look again';
+  again.title = mapState.finding ? tr('Looking…') : tr('Look again');
   again.setAttribute('aria-label', again.title);
   again.disabled = mapState.finding;
   again.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M19.5 4.5v4h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -8155,21 +8185,21 @@ function mapFound() {
   head.append(sectionHead('Also on your computers'), again);
   sec.append(head);
   const fr = mapState.found;
-  if (!fr) { sec.append(pageLoading('Looking on your computers for other greenhouses…')); return sec; }
+  if (!fr) { sec.append(pageLoading(tr('Looking on your computers for other greenhouses…'))); return sec; }
   const list = fr.found || [];
-  if (!list.length) sec.append(el('p', 'hint', 'No other greenhouses found on the computers you reach.'));
+  if (!list.length) sec.append(el('p', 'hint', tr('No other greenhouses found on the computers you reach.')));
   for (const f of list) {
     const row = el('div', 'mv-found-row');
     const who = el('div');
     // The connection it was found through is its own name (.tech).
     const line = el('span');
-    line.append(el('span', 'tech', f.context), `${f.version ? ` · tiny ${f.version.replace(/^v/, '')}` : ''}${f.helpers >= 0 ? ` · ${f.helpers} helper${f.helpers === 1 ? '' : 's'}` : ''}`);
+    line.append(el('span', 'tech', f.context), `${f.version ? tr(" · tiny {0}", f.version.replace(/^v/, '')) : ''}${f.helpers >= 0 ? tr(" · {0} {1}", f.helpers, pl(f.helpers, 'helper', 'helpers')) : ''}`);
     who.append(el('b', '', f.namespace), line);
-    row.append(who, gsBtn('Add', async (e) => {
+    row.append(who, gsBtn(tr('Add'), async (e) => {
       e.target.disabled = true;
       try {
         await App.AddFound(f);
-        toast(`Added ${f.namespace}`);
+        toast(tr("Added {0}", f.namespace));
         mapState.found = { ...fr, found: list.filter((x) => x !== f) };
         await reloadTargets();
       } catch (err) { toast(friendly(err), true); e.target.disabled = false; }
@@ -8180,7 +8210,7 @@ function mapFound() {
   // A computer that didn't answer: its connection name and the raw
   // reason, kept as they are for support (.tech).
   for (const [ctx, err] of Object.entries(fr.errors || {})) {
-    const p = el('p', 'hint warn', ctx ? 'Couldn’t look on ' : 'Couldn’t look for other greenhouses');
+    const p = el('p', 'hint warn', ctx ? tr('Couldn’t look on ') : tr('Couldn’t look for other greenhouses'));
     if (ctx) p.append(el('span', 'tech', ctx));
     p.append(': ', el('span', 'tech', String(err)));
     sec.append(p);
@@ -8193,11 +8223,11 @@ function mapFound() {
 // Every New button asks which: a helper, or a run of several.
 function newMenu(anchor, t) {
   openMenu(anchor, [
-    ['New helper', '', () => openNew(t)],
-    ['New run', '', () => openRun(t)],
+    [tr('New helper'), '', () => openNew(t)],
+    [tr('New run'), '', () => openRun(t)],
   ]);
 }
-function newButton(cls, t, label = 'New') {
+function newButton(cls, t, label = tr('New')) {
   const b = el('button', cls);
   b.append(label, caret());
   b.setAttribute('aria-haspopup', 'menu');
@@ -8219,7 +8249,7 @@ function openNew(target, channel) {
   sel.replaceChildren(...live.map((t) => new Option(gardenName(t), keyOf(t))));
   const pick = target ? keyOf(target) : keyOf(workspaceTarget() || {});
   if (pick && live.some((t) => keyOf(t) === pick)) sel.value = pick;
-  if (!live.length) { toast('Add a greenhouse first: that’s where helpers live.', true); return; }
+  if (!live.length) { toast(tr('Add a greenhouse first: that’s where helpers live.'), true); return; }
   // One greenhouse: nothing to choose, so no field for it.
   $('#new-garden-row').hidden = live.length < 2;
   // The project on show (its page, or its chip on the list) is the one picked.
@@ -8242,7 +8272,7 @@ function openNew(target, channel) {
 
 /* The assistant a new helper runs. Each garden remembers the last one
    picked there, and the form says when the garden can't sign it in. */
-const AGENT_NAMES = { '': 'Claude Code', codex: 'Codex', gemini: 'Gemini' };
+const AGENT_NAMES = { '': tr('Claude Code'), codex: 'Codex', gemini: 'Gemini' };
 function lastAgent(key) {
   try { return localStorage.getItem(`agent:${key}`) || ''; } catch { return ''; }
 }
@@ -8264,7 +8294,7 @@ function setAgent(agent) {
 // newest of that kind. Codex has none it promises, so it gets Default and
 // Other.
 const MODELS = {
-  '': [['opus', 'Opus · most capable'], ['sonnet', 'Sonnet · balanced'], ['haiku', 'Haiku · fastest']],
+  '': [['opus', tr('Opus · most capable')], ['sonnet', tr('Sonnet · balanced')], ['haiku', tr('Haiku · fastest')]],
   gemini: [['pro', 'Pro · most capable'], ['flash', 'Flash · faster'], ['flash-lite', 'Flash Lite · fastest']],
   codex: [],
 };
@@ -8272,7 +8302,7 @@ const MODEL_OTHER = '__other__';
 function modelOptions(agent) {
   const pick = $('#new-model-pick');
   const keep = $('#new-model').value.trim();
-  pick.replaceChildren(new Option('Default', ''), ...(MODELS[agent] || []).map(([v, label]) => new Option(label, v)), new Option('Other…', MODEL_OTHER));
+  pick.replaceChildren(new Option(tr('Default'), ''), ...(MODELS[agent] || []).map(([v, label]) => new Option(label, v)), new Option(tr('Other…'), MODEL_OTHER));
   setModel((MODELS[agent] || []).some(([v]) => v === keep) || !keep ? keep : (pick.dataset.other === '1' ? keep : ''));
 }
 // setModel shows a model name: one of the list, or typed under Other.
@@ -8307,7 +8337,7 @@ function channelOptions(pick = '') {
   const key = $('#new-garden').value;
   const live = (state.channels[key]?.channels || []).filter((c) => !c.archived);
   const sel = $('#new-channel');
-  sel.replaceChildren(new Option('No project', ''), ...live.map((c) => new Option(c.name, c.name)));
+  sel.replaceChildren(new Option(tr('No project'), ''), ...live.map((c) => new Option(c.name, c.name)));
   sel.value = live.some((c) => c.name === pick) ? pick : '';
   $('#new-channel-row').hidden = !live.length;
 }
@@ -8319,8 +8349,8 @@ async function sizeLimits() {
   const cpu = $('#new-cpu');
   const mem = $('#new-memory');
   const set = (maxCpu, maxMem) => {
-    cpu.placeholder = maxCpu ? `default · up to ${fmtNum(maxCpu)}` : 'default';
-    mem.placeholder = maxMem ? `default · up to ${fmtNum(maxMem)}` : 'default';
+    cpu.placeholder = maxCpu ? tr("default · up to {0}", fmtNum(maxCpu)) : 'default';
+    mem.placeholder = maxMem ? tr("default · up to {0}", fmtNum(maxMem)) : 'default';
     cpu.dataset.max = maxCpu || '';
     mem.dataset.max = maxMem || '';
     checkSize();
@@ -8337,15 +8367,15 @@ async function sizeLimits() {
 function checkSize() {
   const note = $('#new-size-note');
   const bad = [];
-  for (const [input, what] of [[$('#new-cpu'), 'CPUs'], [$('#new-memory'), 'GB of memory']]) {
+  for (const [input, what] of [[$('#new-cpu'), 'CPUs'], [$('#new-memory'), tr('GB of memory')]]) {
     const max = Number(input.dataset.max) || 0;
     const v = Number(input.value);
     const over = !!(max && input.value.trim() && (!(v > 0) || v > max));
-    input.setCustomValidity(over ? `Up to ${fmtNum(max)}` : '');
-    if (over) bad.push(`${fmtNum(max)} ${what}`);
+    input.setCustomValidity(over ? tr("Up to {0}", fmtNum(max)) : '');
+    if (over) bad.push(tr("{0} {1}", fmtNum(max), what));
   }
   note.classList.toggle('warn', bad.length > 0);
-  note.textContent = bad.length ? `The biggest machine in ${gardenName(targetOf($('#new-garden').value))} has ${bad.join(' and ')}. A helper asking for more never starts.` : '';
+  note.textContent = bad.length ? tr("The biggest machine in {0} has {1}. A helper asking for more never starts.", gardenName(targetOf($('#new-garden').value)), bad.join(' and ')) : '';
   note.hidden = !bad.length;
 }
 $('#new-cpu').addEventListener('input', checkSize);
@@ -8362,13 +8392,13 @@ async function agentNote() {
   if (key !== $('#new-garden').value || agent !== $('#new-agent-value').value) return;
   const missing = agent === 'codex' ? !h.codex : agent === 'gemini' ? !h.gemini : h.signIn === 'none';
   if (!missing) return;
-  const link = el('button', 'linkish', 'Sign it in…');
+  const link = el('button', 'linkish', tr('Sign it in…'));
   link.type = 'button';
   link.onclick = () => {
     $('#new-dialog').close();
     gardenSettings(t, 'assistants');
   };
-  note.replaceChildren(`${AGENT_NAMES[agent]} isn’t signed in on ${gardenName(t)} yet, so it can’t work there. `, link);
+  note.replaceChildren(tr("{0} isn’t signed in on {1} yet, so it can’t work there. ", AGENT_NAMES[agent], gardenName(t)), link);
   note.hidden = false;
 }
 for (const b of $('#new-agent').querySelectorAll('button[data-agent]')) b.prepend(agentMark(b.dataset.agent || 'claude', 22));
@@ -8385,7 +8415,7 @@ let presets = [];
 async function loadPresets(pick = '') {
   try { presets = (await App.Presets()) || []; } catch { presets = []; }
   const sel = $('#new-preset');
-  sel.replaceChildren(new Option('None', ''), ...presets.map((p) => new Option(p.name, p.name)));
+  sel.replaceChildren(new Option(tr('None'), ''), ...presets.map((p) => new Option(p.name, p.name)));
   sel.value = presets.some((p) => p.name === pick) ? pick : '';
   $('#new-preset-row').hidden = !presets.length;
   showWhere();
@@ -8409,11 +8439,11 @@ $('#preset-save').onclick = async () => {
   const p = { name: $('#preset-name').value.trim() };
   for (const k of PRESET_FIELDS) p[k] = (f.elements[k]?.value || '').trim();
   if (f.dataset.source === 'folder') p.repo = '';
-  try { await App.SavePreset(p); toast(`Preset ${p.name} saved`); await loadPresets(p.name); } catch (e) { toast(friendly(e), true); }
+  try { await App.SavePreset(p); toast(tr("Preset {0} saved", p.name)); await loadPresets(p.name); } catch (e) { toast(friendly(e), true); }
 };
 $('#preset-forget').onclick = async () => {
   const name = $('#new-preset').value;
-  try { await App.DeletePreset(name); toast(`Preset ${name} forgotten`); await loadPresets(); } catch (e) { toast(friendly(e), true); }
+  try { await App.DeletePreset(name); toast(tr("Preset {0} forgotten", name)); await loadPresets(); } catch (e) { toast(friendly(e), true); }
 };
 $('#new-btn').onclick = (e) => { e.stopPropagation(); newMenu(e.currentTarget, null); };
 $('#new-btn').append(caret());
@@ -8434,18 +8464,18 @@ function setMode(v) {
 for (const b of document.querySelectorAll('#new-mode button')) b.onclick = () => setMode(b.dataset.mode);
 function renderMacPick() {
   const box = $('#new-mac');
-  if (!macSessions.length) { box.replaceChildren(el('p', 'hint', 'No recent Claude Code or Codex conversations on this Mac.')); return; }
+  if (!macSessions.length) { box.replaceChildren(el('p', 'hint', tr('No recent Claude Code or Codex conversations on this Mac.'))); return; }
   box.replaceChildren(...macSessions.map((m) => {
     const r = el('button', 'mac-pick-row');
     r.type = 'button';
     r.title = m.dir;
     const head = el('div', 'mac-pick-head');
-    head.append(agentMark(m.agent || 'claude', 13), el('b', '', m.name), el('span', 'mac-at', m.recent ? 'open now' : ago(m.at)));
+    head.append(agentMark(m.agent || 'claude', 13), el('b', '', m.name), el('span', 'mac-at', m.recent ? tr('open now') : ago(m.at)));
     const lines = (m.last && m.last.length) ? m.last : (m.first ? [{ who: 'you', text: m.first }] : []);
     const said = el('div', 'mac-pick-lines');
     for (const l of lines) {
       const line = el('p', `mac-line ${l.who === 'you' ? 'you' : 'them'}`);
-      line.append(el('span', 'mac-who', l.who === 'you' ? 'You' : (AGENT_NAME[m.agent] || 'Claude Code')), document.createTextNode(' ' + l.text));
+      line.append(el('span', 'mac-who', l.who === 'you' ? tr('You') : (AGENT_NAME[m.agent] || tr('Claude Code'))), document.createTextNode(' ' + l.text));
       said.append(line);
     }
     r.append(head, said);
@@ -8465,7 +8495,7 @@ for (const b of document.querySelectorAll('#new-source button')) b.onclick = () 
 // The MCP servers Claude Code uses on this Mac, as checkboxes. Ones a
 // helper can reach are ticked when a folder is sent along; ones that send
 // a key, or run as a program here, can't go and say why.
-const MCP_WHY = { key: 'sends a key from your settings, which stays on this Mac', local: 'runs as a program on this Mac' };
+const MCP_WHY = { key: 'sends a key from your settings, which stays on this Mac', local: tr('runs as a program on this Mac') };
 // macMCP reads the Mac's MCP servers for a folder once while a read is
 // on its way: the dialog asks again as you switch source, and a second
 // ask mustn't start a second read.
@@ -8479,7 +8509,7 @@ async function showMCP() {
   const box = $('#new-mcp');
   let list = [];
   // Usually instant; a slow read says so instead of the field popping in.
-  const slow = setTimeout(() => { $('#new-mcp-field').hidden = false; box.replaceChildren(loadingLine('Reading the MCP servers on this Mac…')); }, 150);
+  const slow = setTimeout(() => { $('#new-mcp-field').hidden = false; box.replaceChildren(loadingLine(tr('Reading the MCP servers on this Mac…'))); }, 150);
   try { list = (await macMCP(newFolder?.path || '')) || []; } catch {}
   clearTimeout(slow);
   $('#new-mcp-field').hidden = !list.length;
@@ -8507,7 +8537,7 @@ async function showSharedMCP() {
   const ch = (state.channels[key]?.channels || []).find((c) => c.name === project)?.mcpServers || [];
   const seen = new Set();
   const rows = [];
-  for (const [list, from] of [[ch, `from ${project}`], [gh, 'from the greenhouse']]) {
+  for (const [list, from] of [[ch, tr("from {0}", project)], [gh, tr('from the greenhouse')]]) {
     for (const m of list) {
       if (seen.has(m.name)) continue;
       seen.add(m.name);
@@ -8552,7 +8582,7 @@ function mcpCheck(m, ticked) {
   const words = el('span');
   words.append(el('b', '', m.name), el('span', 'hint', m.kind === 'web' ? ` ${m.url.replace(/^https?:\/\//, '')}` : ` ${MCP_WHY[m.kind]}`));
   l.append(c, words);
-  l.title = m.kind === 'web' ? 'If it needs you to sign in, the helper asks; sign in from its … menu' : MCP_WHY[m.kind];
+  l.title = m.kind === 'web' ? tr('If it needs you to sign in, the helper asks; sign in from its … menu') : MCP_WHY[m.kind];
   return l;
 }
 // sharedMCPSection lists the MCP servers every new helper in a greenhouse
@@ -8564,10 +8594,10 @@ function sharedMCPSection(t, project, list) {
   const body = el('div');
   sec.append(body);
   const draw = (servers) => {
-    const where = project ? 'in this project' : 'here';
+    const where = project ? tr('in this project') : 'here';
     body.replaceChildren(el('p', 'hint', servers.length
-      ? `Every new helper ${where} starts with these, next to its own. Helpers already running keep what they started with.`
-      : `None yet. Servers added here go to every new helper ${where}; you can still leave one out for a helper in New helper.`));
+      ? tr("Every new helper {0} starts with these, next to its own. Helpers already running keep what they started with.", where)
+      : tr("None yet. Servers added here go to every new helper {0}; you can still leave one out for a helper in New helper.", where)));
     if (servers.length) {
       const ul = el('ul', 'mcp-list');
       for (const m of servers) {
@@ -8577,11 +8607,11 @@ function sharedMCPSection(t, project, list) {
       }
       body.append(ul);
     }
-    body.append(gsRow(gsBtn(servers.length ? 'Change…' : 'Add…', () => sharedMCPDialog(t, project, servers, draw))));
+    body.append(gsRow(gsBtn(servers.length ? tr('Change…') : tr('Add…'), () => sharedMCPDialog(t, project, servers, draw))));
   };
   if (list) draw(list);
   else {
-    body.append(loadingLine('Reading…'));
+    body.append(loadingLine(tr('Reading…')));
     App.GreenhouseMCP(t).then((l) => draw(l || [])).catch((e) => body.replaceChildren(el('p', 'hint warn', friendly(e))));
   }
   return sec;
@@ -8605,23 +8635,23 @@ async function sharedMCPDialog(t, project, have, redraw) {
     l.append(c, words);
     mine.append(l);
   }
-  if (have.length) form.append(el('div', 'field-k', 'Every new helper gets'), mine);
+  if (have.length) form.append(el('div', 'field-k', tr('Every new helper gets')), mine);
   const extra = mac.filter((m) => !names.has(m.name));
   const add = el('div', 'mcp-pick');
   for (const m of extra) add.append(mcpCheck(m, false));
-  if (extra.length) form.append(el('div', 'field-k', 'Add from this Mac'), add);
+  if (extra.length) form.append(el('div', 'field-k', tr('Add from this Mac')), add);
   const typed = el('div', 'mcp-typed');
   typed.hidden = !!extra.length || !!have.length;
-  const tName = el('input'); tName.name = 'mcp-name'; tName.placeholder = 'linear'; tName.setAttribute('aria-label', 'Server name'); tName.spellcheck = false; tName.setAttribute('autocapitalize', 'off');
-  const tUrl = el('input'); tUrl.name = 'mcp-url'; tUrl.placeholder = 'https://mcp.example.com/mcp'; tUrl.setAttribute('aria-label', 'Server address'); tUrl.spellcheck = false; tUrl.setAttribute('autocapitalize', 'off');
-  typed.append(tName, tUrl, el('p', 'hint', 'Its site is added to the greenhouse’s allowed sites.'));
-  const open = wbtn('Add by address', 'small ghost', () => { typed.hidden = false; open.hidden = true; tName.focus(); });
+  const tName = el('input'); tName.name = 'mcp-name'; tName.placeholder = 'linear'; tName.setAttribute('aria-label', tr('Server name')); tName.spellcheck = false; tName.setAttribute('autocapitalize', 'off');
+  const tUrl = el('input'); tUrl.name = 'mcp-url'; tUrl.placeholder = 'https://mcp.example.com/mcp'; tUrl.setAttribute('aria-label', tr('Server address')); tUrl.spellcheck = false; tUrl.setAttribute('autocapitalize', 'off');
+  typed.append(tName, tUrl, el('p', 'hint', tr('Its site is added to the greenhouse’s allowed sites.')));
+  const open = wbtn(tr('Add by address'), 'small ghost', () => { typed.hidden = false; open.hidden = true; tName.focus(); });
   open.hidden = !typed.hidden;
   form.append(open, typed);
-  form.append(el('p', 'hint', 'A server that asks you to sign in asks each helper once; sign in from the helper’s … → MCP servers. Servers that need a key from this Mac can’t be shared: the key stays on this Mac.'));
-  const go = el('button', 'btn primary', 'Save');
+  form.append(el('p', 'hint', tr('A server that asks you to sign in asks each helper once; sign in from the helper’s … → MCP servers. Servers that need a key from this Mac can’t be shared: the key stays on this Mac.')));
+  const go = el('button', 'btn primary', tr('Save'));
   go.type = 'submit';
-  form.append(actionsRow(wbtn('Cancel', 'ghost', () => dismiss($('#wizard'))), go));
+  form.append(actionsRow(wbtn(tr('Cancel'), 'ghost', () => dismiss($('#wizard'))), go));
   form.onsubmit = async (e) => {
     e.preventDefault();
     const keep = [...mine.querySelectorAll('input[name="keep"]:checked')].map((c) => c.value);
@@ -8631,12 +8661,12 @@ async function sharedMCPDialog(t, project, have, redraw) {
     try {
       await App.SetSharedMCP(t, project, keep, more, byAddress);
       $('#wizard').close();
-      toast(project ? `New helpers in ${project} start with these servers` : `New helpers in ${gardenName(t)} start with these servers`);
+      toast(project ? tr("New helpers in {0} start with these servers", project) : tr("New helpers in {0} start with these servers", gardenName(t)));
       if (project) { await loadChannels(t); if (state.view === 'project') renderProject(); }
       else redraw((await App.GreenhouseMCP(t)) || []);
     } catch (err) { toast(friendly(err), true); go.disabled = false; }
   };
-  wizard(el('h2', '', project ? `MCP servers for helpers in ${project}` : `MCP servers for every helper in ${gardenName(t)}`), form);
+  wizard(el('h2', '', project ? tr("MCP servers for helpers in {0}", project) : tr("MCP servers for every helper in {0}", gardenName(t))), form);
   if (!typed.hidden) tName.focus();
 }
 
@@ -8651,7 +8681,7 @@ async function mcpDialog(r) {
   const form = el('form');
   form.style.cssText = 'padding:0;display:flex;flex-direction:column;gap:13px';
   const mine = el('div', 'mcp-pick');
-  if (!have.length) mine.append(el('p', 'hint', `${helperName(r.name)} has only tiny’s own tools.`));
+  if (!have.length) mine.append(el('p', 'hint', tr("{0} has only tiny’s own tools.", helperName(r.name))));
   for (const m of have) {
     const row = el('div', 'mcp-row has');
     const l = el('label', 'check');
@@ -8662,41 +8692,41 @@ async function mcpDialog(r) {
     l.append(c, words);
     row.append(l);
     if (m.url && (r.agent || 'claude') === 'claude' && r.phase === 'Running' && !r.paused && !r.asleep) {
-      const sign = el('button', 'btn small ghost', 'Sign in');
+      const sign = el('button', 'btn small ghost', tr('Sign in'));
       sign.type = 'button';
-      sign.title = 'Sign in in your browser; the sign-in is saved in the helper';
+      sign.title = tr('Sign in in your browser; the sign-in is saved in the helper');
       sign.onclick = async () => {
         sign.disabled = true;
-        sign.textContent = 'Finish in your browser…';
+        sign.textContent = tr('Finish in your browser…');
         try {
           await App.SignInMCP(t, r.name, m.name);
           dismiss($('#wizard'));
-          toast(`Signed in to ${m.name}. ${helperName(r.name)} restarts to use it.`);
+          toast(tr("Signed in to {0}. {1} restarts to use it.", m.name, helperName(r.name)));
           refresh();
-        } catch (e) { toast(friendly(e), true); sign.disabled = false; sign.textContent = 'Sign in'; }
+        } catch (e) { toast(friendly(e), true); sign.disabled = false; sign.textContent = tr('Sign in'); }
       };
       row.append(sign);
     }
     mine.append(row);
   }
-  form.append(el('div', 'field-k', 'It has'), mine);
+  form.append(el('div', 'field-k', tr('It has')), mine);
   const extra = mac.filter((m) => !names.has(m.name));
   const add = el('div', 'mcp-pick');
   for (const m of extra) add.append(mcpCheck(m, false));
-  if (extra.length) form.append(el('div', 'field-k', 'Add from this Mac'), add);
+  if (extra.length) form.append(el('div', 'field-k', tr('Add from this Mac')), add);
   // By address: for a server this Mac's Claude Code doesn't have, or a
   // Mac with no Claude Code at all.
   const typed = el('div', 'mcp-typed');
   typed.hidden = true;
-  const tName = el('input'); tName.name = 'mcp-name'; tName.placeholder = 'lumistack'; tName.setAttribute('aria-label', 'Server name'); tName.spellcheck = false; tName.setAttribute('autocapitalize', 'off');
-  const tUrl = el('input'); tUrl.name = 'mcp-url'; tUrl.placeholder = 'https://mcp.example.com/mcp'; tUrl.setAttribute('aria-label', 'Server address'); tUrl.spellcheck = false; tUrl.setAttribute('autocapitalize', 'off');
-  typed.append(tName, tUrl, el('p', 'hint', 'Its site is added to the greenhouse’s allowed sites. Once saved, Sign in appears beside it.'));
-  const open = wbtn('Add by address', 'small ghost', () => { typed.hidden = false; open.hidden = true; tName.focus(); });
+  const tName = el('input'); tName.name = 'mcp-name'; tName.placeholder = 'lumistack'; tName.setAttribute('aria-label', tr('Server name')); tName.spellcheck = false; tName.setAttribute('autocapitalize', 'off');
+  const tUrl = el('input'); tUrl.name = 'mcp-url'; tUrl.placeholder = 'https://mcp.example.com/mcp'; tUrl.setAttribute('aria-label', tr('Server address')); tUrl.spellcheck = false; tUrl.setAttribute('autocapitalize', 'off');
+  typed.append(tName, tUrl, el('p', 'hint', tr('Its site is added to the greenhouse’s allowed sites. Once saved, Sign in appears beside it.')));
+  const open = wbtn(tr('Add by address'), 'small ghost', () => { typed.hidden = false; open.hidden = true; tName.focus(); });
   form.append(open, typed);
-  form.append(el('p', 'hint', `Saving restarts ${helperName(r.name)} with these servers, in about half a minute; files and conversation stay. A server that asks you to sign in has a Sign in button here once it’s added.`));
-  const go = el('button', 'btn primary', 'Save');
+  form.append(el('p', 'hint', tr("Saving restarts {0} with these servers, in about half a minute; files and conversation stay. A server that asks you to sign in has a Sign in button here once it’s added.", helperName(r.name))));
+  const go = el('button', 'btn primary', tr('Save'));
   go.type = 'submit';
-  form.append(actionsRow(wbtn('Cancel', 'ghost', () => dismiss($('#wizard'))), go));
+  form.append(actionsRow(wbtn(tr('Cancel'), 'ghost', () => dismiss($('#wizard'))), go));
   form.onsubmit = async (e) => {
     e.preventDefault();
     const keep = [...mine.querySelectorAll('input[name="keep"]:checked')].map((c) => c.value);
@@ -8706,29 +8736,29 @@ async function mcpDialog(r) {
     try {
       await App.SetHelperMCP(t, r.name, keep, more, byAddress);
       $('#wizard').close();
-      toast(`${helperName(r.name)} restarts with its MCP servers`);
+      toast(tr("{0} restarts with its MCP servers", helperName(r.name)));
       refresh();
     } catch (err) { toast(friendly(err), true); go.disabled = false; }
   };
-  wizard(el('h2', '', `${helperName(r.name)}’s MCP servers`), form);
+  wizard(el('h2', '', tr("{0}’s MCP servers", helperName(r.name))), form);
 }
 
 const pickedMCP = (box) => [...box.querySelectorAll('input:checked')].map((c) => c.value);
 
 function showFolder() {
   const f = newFolder;
-  $('#new-folder-name').textContent = f ? f.path.replace(/^\/Users\/[^/]+/, '~') : 'No folder chosen';
+  $('#new-folder-name').textContent = f ? f.path.replace(/^\/Users\/[^/]+/, '~') : tr('No folder chosen');
   // A Claude Code helper continues the folder's Claude Code conversation,
   // a Codex one its Codex conversation; Gemini starts fresh.
   const agent = $('#new-agent-value').value;
   const codex = agent === 'codex';
   const has = !!f && (codex ? f.codex : !agent && f.session);
   const recent = !!f && (codex ? f.codexRecent : f.recent);
-  const who = codex ? 'Codex' : 'Claude Code';
-  $('#new-continue-label').textContent = `Continue its ${who} conversation`;
+  const who = codex ? tr('Codex') : tr('Claude Code');
+  $('#new-continue-label').textContent = tr("Continue its {0} conversation", who);
   $('#new-continue-row').hidden = !has;
   $('#new-continue').checked = has;
-  $('#new-continue-note').textContent = recent ? `${who} wrote to it seconds ago: quit it there first, or the two copies will drift apart.` : 'The helper picks up the conversation where you left it.';
+  $('#new-continue-note').textContent = recent ? tr("{0} wrote to it seconds ago: quit it there first, or the two copies will drift apart.", who) : tr('The helper picks up the conversation where you left it.');
   $('#new-continue-note').classList.toggle('warn', recent);
 }
 $('#new-folder-pick').onclick = async () => {
@@ -8745,16 +8775,16 @@ $('#new-form').onsubmit = async (e) => {
   e.preventDefault();
   const d = Object.fromEntries(new FormData(e.target));
   const fromMac = e.target.dataset.source === 'folder';
-  if (fromMac && !newFolder) { toast('Choose a folder first', true); return; }
+  if (fromMac && !newFolder) { toast(tr('Choose a folder first'), true); return; }
   const headless = $('#new-once').checked && !d.agent;
-  if (headless && !(d.task || '').trim()) { toast('A run-once helper needs a task: it can’t be messaged afterwards', true); return; }
+  if (headless && !(d.task || '').trim()) { toast(tr('A run-once helper needs a task: it can’t be messaged afterwards'), true); return; }
   $('#new-dialog').close();
   const t = targetOf(d.garden);
   rememberAgent(d.garden, d.agent || '');
   // The dialog is gone: the footer line says a helper is on its way until the
   // greenhouse has it.
   let ended;
-  activity(`Starting a helper in ${gardenName(t)}`, new Promise((ok) => { ended = ok; }));
+  activity(tr("Starting a helper in {0}", gardenName(t)), new Promise((ok) => { ended = ok; }));
   try {
     const task = (d.task || '').trim();
     const req = { task, repo: fromMac ? '' : d.repo, dir: fromMac ? newFolder.path : '', continue: fromMac && $('#new-continue').checked, mcp: pickedMCP($('#new-mcp')), mcpSkip: skippedMCP(), agent: d.agent, model: d.model, image: d.image, cpu: d.cpu || '', memory: d.memory || '', sandbox: d.sandbox || '', channel: d.channel || '', headless };
@@ -8767,16 +8797,16 @@ $('#new-form').onsubmit = async (e) => {
       const msg = String(err?.message || err);
       if (!msg.startsWith('allow-list: ')) throw err;
       const hosts = msg.slice(12).split(' ').filter(Boolean);
-      const who = AGENT_NAME[d.agent] || 'Claude Code';
+      const who = AGENT_NAME[d.agent] || tr('Claude Code');
       const yes = await ask({
-        title: `Let ${who} reach its service?`,
-        body: `${gardenName(t)} lets helpers reach only the sites on its list, and ${who} needs ${hosts.join(', ')}, which aren’t on it. Allow them for every helper in this greenhouse?`,
-        ok: 'Allow and start', keep: 'Cancel',
+        title: tr("Let {0} reach its service?", who),
+        body: tr("{0} lets helpers reach only the sites on its list, and {1} needs {2}, which aren’t on it. Allow them for every helper in this greenhouse?", gardenName(t), who, hosts.join(', ')),
+        ok: tr('Allow and start'), keep: tr('Cancel'),
       });
       if (!yes) return;
       name = await App.NewSession(t, { ...req, allowHosts: true });
     }
-    toast(`${helperName(name)} started`);
+    toast(tr("{0} started", helperName(name)));
     setView('helpers');
     await refresh();
     // No task: a blank session, so open straight into its terminal.
@@ -8815,21 +8845,21 @@ function field(label, name, attrs = {}, opt) {
 // garden.
 function keyBlock() {
   const box = el('div', 'keyblock');
-  box.append(field('Claude key', 'token', { type: 'password', autocomplete: 'off', placeholder: 'sk-ant-…' }));
+  box.append(field(tr('Claude key'), 'token', { type: 'password', autocomplete: 'off', placeholder: tr('sk-ant-…') }));
   const how = el('p', 'hint');
-  const api = el('button', 'linkish', 'Create an API key');
+  const api = el('button', 'linkish', tr('Create an API key'));
   api.type = 'button';
   api.onclick = () => BrowserOpenURL('https://console.anthropic.com/settings/keys');
-  how.append(api, ' in the Claude Console (billed per use).');
+  how.append(api, tr(' in the Claude Console (billed per use).'));
   box.append(how);
   return box;
 }
 
 // SIGN_IN names each agent's account sign-in for the window.
 const SIGN_IN = {
-  claude: { name: 'Claude Code', account: 'Claude', vendor: 'Anthropic' },
-  codex: { name: 'Codex', account: 'ChatGPT', vendor: 'OpenAI' },
-  gemini: { name: 'Gemini', account: 'Google', vendor: 'Google' },
+  claude: { name: 'Claude Code', account: tr('Claude'), vendor: tr('Anthropic') },
+  codex: { name: 'Codex', account: tr('ChatGPT'), vendor: tr('OpenAI') },
+  gemini: { name: 'Gemini', account: tr('Google'), vendor: tr('Google') },
 };
 
 // accountSignIn signs a garden's helpers in with the person's own account.
@@ -8837,17 +8867,17 @@ const SIGN_IN = {
 // page and comes back to it. done runs on success, back on cancel or error.
 async function accountSignIn(t, agent, done, back) {
   const a = SIGN_IN[agent];
-  const status = el('p', 'lead', `Getting a sign-in page from ${gardenName(t)}…`);
-  const note = el('p', 'hint', `Your browser opens ${a.vendor}’s sign-in page. Your password goes only to ${a.vendor}; the greenhouse keeps the sign-in, not this Mac.`);
+  const status = el('p', 'lead', tr("Getting a sign-in page from {0}…", gardenName(t)));
+  const note = el('p', 'hint', tr("Your browser opens {0}’s sign-in page. Your password goes only to {1}; the greenhouse keeps the sign-in, not this Mac.", a.vendor, a.vendor));
   const spin = el('div', 'signin-wait');
   spin.append(el('span', 'spinner'), status);
-  wizard(el('h2', '', `Sign in with ${a.account}`), spin, note,
-    actionsRow(wbtn('Cancel', 'ghost', () => { App.AgentSignInCancel(); })));
+  wizard(el('h2', '', tr("Sign in with {0}", a.account)), spin, note,
+    actionsRow(wbtn(tr('Cancel'), 'ghost', () => { App.AgentSignInCancel(); })));
   $('#wizard').addEventListener('close', () => App.AgentSignInCancel(), { once: true });
   const off = EventsOn('signin:step', (who, step) => {
     if (who !== agent) return;
-    if (step === 'waiting') status.textContent = 'Finish signing in in your browser. This window carries on by itself.';
-    if (step === 'downloading') status.textContent = `${gardenName(t)} is downloading the assistant first (about 1 GB, once)…`;
+    if (step === 'waiting') status.textContent = tr('Finish signing in in your browser. This window carries on by itself.');
+    if (step === 'downloading') status.textContent = tr("{0} is downloading the assistant first (about 1 GB, once)…", gardenName(t));
   });
   try {
     await App.AgentSignIn(t, agent);
@@ -8867,16 +8897,16 @@ async function accountSignIn(t, agent, done, back) {
 // sign-in and offers to allow the hosts it needs.
 function allowForSignIn(t, agent, hosts, done, back) {
   const need = signInNeeds(hosts);
-  const acts = actionsRow(wbtn('Back', 'ghost', back));
+  const acts = actionsRow(wbtn(tr('Back'), 'ghost', back));
   if (!need.wide) {
-    acts.append(wbtn('Allow and sign in', 'primary', async () => {
+    acts.append(wbtn(tr('Allow and sign in'), 'primary', async () => {
       try { for (const h of hosts) await App.AllowSite(t, h); } catch (e) { toast(friendly(e), true); return; }
       accountSignIn(t, agent, done, back);
     }));
   }
-  wizard(el('h2', '', 'Allow the sign-in'),
-    el('p', 'lead', `${gardenName(t)} only lets helpers reach sites you allow. Signing in with ${SIGN_IN[agent].account} needs:`), ...need.els,
-    need.wide ? '' : el('p', 'hint', 'Helpers need these too once they’re signed in. The change takes about a minute to reach the greenhouse.'),
+  wizard(el('h2', '', tr('Allow the sign-in')),
+    el('p', 'lead', tr("{0} only lets helpers reach sites you allow. Signing in with {1} needs:", gardenName(t), SIGN_IN[agent].account)), ...need.els,
+    need.wide ? '' : el('p', 'hint', tr('Helpers need these too once they’re signed in. The change takes about a minute to reach the greenhouse.')),
     acts);
 }
 
@@ -8887,9 +8917,9 @@ function allowForSignIn(t, agent, hosts, done, back) {
    the page back. */
 
 const STEPS = [
-  ['vm', 'Create a virtual machine'], ['connect', 'Connect'], ['preflight', 'Check the computer'], ['tailnet', 'Join your tailnet'], ['k3s', 'Install the engine'],
-  ['gvisor', 'Install the sandbox'], ['kubeconfig', 'Save the connection'], ['runtime', 'Set up the greenhouse'], ['credentials', 'Sign helpers in'],
-  ['ports', 'Close public ports'],
+  ['vm', tr('Create a virtual machine')], ['connect', tr('Connect')], ['preflight', tr('Check the computer')], ['tailnet', tr('Join your tailnet')], ['k3s', tr('Install the engine')],
+  ['gvisor', tr('Install the sandbox')], ['kubeconfig', tr('Save the connection')], ['runtime', tr('Set up the greenhouse')], ['credentials', tr('Sign helpers in')],
+  ['ports', tr('Close public ports')],
 ];
 
 // setup is the one setup under way, waiting for a host key, or last
@@ -8903,7 +8933,7 @@ const addPage = { built: false, where: '', filed: false };
 // dur says a span of milliseconds as 7s or 2:05.
 function dur(ms) {
   const s = Math.max(0, Math.floor(ms / 1000));
-  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  return s < 60 ? tr("{0}s", s) : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
 // renderAdd shows the page: as it was left, or a fresh one.
@@ -8924,7 +8954,7 @@ function leaveAdd() {
 // the footer line and the toast use the same words.
 function setupWord(s) {
   const name = title(s.req.name);
-  return s.trust ? `${name} needs you: trust its computer` : s.ok ? `${name} is ready` : `Setup of ${name} stopped`;
+  return s.trust ? tr("{0} needs you: trust its computer", name) : s.ok ? tr("{0} is ready", name) : tr("Setup of {0} stopped", name);
 }
 
 // setupNews says setup s ended, or stopped to ask, when the page isn't
@@ -8939,7 +8969,7 @@ function setupNews(s) {
 let setupWork = null;
 function setupFoot() {
   const s = setup;
-  const label = !s ? '' : s.running ? `Setting up ${title(s.req.name)}` : s.trust || !s.seen ? setupWord(s) : '';
+  const label = !s ? '' : s.running ? tr("Setting up {0}", title(s.req.name)) : s.trust || !s.seen ? setupWord(s) : '';
   if (!label) {
     const i = setupWork ? work.indexOf(setupWork) : -1;
     if (i >= 0) { work.splice(i, 1); renderWork(); }
@@ -8965,7 +8995,7 @@ function setupFoot() {
   w.label = label;
   w.busy = busy;
   if (w.text.textContent !== label) w.text.textContent = label;
-  w.el.title = `${label}: show it`;
+  w.el.title = tr("{0}: show it", label);
   w.el.classList.toggle('bad', !busy && !s.ok && !s.trust);
   w.el.classList.toggle('ask', !busy && !!s.trust);
   w.spin.hidden = !busy;
@@ -8976,7 +9006,7 @@ function setupFoot() {
 function buildAdd() {
   Object.assign(addPage, { built: true, where: '', filed: false });
   const bar = el('header', 'add-bar');
-  bar.append(pageBack(), el('h1', 'add-name', 'Add a greenhouse'));
+  bar.append(pageBack(), el('h1', 'add-name', tr('Add a greenhouse')));
 
   const left = el('fieldset', 'add-left');
   left.id = 'add-left';
@@ -8984,7 +9014,7 @@ function buildAdd() {
   const places = el('div', 'add-places');
   places.id = 'add-where';
   places.setAttribute('role', 'group');
-  places.setAttribute('aria-label', 'Where it lives');
+  places.setAttribute('aria-label', tr('Where it lives'));
   const place = (id, icon, name, text, fn) => {
     const b = el('button', 'add-place');
     b.type = 'button';
@@ -8997,13 +9027,13 @@ function buildAdd() {
     return b;
   };
   places.append(
-    place('mac', 'grow', 'This Mac', 'Quickest to start. Helpers work while the Mac is awake.', () => chooseWhere('mac')),
-    place('remote', 'done', 'Another computer', 'A computer at home or in the office that stays on. Helpers keep working while you’re away.', () => chooseWhere('remote')),
-    place('file', 'ask', 'A file someone sent you', 'Join a greenhouse someone else runs, with the file they sent. No Terminal needed.', chooseFile));
-  where.append(el('h2', 'add-h', '1 · Where it lives'), places);
+    place('mac', 'grow', tr('This Mac'), tr('Quickest to start. Helpers work while the Mac is awake.'), () => chooseWhere('mac')),
+    place('remote', 'done', tr('Another computer'), tr('A computer at home or in the office that stays on. Helpers keep working while you’re away.'), () => chooseWhere('remote')),
+    place('file', 'ask', tr('A file someone sent you'), tr('Join a greenhouse someone else runs, with the file they sent. No Terminal needed.'), chooseFile));
+  where.append(el('h2', 'add-h', tr('1 · Where it lives')), places);
   const details = el('section', 'add-sec');
   details.id = 'add-details';
-  details.append(el('h2', 'add-h', '2 · Details'), el('p', 'hint', 'Choose where it lives first.'));
+  details.append(el('h2', 'add-h', tr('2 · Details')), el('p', 'hint', tr('Choose where it lives first.')));
   left.append(where, details);
 
   const right = el('div', 'add-right');
@@ -9021,7 +9051,7 @@ function buildAdd() {
   const bar2 = el('div', 'add-progress');
   bar2.id = 'add-progress';
   bar2.setAttribute('role', 'progressbar');
-  bar2.setAttribute('aria-label', 'Setup progress');
+  bar2.setAttribute('aria-label', tr('Setup progress'));
   bar2.setAttribute('aria-valuemin', '0');
   bar2.append(el('i'));
   const elapsed = el('span', 'add-elapsed');
@@ -9031,12 +9061,12 @@ function buildAdd() {
   trust.id = 'add-trust';
   trust.hidden = true;
   const logHead = el('div', 'add-log-head');
-  const copy = el('button', 'btn small ghost', 'Copy');
+  const copy = el('button', 'btn small ghost', tr('Copy'));
   copy.id = 'add-copy';
   copy.type = 'button';
-  copy.title = 'Copy the log';
-  copy.onclick = () => navigator.clipboard?.writeText(setup?.log || '').then(() => toast('Log copied'), (e) => toast(friendly(e), true));
-  logHead.append(el('span', '', 'Log'), copy);
+  copy.title = tr('Copy the log');
+  copy.onclick = () => navigator.clipboard?.writeText(setup?.log || '').then(() => toast(tr('Log copied')), (e) => toast(friendly(e), true));
+  logHead.append(el('span', '', tr('Log')), copy);
   // The installer's own output, as it printed it (.tech: support reads it).
   const log = el('pre', 'add-log tech');
   log.id = 'add-log';
@@ -9061,14 +9091,14 @@ function pressWhere(where) {
 function chooseWhere(where) {
   if (addPage.where === where) return; // what's typed stays
   pressWhere(where);
-  $('#add-details').replaceChildren(el('h2', 'add-h', '2 · Details'), detailsForm(where));
+  $('#add-details').replaceChildren(el('h2', 'add-h', tr('2 · Details')), detailsForm(where));
   drawSetup();
 }
 
 // fromFile names the file the greenhouses came from; its name is the
 // person's own file, kept as it is (.tech), whatever it ends in.
 function fromFile(name) {
-  const p = el('p', 'hint', 'From ');
+  const p = el('p', 'hint', tr('From '));
   p.append(el('span', 'tech', name), '. The app keeps its own copy of this file; you can delete the one you were sent.');
   return p;
 }
@@ -9084,7 +9114,7 @@ async function chooseFile() {
   let f;
   try { f = await App.ReadKubeconfig(path); } catch (e) {
     pressWhere('file');
-    d.replaceChildren(el('h2', 'add-h', '2 · The file'), el('p', 'hint warn', friendly(e)), actionsRow(wbtn('Choose another file', 'primary', chooseFile)));
+    d.replaceChildren(el('h2', 'add-h', tr('2 · The file')), el('p', 'hint warn', friendly(e)), actionsRow(wbtn(tr('Choose another file'), 'primary', chooseFile)));
     drawSetup();
     return;
   }
@@ -9096,47 +9126,47 @@ async function chooseFile() {
     pick.type = 'checkbox';
     pick.checked = true;
     pick.value = c.context;
-    pick.setAttribute('aria-label', `Add ${c.context}`);
+    pick.setAttribute('aria-label', tr("Add {0}", c.context));
     const name = el('input');
     name.type = 'text';
     name.value = c.context;
-    name.setAttribute('aria-label', `Name for ${c.context}`);
+    name.setAttribute('aria-label', tr("Name for {0}", c.context));
     name.spellcheck = false;
     const info = el('div', 'kf-info');
     // Its space (.tech, the value only) tells two on one server for one
     // person apart.
-    const as = el('span', '', `as ${c.user || 'unknown'}`);
+    const as = el('span', '', tr("as {0}", c.user || 'unknown'));
     if (c.namespace) as.append(' · ', el('span', 'tech', c.namespace));
     info.append(el('span', '', (c.server || '').replace(/^https?:\/\//, '')), as);
-    if (c.known) info.append(el('span', 'warn', 'This Mac already has one by this name; the copy gets its own.'));
-    if (c.refused) { pick.checked = false; pick.disabled = true; name.disabled = true; info.append(el('span', 'warn', `Can't be added: ${c.refused}.`)); }
+    if (c.known) info.append(el('span', 'warn', tr('This Mac already has one by this name; the copy gets its own.')));
+    if (c.refused) { pick.checked = false; pick.disabled = true; name.disabled = true; info.append(el('span', 'warn', tr("Can't be added: {0}.", c.refused))); }
     row.append(pick, name, info);
     list.append(row);
   }
-  const add = wbtn('Add greenhouse', 'primary', async () => {
+  const add = wbtn(tr('Add greenhouse'), 'primary', async () => {
     const picks = [...list.querySelectorAll('.kf-row')].filter((r) => r.querySelector('input[type=checkbox]').checked)
       .map((r) => ({ context: r.querySelector('input[type=checkbox]').value, name: r.querySelector('input[type=text]').value.trim() }));
-    if (!picks.length) { toast('Pick at least one greenhouse', true); return; }
+    if (!picks.length) { toast(tr('Pick at least one greenhouse'), true); return; }
     let added;
     try { added = await App.AddKubeconfig(f.path, picks); } catch (e) { toast(friendly(e), true); return; }
     addPage.filed = true;
     $('#add-left').disabled = true;
     const done = el('div', 'kf-done');
     for (const t of added) {
-      const line = el('p', '', `Checking ${t.name}…`);
+      const line = el('p', '', tr("Checking {0}…", t.name));
       line.setAttribute('aria-busy', 'true');
       done.append(line);
-      App.SignedInAs(t).then((who) => { line.textContent = `Connected as ${who} to ${t.name}.`; line.className = 'ok'; },
-        (e) => { line.textContent = `${t.name} was added, but doesn’t answer yet: ${friendly(e)}`; line.className = 'warn'; })
+      App.SignedInAs(t).then((who) => { line.textContent = tr("Connected as {0} to {1}.", who, t.name); line.className = 'ok'; },
+        (e) => { line.textContent = tr("{0} was added, but doesn’t answer yet: {1}", t.name, friendly(e)); line.className = 'warn'; })
         .finally(() => line.removeAttribute('aria-busy'));
     }
     $('#add-before').replaceChildren(done);
     drawSetup();
     await reloadTargets();
   });
-  d.replaceChildren(el('h2', 'add-h', '2 · Greenhouses in the file'),
+  d.replaceChildren(el('h2', 'add-h', tr('2 · Greenhouses in the file')),
     fromFile(path.split('/').pop()), list,
-    el('p', 'hint', 'If the greenhouse is on someone’s Tailscale network, sign in under Settings → Tailscale first.'),
+    el('p', 'hint', tr('If the greenhouse is on someone’s Tailscale network, sign in under Settings → Tailscale first.')),
     actionsRow(add));
   drawSetup();
 }
@@ -9145,20 +9175,20 @@ async function chooseFile() {
 // computer; it makes the same request setup has always had.
 function detailsForm(where) {
   const form = el('form', 'add-form');
-  form.append(field('Name', 'name', { required: true, placeholder: where === 'mac' ? 'My Mac' : 'Office' }));
+  form.append(field(tr('Name'), 'name', { required: true, placeholder: where === 'mac' ? tr('My Mac') : tr('Office') }));
   if (where === 'remote') {
     const r = el('div', 'row2');
-    r.append(field('Address', 'host', { required: true, placeholder: '192.168.1.20' }), field('SSH user', 'user', { required: true, placeholder: 'ubuntu' }));
-    form.append(r, el('p', 'hint', 'Connects over SSH with the keys already on this Mac.'));
+    r.append(field(tr('Address'), 'host', { required: true, placeholder: '192.168.1.20' }), field(tr('SSH user'), 'user', { required: true, placeholder: 'ubuntu' }));
+    form.append(r, el('p', 'hint', tr('Connects over SSH with the keys already on this Mac.')));
   }
   const creds = el('label', 'field');
-  creds.append('Sign helpers in');
+  creds.append(tr('Sign helpers in'));
   const sel = el('select');
   sel.name = 'copyFrom';
-  for (const [i, t] of state.targets.entries()) if (!state.fleets[keyOf(t)]?.error && t.context !== '__demo__') sel.append(new Option(`Same as ${gardenName(t)}`, String(i)));
-  sel.append(new Option('With my Claude account, once it’s ready', 'account'));
-  sel.append(new Option('Paste a Claude key', 'paste'));
-  sel.append(new Option('Later', ''));
+  for (const [i, t] of state.targets.entries()) if (!state.fleets[keyOf(t)]?.error && t.context !== '__demo__') sel.append(new Option(tr("Same as {0}", gardenName(t)), String(i)));
+  sel.append(new Option(tr('With my Claude account, once it’s ready'), 'account'));
+  sel.append(new Option(tr('Paste a Claude key'), 'paste'));
+  sel.append(new Option(tr('Later'), ''));
   if (sel.options.length === 3) sel.value = 'account'; // no greenhouse to copy from
   creds.append(sel);
   const key = keyBlock();
@@ -9167,34 +9197,34 @@ function detailsForm(where) {
   showKey();
   form.append(creds, key);
   const adv = el('details', 'advanced');
-  adv.append(el('summary', '', 'Advanced'));
+  adv.append(el('summary', '', tr('Advanced')));
   const safety = el('label', 'check');
   const cb = el('input');
   cb.type = 'checkbox';
   cb.name = 'gvisor';
   cb.checked = true;
-  safety.append(cb, 'Extra isolation (recommended): helpers run in a sandbox, sealed off from the computer.');
+  safety.append(cb, tr('Extra isolation (recommended): helpers run in a sandbox, sealed off from the computer.'));
   adv.append(safety);
   if (where === 'mac') {
     const r = el('div', 'row3');
-    r.append(field('CPUs', 'cpus', { type: 'number', value: '2', min: '1', max: '16' }), field('Memory GB', 'memoryGB', { type: 'number', value: '4', min: '2', max: '64' }), field('Disk GB', 'diskGB', { type: 'number', value: '40', min: '20', max: '500' }));
+    r.append(field('CPUs', 'cpus', { type: 'number', value: '2', min: '1', max: '16' }), field(tr('Memory GB'), 'memoryGB', { type: 'number', value: '4', min: '2', max: '64' }), field(tr('Disk GB'), 'diskGB', { type: 'number', value: '40', min: '20', max: '500' }));
     adv.append(r);
   } else {
     const r = el('div', 'row2');
-    r.append(field('SSH port', 'port', { type: 'number', value: '22', min: '1', max: '65535' }), field('Key file', 'keyFile', { placeholder: '~/.ssh/id_ed25519' }, 'optional'));
-    adv.append(r, field('Sudo password', 'sudoPassword', { type: 'password', autocomplete: 'off', placeholder: 'only if asked; never stored' }, 'optional'));
+    r.append(field(tr('SSH port'), 'port', { type: 'number', value: '22', min: '1', max: '65535' }), field(tr('Key file'), 'keyFile', { placeholder: '~/.ssh/id_ed25519' }, 'optional'));
+    adv.append(r, field(tr('Sudo password'), 'sudoPassword', { type: 'password', autocomplete: 'off', placeholder: tr('only if asked; never stored') }, 'optional'));
     // With a key, the computer joins the tailnet and is reached there;
     // public SSH is closed where that can be done safely.
-    const keys = el('a', '', 'Make a key');
+    const keys = el('a', '', tr('Make a key'));
     keys.href = 'https://login.tailscale.com/admin/settings/keys';
     keys.onclick = (e) => { e.preventDefault(); BrowserOpenURL(keys.href); };
     const tsHint = el('p', 'hint');
-    tsHint.append('Joins the computer to your tailnet: the greenhouse is reached there, and public SSH is closed where that can be done safely. Used once, never stored. ', keys, ' (one-off, not reusable, is best).');
-    adv.append(field('Tailscale auth key', 'tailscaleAuthKey', { type: 'password', autocomplete: 'off', placeholder: 'tskey-auth-…' }, 'optional'), tsHint);
+    tsHint.append(tr('Joins the computer to your tailnet: the greenhouse is reached there, and public SSH is closed where that can be done safely. Used once, never stored. '), keys, tr(' (one-off, not reusable, is best).'));
+    adv.append(field(tr('Tailscale auth key'), 'tailscaleAuthKey', { type: 'password', autocomplete: 'off', placeholder: tr('tskey-auth-…') }, 'optional'), tsHint);
   }
-  adv.append(field('Space name', 'namespace', { placeholder: 'tiny' }, 'optional'), el('p', 'hint', 'Leave empty unless someone told you a name.'));
+  adv.append(field(tr('Space name'), 'namespace', { placeholder: 'tiny' }, 'optional'), el('p', 'hint', tr('Leave empty unless someone told you a name.')));
   form.append(adv);
-  const go = el('button', 'btn primary', 'Create greenhouse');
+  const go = el('button', 'btn primary', tr('Create greenhouse'));
   go.type = 'submit';
   form.append(actionsRow(go));
   // The right column names the greenhouse as it's typed.
@@ -9218,7 +9248,7 @@ async function formRequest(form, where) {
   const token = d.copyFrom === 'paste' ? (d.token || '').trim() : '';
   if (where === 'mac') {
     const l = await App.Local();
-    if (!l.lima) { toast(l.hint || 'This Mac can’t run greenhouses yet.', true); return null; }
+    if (!l.lima) { toast(l.hint || tr('This Mac can’t run greenhouses yet.'), true); return null; }
     return { local: true, name: slug(d.name), gvisor: !!d.gvisor, cpus: Number(d.cpus), memoryGB: Number(d.memoryGB), diskGB: Number(d.diskGB), copyFrom, token, account };
   }
   return { name: slug(d.name), host: d.host.trim(), user: d.user.trim(), port: Number(d.port) || 22, keyFile: (d.keyFile || '').trim(), sudoPassword: d.sudoPassword || '',
@@ -9291,7 +9321,7 @@ EventsOn('install:event', (e) => {
     // Setup has stopped to ask; trusting the computer starts it again.
     Object.assign(s, { running: false, endedAt: Date.now(), trust: e.data?.fingerprint || '' });
     const st = s.steps.find((x) => x.id === 'connect');
-    if (st) { st.state = 'ask'; st.detail = 'Waiting for you to trust this computer'; }
+    if (st) { st.state = 'ask'; st.detail = tr('Waiting for you to trust this computer'); }
     drawSetup();
     setupNews(s);
     return;
@@ -9315,9 +9345,9 @@ EventsOn('install:event', (e) => {
 setInterval(() => { if (setup?.running && state.view === 'add') drawSetup(); }, 1000);
 
 const SETUP_WILL = {
-  '': ['Choose where it lives, then give it a name.'],
-  mac: ['Makes a small virtual computer on this Mac', 'Installs the engine and the sandbox in it', 'Sets up the greenhouse and signs helpers in'],
-  remote: ['Connects to the computer with the SSH keys on this Mac', 'Checks it, then installs the engine and the sandbox', 'Saves the connection on this Mac', 'Sets up the greenhouse and signs helpers in'],
+  '': [tr('Choose where it lives, then give it a name.')],
+  mac: [tr('Makes a small virtual computer on this Mac'), tr('Installs the engine and the sandbox in it'), tr('Sets up the greenhouse and signs helpers in')],
+  remote: [tr('Connects to the computer with the SSH keys on this Mac'), tr('Checks it, then installs the engine and the sandbox'), tr('Saves the connection on this Mac'), tr('Sets up the greenhouse and signs helpers in')],
 };
 
 // drawSetup draws the right column from setup, in place: text and
@@ -9339,13 +9369,13 @@ function drawSetup() {
   const name = s ? title(s.req.name) : typed ? title(slug(typed)) : '';
   const file = !s && addPage.where === 'file';
   const phase = s ? (s.running ? 'running' : s.ok ? 'ok' : s.trust ? 'trust' : 'error') : addPage.filed ? 'filed' : file ? 'file' : addPage.where || 'none';
-  $('#add-title').textContent = phase === 'ok' ? `${name} is ready` : phase === 'error' ? 'Setup stopped'
-    : phase === 'filed' ? 'Added' : file ? '3 · Adding from the file' : `3 · Setting up${name ? ` ${name}` : ''}`;
+  $('#add-title').textContent = phase === 'ok' ? tr("{0} is ready", name) : phase === 'error' ? tr('Setup stopped')
+    : phase === 'filed' ? tr('Added') : file ? tr('3 · Adding from the file') : tr("3 · Setting up{0}", name ? ` ${name}` : '');
   const lead = {
-    running: 'You can leave this page: setup carries on, and the line at the bottom of the window brings you back.',
-    trust: 'Setup waits for you: this is the first connection to the computer.',
-    ok: s?.req.account ? 'Everything is set up. Sign helpers in with your Claude account, then give it its first helper.' : 'Everything is set up. Give it its first helper.',
-    error: 'Nothing is lost: running setup again picks up where it stopped.',
+    running: tr('You can leave this page: setup carries on, and the line at the bottom of the window brings you back.'),
+    trust: tr('Setup waits for you: this is the first connection to the computer.'),
+    ok: s?.req.account ? tr('Everything is set up. Sign helpers in with your Claude account, then give it its first helper.') : tr('Everything is set up. Give it its first helper.'),
+    error: tr('Nothing is lost: running setup again picks up where it stopped.'),
   }[phase] || '';
   $('#add-lead').textContent = lead;
   $('#add-lead').hidden = !lead;
@@ -9357,12 +9387,12 @@ function drawSetup() {
   if (!s && !addPage.filed && before.dataset.for !== phase) {
     before.dataset.for = phase;
     if (file) {
-      before.replaceChildren(el('p', '', 'The greenhouses you pick join this app. Nothing is installed: they already run on someone’s computer.'),
-        el('p', 'hint', 'Then the app checks who the file signs you in as.'));
+      before.replaceChildren(el('p', '', tr('The greenhouses you pick join this app. Nothing is installed: they already run on someone’s computer.')),
+        el('p', 'hint', tr('Then the app checks who the file signs you in as.')));
     } else {
       const ul = el('ul', 'add-will');
       for (const line of SETUP_WILL[addPage.where] || SETUP_WILL['']) ul.append(el('li', '', line));
-      before.replaceChildren(ul, el('p', 'hint', 'Takes a few minutes. You can keep working.'));
+      before.replaceChildren(ul, el('p', 'hint', tr('Takes a few minutes. You can keep working.')));
     }
   }
   $('#add-run').hidden = !s;
@@ -9398,7 +9428,7 @@ function drawSetupRun(s) {
   bar.setAttribute('aria-valuemax', String(s.steps.length));
   bar.setAttribute('aria-valuenow', String(done));
   bar.firstChild.style.width = `${(done / (s.steps.length || 1)) * 100}%`;
-  $('#add-elapsed').textContent = `${dur((s.endedAt || now) - s.startedAt)} elapsed`;
+  $('#add-elapsed').textContent = tr("{0} elapsed", dur((s.endedAt || now) - s.startedAt));
   // The log grows by what's new.
   const log = $('#add-log');
   const have = log.textContent;
@@ -9410,8 +9440,8 @@ function drawSetupRun(s) {
   if (s.trust && trust.dataset.fp !== s.trust) {
     trust.dataset.fp = s.trust;
     const fp = s.trust;
-    trust.replaceChildren(el('p', '', 'First connection to this computer. Check its key fingerprint matches, then continue:'), el('code', '', fp),
-      actionsRow(wbtn('Trust and continue', 'primary', () => grow({ ...setup.req, trustFingerprint: fp }))));
+    trust.replaceChildren(el('p', '', tr('First connection to this computer. Check its key fingerprint matches, then continue:')), el('code', '', fp),
+      actionsRow(wbtn(tr('Trust and continue'), 'primary', () => grow({ ...setup.req, trustFingerprint: fp }))));
   }
   if (!s.trust) delete trust.dataset.fp;
 }
@@ -9433,25 +9463,25 @@ function drawSetupActions(phase, s) {
       goToList(t);
       openNew(t);
     };
-    out.push(wbtn('Later', 'ghost', () => goBack()), wbtn('Add another', 'ghost', () => { setup = null; addPage.built = false; renderAdd(); }));
+    out.push(wbtn(tr('Later'), 'ghost', () => goBack()), wbtn(tr('Add another'), 'ghost', () => { setup = null; addPage.built = false; renderAdd(); }));
     // With the Claude-account option, signing in comes first: its end
     // starts the first helper, so no helper is offered without it.
     if (s.req.account) {
-      out.push(wbtn('Sign in with Claude', 'primary', async () => {
+      out.push(wbtn(tr('Sign in with Claude'), 'primary', async () => {
         await reloadTargets();
-        accountSignIn(target, 'claude', () => { toast(`Helpers in ${gardenName(target)} are signed in`); state.health = {}; plant(); },
+        accountSignIn(target, 'claude', () => { toast(tr("Helpers in {0} are signed in", gardenName(target))); state.health = {}; plant(); },
           () => { $('#wizard').close(); gardenSettings(target, 'assistants'); });
       }));
-    } else out.push(wbtn('Start a helper', 'primary', plant));
+    } else out.push(wbtn(tr('Start a helper'), 'primary', plant));
   } else if (phase === 'error') {
     // What the form holds now: a corrected address is what's tried.
-    out.push(wbtn('Try again', 'primary', async () => {
+    out.push(wbtn(tr('Try again'), 'primary', async () => {
       const form = $('#add-details form');
       const req = form ? await formRequest(form, setup.where) : setup.req;
       if (req) return grow(req);
     }));
   } else if (phase === 'filed') {
-    out.push(wbtn('Done', 'primary', () => goBack()));
+    out.push(wbtn(tr('Done'), 'primary', () => goBack()));
   }
   acts.replaceChildren(...out);
   acts.hidden = !out.length;
@@ -9465,10 +9495,10 @@ function landed(key, name, c) {
   if ($('#pane-body').dataset.for === `${key}/${name}`) $('#pane-body').dataset.for = '';
 }
 const keyOfHelper = (name) => state.targets.map(keyOf).find((k) => (state.fleets[k]?.rows || []).some((r) => r.name === name));
-EventsOn('ship:done', (name, c) => { landed(keyOfHelper(name), name, c); toast(`${helperName(name)} has the folder (${plural(c?.files || 0, 'file')})`); refresh(); });
-EventsOn('move:done', (name, from, note, c) => { landed(keyOfHelper(name), name, c); toast(note ? `${helperName(name)} copied; ${note}` : `${helperName(name)} has the copy and carries on. ${helperName(from)} rests where it was.`, !!note); refresh(); });
-EventsOn('move:failed', (name, from, why) => { toast(`The copy stopped: ${why}. ${helperName(from)} is untouched.`, true); refresh(); });
-EventsOn('ship:failed', (name, why) => { toast(`${helperName(name)} didn’t get the folder: ${why}`, true); refresh(); });
+EventsOn('ship:done', (name, c) => { landed(keyOfHelper(name), name, c); toast(tr("{0} has the folder ({1})", helperName(name), plural(c?.files || 0, 'file'))); refresh(); });
+EventsOn('move:done', (name, from, note, c) => { landed(keyOfHelper(name), name, c); toast(note ? tr("{0} copied; {1}", helperName(name), note) : tr("{0} has the copy and carries on. {1} rests where it was.", helperName(name), helperName(from)), !!note); refresh(); });
+EventsOn('move:failed', (name, from, why) => { toast(tr("The copy stopped: {0}. {1} is untouched.", why, helperName(from)), true); refresh(); });
+EventsOn('ship:failed', (name, why) => { toast(tr("{0} didn’t get the folder: {1}", helperName(name), why), true); refresh(); });
 
 async function loadNames() {
   state.names = (await App.GardenNames().catch((e) => { console.warn('reading greenhouse names:', e); return {}; })) || {};
@@ -9492,7 +9522,7 @@ async function checkNow() {
   let u;
   try { u = await App.CheckUpdate(); } catch { u = null; }
   if (u && u.available) { try { localStorage.removeItem('update-skipped'); } catch {} checkUpdate(); return; }
-  toast(`You have the latest version (${await App.Version()})`);
+  toast(tr("You have the latest version ({0})", await App.Version()));
 }
 
 async function checkUpdate() {
@@ -9502,7 +9532,7 @@ async function checkUpdate() {
   let skipped = '';
   try { skipped = localStorage.getItem('update-skipped') || ''; } catch {}
   if (skipped === u.version) return;
-  $('#update-text').textContent = `Tiny Systems ${u.version} is available`;
+  $('#update-text').textContent = tr("Tiny Systems {0} is available", u.version);
   $('#update-get').onclick = () => BrowserOpenURL(u.url);
   $('#update-close').onclick = () => {
     try { localStorage.setItem('update-skipped', u.version); } catch {}
@@ -9513,7 +9543,21 @@ async function checkUpdate() {
 
 /* Start */
 
+// syncLanguage speaks what the setting and this Mac's languages say. It
+// returns true when the page is reloading into another language.
+async function syncLanguage() {
+  try {
+    const [cur, sys] = await Promise.all([App.GetSettings(), App.SystemLanguages()]);
+    if (setLanguage(pickLanguage(cur?.language, sys || []))) { location.reload(); return true; }
+  } catch (err) {
+    console.warn('reading the language:', err);
+  }
+  translateDom();
+  return false;
+}
+
 async function start() {
+  if (await syncLanguage()) return;
   App.Version().then((v) => { appVersion = v; }).catch((e) => console.warn('reading the version:', e));
   setView('helpers');
   state.targets = (await App.Targets()) || [];

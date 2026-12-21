@@ -558,6 +558,10 @@ export function Suggestion(arg1, arg2) {
   return window['go']['main']['App']['Suggestion'](arg1, arg2);
 }
 
+export function SystemLanguages() {
+  return window['go']['main']['App']['SystemLanguages']();
+}
+
 export function TailnetSignIn() {
   return window['go']['main']['App']['TailnetSignIn']();
 }

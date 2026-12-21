@@ -1329,6 +1329,7 @@ button .caret { margin-left: 5px; vertical-align: -1px; opacity: .7; }
 .sv-card { margin: 0 32px 14px; max-width: 916px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; }
 .sv-card h2 { font-size: var(--fs-3); font-weight: 600; margin: 0 0 2px; }
 .sv-hint { margin: -2px 0 0; }
+.sv-lang { align-self: flex-start; width: auto; min-width: 200px; background: var(--raised); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font: inherit; }
 /* Tailscale: a status line with a dot, green once on the tailnet. */
 .ts-box { display: flex; flex-direction: column; gap: 10px; }
 .ts-status { margin: 0; display: flex; align-items: center; gap: 8px; color: var(--text); }

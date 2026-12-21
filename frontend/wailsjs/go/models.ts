@@ -1905,6 +1905,7 @@ export namespace main {
 	    openAtLogin: boolean;
 	    checkUpdates: boolean;
 	    autoUpdate: boolean;
+	    language: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Settings(source);
@@ -1916,6 +1917,7 @@ export namespace main {
 	        this.openAtLogin = source["openAtLogin"];
 	        this.checkUpdates = source["checkUpdates"];
 	        this.autoUpdate = source["autoUpdate"];
+	        this.language = source["language"];
 	    }
 	}
 	export class ShownFile {

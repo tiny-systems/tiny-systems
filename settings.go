@@ -22,6 +22,9 @@ type Settings struct {
 	OpenAtLogin  bool `json:"openAtLogin"`  // read from Login Items, never stored
 	CheckUpdates bool `json:"checkUpdates"` // look for a newer release
 	AutoUpdate   bool `json:"autoUpdate"`   // download updates and install them on quit (Sparkle builds)
+	// Language is "system" (or empty: follow this Mac's languages), "en"
+	// or "uk".
+	Language string `json:"language"`
 }
 
 func defaultSettings() Settings {
@@ -67,6 +70,7 @@ func (a *App) SaveSettings(s Settings) error {
 		return err
 	}
 	applyUpdater(s)
+	a.applyMenuLanguage(s.Language)
 	return nil
 }
 

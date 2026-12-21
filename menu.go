@@ -26,14 +26,16 @@ func appMenu(a *App) *menu.Menu {
 	}
 	alt := func(key string) *keys.Accelerator { return keys.Combo(key, keys.CmdOrCtrlKey, keys.OptionOrAltKey) }
 
+	w := func(en string) string { return menuWord(a.menuLang, en) }
+
 	m := menu.NewMenu()
 	m.Append(menu.AppMenu())
 
-	file := m.AddSubmenu("File")
-	file.AddText("New Helper", keys.CmdOrCtrl("n"), emit("new"))
-	file.AddText("Settings…", keys.CmdOrCtrl(","), emit("settings"))
+	file := m.AddSubmenu(w("File"))
+	file.AddText(w("New Helper"), keys.CmdOrCtrl("n"), emit("new"))
+	file.AddText(w("Settings…"), keys.CmdOrCtrl(","), emit("settings"))
 	file.AddSeparator()
-	file.AddText("Close Window", keys.CmdOrCtrl("w"), func(*menu.CallbackData) {
+	file.AddText(w("Close Window"), keys.CmdOrCtrl("w"), func(*menu.CallbackData) {
 		// Helpers keep running; the Dock icon brings the window back.
 		if a.ctx != nil {
 			runtime.WindowHide(a.ctx)
@@ -42,26 +44,26 @@ func appMenu(a *App) *menu.Menu {
 
 	m.Append(menu.EditMenu())
 
-	view := m.AddSubmenu("View")
+	view := m.AddSubmenu(w("View"))
 	for i, name := range []string{"Chat", "Changes", "Files", "Assistant", "Shell", "Monitoring"} {
 		n := strconv.Itoa(i + 1)
-		view.AddText(name, keys.CmdOrCtrl(n), emit("tab", n))
+		view.AddText(w(name), keys.CmdOrCtrl(n), emit("tab", n))
 	}
 	view.AddSeparator()
-	view.AddText("Find in Conversation", keys.CmdOrCtrl("f"), emit("find"))
-	view.AddText("Search Helpers", keys.CmdOrCtrl("k"), emit("search"))
+	view.AddText(w("Find in Conversation"), keys.CmdOrCtrl("f"), emit("find"))
+	view.AddText(w("Search Helpers"), keys.CmdOrCtrl("k"), emit("search"))
 
-	gomenu := m.AddSubmenu("Go")
-	gomenu.AddText("Previous Helper", alt("up"), emit("prev"))
-	gomenu.AddText("Next Helper", alt("down"), emit("next"))
-	gomenu.AddText("Next Helper That Needs You", keys.CmdOrCtrl("j"), emit("needs"))
+	gomenu := m.AddSubmenu(w("Go"))
+	gomenu.AddText(w("Previous Helper"), alt("up"), emit("prev"))
+	gomenu.AddText(w("Next Helper"), alt("down"), emit("next"))
+	gomenu.AddText(w("Next Helper That Needs You"), keys.CmdOrCtrl("j"), emit("needs"))
 	gomenu.AddSeparator()
-	gomenu.AddText("Message Box", keys.CmdOrCtrl("l"), emit("message"))
-	gomenu.AddText("Stop Helper", keys.CmdOrCtrl("."), emit("stop"))
+	gomenu.AddText(w("Message Box"), keys.CmdOrCtrl("l"), emit("message"))
+	gomenu.AddText(w("Stop Helper"), keys.CmdOrCtrl("."), emit("stop"))
 
 	m.Append(menu.WindowMenu())
 
-	help := m.AddSubmenu("Help")
-	help.AddText("Keyboard Shortcuts", keys.CmdOrCtrl("/"), emit("keys"))
+	help := m.AddSubmenu(w("Help"))
+	help.AddText(w("Keyboard Shortcuts"), keys.CmdOrCtrl("/"), emit("keys"))
 	return m
 }

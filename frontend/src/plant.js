@@ -3,6 +3,7 @@
 // a wilted leaf for stuck, a seed while starting, a folded leaf at rest.
 // Shapes are fixed strings, never data.
 
+import { tr } from './i18n.js';
 const GLYPHS = {
   seed: '<ellipse cx="12" cy="14.5" rx="4.2" ry="3.2" class="g-seed"/><path d="M12 11.3 C12 9.5 13 8.2 14.6 7.6" class="g-stroke"/>',
   grow: '<path d="M12 20 V10.5" class="g-stroke"/><path d="M12 13.5 C8.5 13.6 6 11.4 5.6 7.6 C9.3 7.7 11.8 9.8 12 13.5 Z" class="g-leaf2"/><path d="M12 11 C12.2 7.2 14.8 4.6 18.6 4.4 C18.4 8.4 15.8 10.8 12 11 Z" class="g-leaf"/>',
@@ -37,8 +38,17 @@ export function plantKind(r) {
   return 'seed';
 }
 
+// STATE words are read at use, so they follow the language.
 export const STATE = {
-  seed: 'Starting', grow: 'Working', wait: 'Waiting', ask: 'Needs you', done: 'Finished', fail: 'Stuck', rest: 'Resting', sleep: 'Asleep', wake: 'Waking up',
+  get seed() { return tr('Starting'); },
+  get grow() { return tr('Working'); },
+  get wait() { return tr('Waiting'); },
+  get ask() { return tr('Needs you'); },
+  get done() { return tr('Finished'); },
+  get fail() { return tr('Stuck'); },
+  get rest() { return tr('Resting'); },
+  get sleep() { return tr('Asleep'); },
+  get wake() { return tr('Waking up'); },
 };
 
 // glyph returns a small state icon, optionally inside a tinted tile.

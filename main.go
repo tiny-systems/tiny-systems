@@ -21,6 +21,7 @@ var version = "dev"
 
 func main() {
 	app := NewApp()
+	app.menuLang = pickLanguage(loadSettings().Language, macLanguages())
 	err := wails.Run(&options.App{
 		Title:            "Tiny Systems",
 		Width:            1280,

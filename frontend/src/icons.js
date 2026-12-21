@@ -3,6 +3,8 @@
 // (dim at rest, bright when on show). icon(name) returns a fresh <svg>,
 // hidden from screen readers: the button's words say what it is.
 
+import { tr, english } from './i18n.js';
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 export const ICONS = {
@@ -95,6 +97,7 @@ export const SECTION_ICONS = {
   'Delete this greenhouse': 'trash',
   'Remove this greenhouse': 'trash',
   'This Mac': 'laptop',
+  'Language': 'globe',
   'Updates': 'refresh',
   'Tailscale': 'network',
   'Phone': 'phone',
@@ -105,14 +108,17 @@ export const SECTION_ICONS = {
 };
 
 // sectionHead is a section's <h2>: its icon, if it has one, then its words.
+// The title may come in English or already in the person's language: the
+// icon is looked up by the English.
 export function sectionHead(title, tag = 'h2') {
   const h = document.createElement(tag);
-  const name = SECTION_ICONS[title];
+  const en = english(title);
+  const name = SECTION_ICONS[en];
   if (name) {
     h.className = 'sec-h';
     h.append(icon(name));
   }
-  h.append(title);
+  h.append(tr(en));
   return h;
 }
 

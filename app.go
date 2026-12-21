@@ -139,12 +139,14 @@ type Fleet struct {
 
 // App is the backend the window calls.
 type App struct {
-	ctx    context.Context
-	mu     sync.Mutex
-	stores map[string]*fleet.Client
-	reach  map[string]reachState // see reachable
-	terms  map[string]*terminal
-	nextID int
+	ctx context.Context
+	// menuLang is the menu bar's language ("en" or "uk").
+	menuLang string
+	mu       sync.Mutex
+	stores   map[string]*fleet.Client
+	reach    map[string]reachState // see reachable
+	terms    map[string]*terminal
+	nextID   int
 	// prepulled is when each greenhouse was last asked to fetch this
 	// version's images ahead of time, by "context/namespace".
 	prepulled map[string]time.Time

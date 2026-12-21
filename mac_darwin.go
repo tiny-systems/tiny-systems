@@ -53,6 +53,12 @@ static int tsLoginItem(int on, char *msg, int n) {
 	return 1;
 }
 
+// This Mac's preferred languages, most wanted first, one per line.
+static char *tsLanguages(void) {
+	NSArray<NSString *> *langs = [NSLocale preferredLanguages];
+	return strdup([[langs componentsJoinedByString:@"\n"] UTF8String]);
+}
+
 static int tsLoginItemOn(void) {
 	if (@available(macOS 13.0, *)) {
 		return [SMAppService mainAppService].status == SMAppServiceStatusEnabled;
@@ -65,6 +71,7 @@ import "C"
 import (
 	"errors"
 	"strconv"
+	"strings"
 	"unsafe"
 )
 
@@ -93,3 +100,17 @@ func setLoginItem(on bool) error {
 }
 
 func loginItemOn() bool { return C.tsLoginItemOn() != 0 }
+
+// macLanguages lists this Mac's preferred languages, most wanted first
+// (e.g. en-GB, uk-UA).
+func macLanguages() []string {
+	c := C.tsLanguages()
+	defer C.free(unsafe.Pointer(c))
+	var out []string
+	for _, l := range strings.Split(C.GoString(c), "\n") {
+		if l != "" {
+			out = append(out, l)
+		}
+	}
+	return out
+}

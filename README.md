@@ -351,6 +351,12 @@ them, and a thin line at the bottom.
   for support on the clipboard: versions, VMs, each greenhouse's health and
   the end of the log (`~/Library/Logs/Tiny Systems/app.log`). It holds no
   keys.
+- **Language** (Settings): English or Ukrainian (Українська). **System**,
+  the default, follows the Mac's language list in System Settings → General
+  → Language & Region: the first language there the app speaks wins, else
+  English. The window and the app's own menus (File, View, Go, Help) switch
+  at once; Edit and Window stay as macOS names them. What helpers write,
+  the greenhouse's own messages and `tiny` in the terminal stay as they are.
 - **Tailscale** (Settings): **Sign in** puts the app itself on
   your tailnet, with Tailscale's own library inside the app, so
   greenhouses at tailnet addresses (100.64.0.0/10, `fd7a:115c:a1e0::/48`,
