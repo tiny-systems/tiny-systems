@@ -318,6 +318,11 @@ func (n *tailnet) Up() bool {
 	return n != nil && n.Status().State == "connected"
 }
 
+// Starting says the node is on its way up: not off, not waiting on you.
+func (n *tailnet) Starting() bool {
+	return n != nil && n.shouldAutostart() && n.Status().State == "starting"
+}
+
 func (n *tailnet) Dial(ctx context.Context, network, addr string) (net.Conn, error) {
 	s, _ := n.server(false)
 	if s == nil {

@@ -145,6 +145,7 @@ type App struct {
 	mu       sync.Mutex
 	stores   map[string]*fleet.Client
 	reach    map[string]reachState // see reachable
+	tnUpAt   time.Time             // when the tailnet was first seen up; see tailnetJoining
 	terms    map[string]*terminal
 	nextID   int
 	// prepulled is when each greenhouse was last asked to fetch this

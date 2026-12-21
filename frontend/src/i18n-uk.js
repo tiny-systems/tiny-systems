@@ -5,6 +5,7 @@ export const UK = {
   "{0}s": "{0} с",
   "{0} more": "ще {0}",
   "That greenhouse can’t be reached right now.": "Ця теплиця зараз недоступна.",
+  "Still connecting to your private network: try again in a moment.": "Ще підключаємося до вашої приватної мережі: спробуйте за мить.",
   "You don’t have permission to do that in this greenhouse.": "У цій теплиці у вас немає на це дозволу.",
   "{0}m {1}s": "{0} хв {1} с",
   "{0}h {1}m": "{0} год {1} хв",

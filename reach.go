@@ -23,6 +23,35 @@ const (
 	reachBad     = 4 * time.Second  // how soon a bad one is asked again
 )
 
+// connectingText says this Mac's own Tailscale is still starting, or came
+// up moments ago and its routes aren't in yet: no answer about the
+// greenhouse, which the window shows as connecting, not unreachable.
+const connectingText = "still connecting to your private network"
+
+// joinGrace is how long after the tailnet comes up a greenhouse on it
+// still counts as connecting: peers take a few seconds to be reachable.
+const joinGrace = 20 * time.Second
+
+// tailnetJoining says whether the embedded Tailscale is starting, or came
+// up less than joinGrace ago.
+func (a *App) tailnetJoining() bool {
+	route := a.tailnetRoute()
+	if route == nil {
+		return false
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !route.Up() {
+		a.tnUpAt = time.Time{}
+		s, ok := route.(interface{ Starting() bool })
+		return ok && s.Starting()
+	}
+	if a.tnUpAt.IsZero() {
+		a.tnUpAt = time.Now()
+	}
+	return time.Since(a.tnUpAt) < joinGrace
+}
+
 type reachState struct {
 	at  time.Time
 	err error
@@ -43,6 +72,9 @@ func (a *App) reachable(t Target) error {
 		addr := apiAddr(server)
 		if perr := probeAPIWith(dialerFor(addr, a.tailnetRoute()), addr, probeTimeout); perr != nil {
 			err = fmt.Errorf("%s can't be reached: its API server at %s doesn't answer (%v)", t.Context, apiAddr(server), perr)
+			if isTailnetHost(hostOf(addr)) && a.tailnetJoining() {
+				err = fmt.Errorf("%s: %s", t.Context, connectingText)
+			}
 		}
 	}
 	a.mu.Lock()

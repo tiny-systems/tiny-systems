@@ -1034,6 +1034,19 @@ test('an old plan reading shows as a floor, not as current', async ({ page }) =>
   await expect(ring).toHaveAttribute('title', /Last heard 4d ago, from .*likely higher/);
 });
 
+test('while this Mac is still joining its private network, a greenhouse shows as connecting, not unreachable', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#foot')).toContainText('here');
+  await page.evaluate(() => { window.__joining = true; });
+  await page.getByRole('button', { name: 'Read again' }).click();
+  await page.waitForTimeout(2500);
+  await expect(page.locator('#gh-bar-pill')).toBeHidden();
+  await expect(page.locator('#foot')).not.toContainText('can’t be reached');
+  // What it showed before stays while it reconnects.
+  await expect(page.locator('#foot')).toContainText('here');
+  await page.evaluate(() => { window.__joining = false; });
+});
+
 test('a helper that could not sign in to a server shows a Sign in bar, with the error in it', async ({ page }) => {
   await page.goto('/?signin=fail&select=s-basil');
   const bar = page.locator('.signin-bar');

@@ -378,7 +378,9 @@ them, and a thin line at the bottom.
   on the tailnet as `tiny-systems-<this Mac>`. Only connections to tailnet
   addresses go through it, and only while it's signed in; everything else,
   including the Tailscale app's own routes, is untouched. Nothing listens
-  on the internet. Its state lives in `~/Library/Application
+  on the internet. While it's starting or reconnecting (and for 20 s
+  after it's up), a greenhouse behind it shows as connecting, not
+  unreachable. Its state lives in `~/Library/Application
   Support/Tiny Systems/tailscale`; **Sign out** takes the app off the
   tailnet and deletes that state. Login links and keys are never written to the log.
 - **Updates.** The app updates itself with

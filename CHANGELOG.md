@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Connecting, not unreachable.** While the app's own Tailscale is starting or reconnecting (at launch, after sleep), a greenhouse reached through it shows as connecting and keeps what it showed, instead of "Unreachable" and "asleep".
+
 ## 0.2.9
 
 - **Content from a newer greenhouse shows plainly.** Something this app can't show yet (an image a helper shared, a new kind of card, a question or request message from a newer runtime) no longer disappears or shows wrong: its words show, with **Check for updates** to get the app that shows it properly.

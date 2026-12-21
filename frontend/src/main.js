@@ -336,6 +336,7 @@ function syncPhase() {
 
 function friendly(e) {
   const s = String(e).replace(/^Error: /, '');
+  if (JOINING.test(s)) return tr('Still connecting to your private network: try again in a moment.');
   if (/connection refused|no such host|i\/o timeout|dial tcp/i.test(s)) return tr('That greenhouse can’t be reached right now.');
   if (/forbidden/i.test(s)) return tr('You don’t have permission to do that in this greenhouse.');
   return s;
@@ -453,6 +454,7 @@ const inflight = new Set();
 // network for a few seconds while it checks it, and a greenhouse on the
 // network failed its first asks after every update.
 const CONNECT_GRACE_MS = 20000;
+const JOINING = /still connecting to your private network/;
 const launchedAt = Date.now();
 const answered = new Set();
 
@@ -481,9 +483,13 @@ async function readFleet(t, key) {
   } finally {
     inflight.delete(key);
   }
-  if (f.error && !answered.has(key) && Date.now() - launchedAt < CONNECT_GRACE_MS) {
-    // Still connecting: keep the loading rows, ask again in a second.
-    delete state.fleets[key];
+  // Still connecting (just launched, or this Mac's own Tailscale is
+  // starting or reconnecting): no answer yet, so it shows as connecting,
+  // keeping what it showed before, and asks again in a second.
+  const joining = f.error && JOINING.test(f.error);
+  if (f.error && (joining || (!answered.has(key) && Date.now() - launchedAt < CONNECT_GRACE_MS))) {
+    if (state.fleets[key]?.error || !joining) delete state.fleets[key];
+    renderList();
     setTimeout(() => askFleet(t), 1000);
     return;
   }
