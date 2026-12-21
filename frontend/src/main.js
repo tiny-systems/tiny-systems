@@ -3562,6 +3562,7 @@ function renderChat(inner, r) {
   }
   if (r.asleep) out.push(asleepEl(r));
   if (r.waking) out.push(wakingEl(r));
+  if (oldSidecarShown(r)) out.push(oldSidecarEl(r));
   if (r.kind === 'seed') out.push(startupEl(r));
   if (!msgs.length && r.kind !== 'grow' && r.kind !== 'seed') out.push(el('div', 'day', 'No messages yet.'));
   const keep = keepEl(r);
@@ -3889,6 +3890,7 @@ function renderFullChat(inner, r, tx) {
     out.push(n);
   }
   if (r.asleep) out.push(asleepEl(r));
+  if (oldSidecarShown(r)) out.push(oldSidecarEl(r));
   if (r.waking) out.push(wakingEl(r));
   inner.replaceChildren(...out);
 }
@@ -3896,6 +3898,18 @@ function renderFullChat(inner, r, tx) {
 /* A helper that stopped on an error gets a way forward where the error
    is: allow the sites its greenhouse turned away (the usual cause when the
    greenhouse only lets helpers reach sites you allow), and start it again. */
+// A helper that started before its greenhouse was updated can't reach you
+// with questions until it restarts; nothing restarts it by itself.
+const oldSidecarShown = (r) => r.oldSidecar && !r.paused && !r.asleep && r.kind !== 'fail';
+function oldSidecarEl(r) {
+  const n = el('div', 'resting old-sidecar');
+  n.append(el('span', '', `${helperName(r.name)} started before ${gardenName(targetOf(r.key))} was updated, so its questions can’t reach you yet. Restart it to finish the update; its files and conversation stay.`));
+  const b = el('button', 'btn small', 'Restart');
+  b.onclick = () => restart(r, b);
+  n.append(b);
+  return n;
+}
+
 function stuckEl(r) {
   const box = el('div', 'problem stuck');
   box.append(el('p', '', r.message || `${helperName(r.name)} stopped on an error.`));

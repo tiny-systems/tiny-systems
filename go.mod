@@ -150,4 +150,4 @@ require (
 )
 
 // replace github.com/wailsapp/wails/v2 v2.11.0 => /Users/mtrofimenko/go/pkg/mod
-replace github.com/tiny-systems/tiny => ../tiny-mcpinherit
+replace github.com/tiny-systems/tiny => ../tiny-roles

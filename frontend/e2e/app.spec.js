@@ -4190,3 +4190,16 @@ test('a run-once helper runs its task as one turn of claude -p and can\'t be mes
   await expect(page.locator('#menu').getByRole('button', { name: 'Schedule a message…' })).toHaveCount(0);
 });
 
+
+test('a helper started before the greenhouse was updated offers to restart and finish it', async ({ page }) => {
+  await page.goto('/?select=s-basil&oldsidecar=1');
+  const note = page.locator('#pane-body .old-sidecar');
+  await expect(note).toContainText('started before Greenhouse was updated, so its questions can’t reach you yet');
+  await note.getByRole('button', { name: 'Restart' }).click();
+  await expect(page.locator('#toast')).toContainText('is starting again');
+  await expect(note).toHaveCount(0);
+  // Without the flag there's nothing to finish.
+  await page.goto('/?select=s-fern');
+  await expect(page.locator('#pane-body .chat')).toBeVisible();
+  await expect(page.locator('#pane-body .old-sidecar')).toHaveCount(0);
+});

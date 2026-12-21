@@ -75,6 +75,9 @@ type Row struct {
 	// Wait is why a message you sent hasn't reached the assistant yet,
 	// nil when nothing is held up or the runtime is too old to say.
 	Wait *Wait `json:"wait,omitempty"`
+	// OldSidecar: it started before the greenhouse was updated, and its
+	// questions can't reach anyone until it restarts.
+	OldSidecar bool `json:"oldSidecar,omitempty"`
 }
 
 // Wait is a held-up message's reason (starting, busy, approval, input)
@@ -421,7 +424,7 @@ func fleetFrom(f Fleet, snap fleet.Snapshot) Fleet {
 			Title: r.Title, DisplayName: r.DisplayName, Activity: r.Activity, Turn: r.Turn, Message: r.Message, Task: r.Task, Agent: agentOr(r.Agent),
 			CPU: r.CPU, Mem: r.Mem, Age: shortAge(r.Age), Paused: r.Paused, Asleep: r.Asleep, Waking: r.Waking, Command: r.Command, Headless: r.Headless, Exit: r.Exit,
 			Attach: r.Pod != "" && r.Phase == "Running" && !r.Command,
-			Owner:  r.Owner, CollabOpen: r.CollabOpen, About: r.About,
+			Owner:  r.Owner, CollabOpen: r.CollabOpen, About: r.About, OldSidecar: r.OldSidecar,
 		}
 		if w := r.InboxWait; w != nil {
 			row.Wait = &Wait{Reason: w.Reason, Since: w.Since.UTC().Format(time.RFC3339)}

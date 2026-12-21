@@ -97,6 +97,9 @@
     // greenhouse answers, as a VM started outside the app reads until
     // the next look.
     if (params.get('stalevm')) for (const g of d.gardens || []) g.vmStatus = 'Stopped';
+    // ?oldsidecar=1 (tests): Welcome email draft started before the
+    // greenhouse was updated; Restart finishes it.
+    if (params.get('oldsidecar')) for (const r of d.fleet?.rows || []) if (r.name === 's-basil') r.oldSidecar = true;
     // ?longname=1 (tests): the demo greenhouse has a long name.
     if (params.get('longname')) {
       const long = 'My very long greenhouse name for the office build machine';
@@ -463,7 +466,7 @@
     },
     SaveFile: async () => '',
     Resize: notInDemo,
-    Restart: notInDemo,
+    Restart: async (t, name) => { await ready; if (!params.get('oldsidecar')) return notInDemo(); const r = row(name); if (r) r.oldSidecar = false; return null; },
     // Voice input in the demo: a made-up sentence arrives word by word
     // until Stop, as the Mac's recognizer sends it.
     StartDictation: async () => {
