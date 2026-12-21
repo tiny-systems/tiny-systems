@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.9
 
 - **Content from a newer greenhouse shows plainly.** Something this app can't show yet (an image a helper shared, a new kind of card, a question or request message from a newer runtime) no longer disappears or shows wrong: its words show, with **Check for updates** to get the app that shows it properly.
 - **Signing a helper in to an MCP server works.** Sign in failed at once with Claude Code's newer versions, and the browser landed on "localhost refused to connect". The sign-in page now comes back to this Mac and the app hands it to the helper. If it fails, the reason shows next to the button, not behind the dialog.
