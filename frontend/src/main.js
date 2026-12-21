@@ -1744,7 +1744,7 @@ function renderProject() {
     el('p', 'hint pv-hint', 'A helper reads the brief once, when it starts here. Helpers already in the project keep the one they read.'),
     gsRow(save, count));
   const body = el('div', 'pv-body');
-  body.append(slot, form);
+  body.append(slot, form, sharedMCPSection(t, c.name, c.mcpServers || []));
   box.replaceChildren(bar, body);
 }
 
@@ -6934,6 +6934,12 @@ function assistantsTab(t, gs, mac) {
 }
 
 function internetTab(t, gs) {
+  const box = el('div', 'gp-net');
+  box.append(egressSection(t, gs), sharedMCPSection(t, ''));
+  return box;
+}
+
+function egressSection(t, gs) {
   const eg = gs.egress || {};
   const net = el('section', 'gp-sec gs-sec');
   net.append(sectionHead('What helpers may reach'));
@@ -8214,6 +8220,7 @@ function openNew(target, channel) {
   setMode('new');
   showFolder();
   showMCP();
+  showSharedMCP();
   loadPresets();
   setAgent(lastAgent(sel.value));
   openModal($('#new-dialog'));
@@ -8355,7 +8362,8 @@ $('#new-agent').onclick = (e) => {
   const b = e.target.closest('button[data-agent]');
   if (b) setAgent(b.dataset.agent);
 };
-$('#new-garden').addEventListener('change', () => { setAgent(lastAgent($('#new-garden').value)); sizeLimits(); channelOptions(); showWhere(); });
+$('#new-garden').addEventListener('change', () => { setAgent(lastAgent($('#new-garden').value)); sizeLimits(); channelOptions(); showWhere(); showSharedMCP(); });
+$('#new-channel').addEventListener('change', () => showSharedMCP());
 
 // Presets: saved New helper choices, kept on this Mac.
 const PRESET_FIELDS = ['repo', 'agent', 'model', 'image', 'cpu', 'memory', 'sandbox'];
@@ -8466,8 +8474,60 @@ async function showMCP() {
   const d = $('#new-dialog');
   const clean = d._snap != null && fieldsOf(d) === d._snap;
   box.replaceChildren(...list.map((m) => mcpCheck(m, ticked)));
+  hideSharedFromMac();
   if (clean) d._snap = fieldsOf(d);
 }
+// showSharedMCP lists, in New helper, the servers the picked greenhouse
+// and project give every helper, ticked: untick one to leave it out of
+// this helper.
+let sharedMCPRead = 0;
+async function showSharedMCP() {
+  const box = $('#new-shared-mcp');
+  const key = $('#new-garden').value;
+  const t = targetOf(key);
+  const project = $('#new-channel').value;
+  const read = ++sharedMCPRead;
+  let gh = [];
+  try { if (t) gh = (await App.GreenhouseMCP(t)) || []; } catch {}
+  if (read !== sharedMCPRead) return;
+  const ch = (state.channels[key]?.channels || []).find((c) => c.name === project)?.mcpServers || [];
+  const seen = new Set();
+  const rows = [];
+  for (const [list, from] of [[ch, `from ${project}`], [gh, 'from the greenhouse']]) {
+    for (const m of list) {
+      if (seen.has(m.name)) continue;
+      seen.add(m.name);
+      const l = el('label', 'check mcp-row');
+      const c = el('input');
+      c.type = 'checkbox'; c.checked = true; c.value = m.name; c.name = 'shared';
+      const words = el('span');
+      words.append(el('b', '', m.name), el('span', 'hint', ` ${from}`));
+      l.append(c, words);
+      rows.push(l);
+    }
+  }
+  const d = $('#new-dialog');
+  const clean = d._snap != null && fieldsOf(d) === d._snap;
+  box.replaceChildren(...rows);
+  $('#new-shared-mcp-field').hidden = !rows.length;
+  hideSharedFromMac();
+  if (clean) d._snap = fieldsOf(d);
+}
+// hideSharedFromMac drops a Mac server from New helper's list when the
+// greenhouse or project already gives it to every helper.
+function hideSharedFromMac() {
+  const shared = new Set([...$('#new-shared-mcp').querySelectorAll('input')].map((c) => c.value));
+  let shown = 0;
+  for (const l of $('#new-mcp').querySelectorAll('label')) {
+    const c = l.querySelector('input');
+    l.hidden = shared.has(c.value);
+    if (l.hidden) c.checked = false;
+    else shown++;
+  }
+  if ($('#new-mcp').children.length) $('#new-mcp-field').hidden = !shown;
+}
+const skippedMCP = () => [...$('#new-shared-mcp').querySelectorAll('input:not(:checked)')].map((c) => c.value);
+
 function mcpCheck(m, ticked) {
   const l = el('label', 'check mcp-row' + (m.kind === 'web' ? '' : ' off'));
   const c = el('input');
@@ -8481,6 +8541,91 @@ function mcpCheck(m, ticked) {
   l.title = m.kind === 'web' ? 'If it needs you to sign in, the helper asks; sign in from its … menu' : MCP_WHY[m.kind];
   return l;
 }
+// sharedMCPSection lists the MCP servers every new helper in a greenhouse
+// (project '') or a project starts with, and opens sharedMCPDialog to
+// change them. A project's list comes with it; the greenhouse's is read.
+function sharedMCPSection(t, project, list) {
+  const sec = el('section', 'gp-sec gs-sec mcp-shared');
+  sec.append(sectionHead(project ? 'MCP servers for its helpers' : 'MCP servers for every helper'));
+  const body = el('div');
+  sec.append(body);
+  const draw = (servers) => {
+    const where = project ? 'in this project' : 'here';
+    body.replaceChildren(el('p', 'hint', servers.length
+      ? `Every new helper ${where} starts with these, next to its own. Helpers already running keep what they started with.`
+      : `None yet. Servers added here go to every new helper ${where}; you can still leave one out for a helper in New helper.`));
+    if (servers.length) {
+      const ul = el('ul', 'mcp-list');
+      for (const m of servers) {
+        const li = el('li');
+        li.append(el('b', '', m.name), el('span', 'hint', ` ${(m.url || [m.command, ...(m.args || [])].join(' ')).replace(/^https?:\/\//, '')}`));
+        ul.append(li);
+      }
+      body.append(ul);
+    }
+    body.append(gsRow(gsBtn(servers.length ? 'Change…' : 'Add…', () => sharedMCPDialog(t, project, servers, draw))));
+  };
+  if (list) draw(list);
+  else {
+    body.append(loadingLine('Reading…'));
+    App.GreenhouseMCP(t).then((l) => draw(l || [])).catch((e) => body.replaceChildren(el('p', 'hint warn', friendly(e))));
+  }
+  return sec;
+}
+
+// sharedMCPDialog keeps or drops each shared server, and adds from this
+// Mac or by address. Helpers already running aren't touched.
+async function sharedMCPDialog(t, project, have, redraw) {
+  let mac = [];
+  try { mac = (await App.MacMCPServers('')) || []; } catch (e) { toast(friendly(e), true); return; }
+  const names = new Set(have.map((m) => m.name));
+  const form = el('form');
+  form.style.cssText = 'padding:0;display:flex;flex-direction:column;gap:13px';
+  const mine = el('div', 'mcp-pick');
+  for (const m of have) {
+    const l = el('label', 'check mcp-row has');
+    const c = el('input');
+    c.type = 'checkbox'; c.checked = true; c.value = m.name; c.name = 'keep';
+    const words = el('span');
+    words.append(el('b', '', m.name), el('span', 'hint', ` ${(m.url || m.command || '').replace(/^https?:\/\//, '')}`));
+    l.append(c, words);
+    mine.append(l);
+  }
+  if (have.length) form.append(el('div', 'field-k', 'Every new helper gets'), mine);
+  const extra = mac.filter((m) => !names.has(m.name));
+  const add = el('div', 'mcp-pick');
+  for (const m of extra) add.append(mcpCheck(m, false));
+  if (extra.length) form.append(el('div', 'field-k', 'Add from this Mac'), add);
+  const typed = el('div', 'mcp-typed');
+  typed.hidden = !!extra.length || !!have.length;
+  const tName = el('input'); tName.name = 'mcp-name'; tName.placeholder = 'linear'; tName.setAttribute('aria-label', 'Server name'); tName.spellcheck = false; tName.setAttribute('autocapitalize', 'off');
+  const tUrl = el('input'); tUrl.name = 'mcp-url'; tUrl.placeholder = 'https://mcp.example.com/mcp'; tUrl.setAttribute('aria-label', 'Server address'); tUrl.spellcheck = false; tUrl.setAttribute('autocapitalize', 'off');
+  typed.append(tName, tUrl, el('p', 'hint', 'Its site is added to the greenhouse’s allowed sites.'));
+  const open = wbtn('Add by address', 'small ghost', () => { typed.hidden = false; open.hidden = true; tName.focus(); });
+  open.hidden = !typed.hidden;
+  form.append(open, typed);
+  form.append(el('p', 'hint', 'A server that asks you to sign in asks each helper once; sign in from the helper’s … → MCP servers. Servers that need a key from this Mac can’t be shared: the key stays on this Mac.'));
+  const go = el('button', 'btn primary', 'Save');
+  go.type = 'submit';
+  form.append(actionsRow(wbtn('Cancel', 'ghost', () => dismiss($('#wizard'))), go));
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const keep = [...mine.querySelectorAll('input[name="keep"]:checked')].map((c) => c.value);
+    const more = pickedMCP(add);
+    const byAddress = !typed.hidden && (tName.value.trim() || tUrl.value.trim()) ? [{ name: tName.value, url: tUrl.value }] : [];
+    go.disabled = true;
+    try {
+      await App.SetSharedMCP(t, project, keep, more, byAddress);
+      $('#wizard').close();
+      toast(project ? `New helpers in ${project} start with these servers` : `New helpers in ${gardenName(t)} start with these servers`);
+      if (project) { await loadChannels(t); if (state.view === 'project') renderProject(); }
+      else redraw((await App.GreenhouseMCP(t)) || []);
+    } catch (err) { toast(friendly(err), true); go.disabled = false; }
+  };
+  wizard(el('h2', '', project ? `MCP servers for helpers in ${project}` : `MCP servers for every helper in ${gardenName(t)}`), form);
+  if (!typed.hidden) tName.focus();
+}
+
 // mcpDialog shows a helper's MCP servers: keep or drop each, sign in to
 // one, and add more from this Mac. Saving restarts the helper.
 async function mcpDialog(r) {
@@ -8598,7 +8743,7 @@ $('#new-form').onsubmit = async (e) => {
   activity(`Starting a helper in ${gardenName(t)}`, new Promise((ok) => { ended = ok; }));
   try {
     const task = (d.task || '').trim();
-    const req = { task, repo: fromMac ? '' : d.repo, dir: fromMac ? newFolder.path : '', continue: fromMac && $('#new-continue').checked, mcp: pickedMCP($('#new-mcp')), agent: d.agent, model: d.model, image: d.image, cpu: d.cpu || '', memory: d.memory || '', sandbox: d.sandbox || '', channel: d.channel || '', headless };
+    const req = { task, repo: fromMac ? '' : d.repo, dir: fromMac ? newFolder.path : '', continue: fromMac && $('#new-continue').checked, mcp: pickedMCP($('#new-mcp')), mcpSkip: skippedMCP(), agent: d.agent, model: d.model, image: d.image, cpu: d.cpu || '', memory: d.memory || '', sandbox: d.sandbox || '', channel: d.channel || '', headless };
     let name;
     try {
       name = await App.NewSession(t, req);

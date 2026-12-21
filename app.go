@@ -166,7 +166,9 @@ type App struct {
 	// demoChans and demoMoved are the demo greenhouse's channels and the
 	// helpers moved between them this run.
 	demoChans []fleet.ChannelView
-	demoMoved map[string]string
+	// demoSharedMCP is the demo greenhouse's servers for every helper.
+	demoSharedMCP []agentsv1.MCPServer
+	demoMoved     map[string]string
 	// demoKeep is the demo garden's keep going switches.
 	demoKeep map[string]bool
 	// demoQueue is the demo garden's queued messages.
@@ -531,6 +533,9 @@ type NewSessionRequest struct {
 	// MCP names MCP servers from this Mac (MacMCPServers) the helper gets
 	// too; only ones it can reach go.
 	MCP []string `json:"mcp"`
+	// MCPSkip names servers the greenhouse or project gives every helper
+	// that this one goes without.
+	MCPSkip []string `json:"mcpSkip"`
 	// AllowHosts adds the sites the agent needs to the greenhouse's
 	// allow-list first; without it a list lacking them refuses with
 	// errAllowList and the hosts, and the app asks.
@@ -574,7 +579,7 @@ func (a *App) NewSession(t Target, req NewSessionRequest) (string, error) {
 			Task: req.Task, Repo: req.Repo, Agent: req.Agent, Model: req.Model, Image: req.Image,
 			CPU: strings.TrimSpace(req.CPU), Memory: memoryQuantity(req.Memory), RuntimeClass: req.Sandbox,
 			Handoff: req.Dir != "", MCPServers: webMCP(a.MacMCPServers(req.Dir), req.MCP),
-			AllowHosts: req.AllowHosts, Channel: req.Channel, Headless: req.Headless,
+			AllowHosts: req.AllowHosts, Channel: req.Channel, Headless: req.Headless, MCPSkip: req.MCPSkip,
 		})
 		var missing *fleet.MissingHostsError
 		if errors.As(err, &missing) {

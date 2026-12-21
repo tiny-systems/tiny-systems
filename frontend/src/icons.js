@@ -42,6 +42,8 @@ export const ICONS = {
   // Turned away: a crossed circle.
   ban: '<circle cx="8" cy="8" r="6"/><path d="m3.8 12.2 8.4-8.4"/>',
   // Section headings on the greenhouse page and Settings.
+  // MCP servers: a plug.
+  plug: '<path d="M6 2v3M10 2v3"/><path d="M4 5h8v2.5a4 4 0 0 1-8 0Z"/><path d="M8 11.5V14"/>',
   // Name: a tag.
   tag: '<path d="M2.2 2.2h5.3l6.3 6.3-5.3 5.3-6.3-6.3Z"/><circle cx="5.2" cy="5.2" r="1"/>',
   // Needs a look: a warning triangle.
@@ -84,6 +86,8 @@ export const SECTION_ICONS = {
   'About it': 'info',
   'What helpers may reach': 'globe',
   'Name': 'tag',
+  'MCP servers for every helper': 'plug',
+  'MCP servers for its helpers': 'plug',
   'Sandbox': 'shield',
   'Keep the Claude key out of helpers': 'lock',
   'Claude Console federation': 'idcard',

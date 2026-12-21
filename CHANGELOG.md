@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **MCP servers for every helper.** Give a greenhouse MCP servers every new helper starts with (**Internet → MCP servers for every helper**), or a project its own (**MCP servers for its helpers** on its page). New helper shows them ticked; untick one to leave it out for that helper. Helpers already running keep theirs. Needs tiny 0.19.54.
+
 ## 0.2.6
 
 - **New run says what's missing once.** When playbooks can't run in a greenhouse, the steps to fix it ("Sign in to Codex", "Let Gemini reach the sites it needs") sit once above the list, each with a button to the tab that does it. Each playbook just says what it needs in a few words.

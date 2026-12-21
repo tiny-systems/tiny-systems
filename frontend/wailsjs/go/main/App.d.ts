@@ -113,6 +113,8 @@ export function GeminiUseMacLogin(arg1:main.Target):Promise<void>;
 
 export function GetSettings():Promise<main.Settings>;
 
+export function GreenhouseMCP(arg1:main.Target):Promise<Array<v1alpha1.MCPServer>>;
+
 export function Health(arg1:main.Target):Promise<fleet.Health>;
 
 export function HelperMCP(arg1:main.Target,arg2:string):Promise<Array<v1alpha1.MCPServer>>;
@@ -258,6 +260,8 @@ export function SetPhoneTailscale(arg1:boolean):Promise<main.PhoneStatus>;
 export function SetPhoneWiFi(arg1:boolean):Promise<main.PhoneStatus>;
 
 export function SetSandbox(arg1:main.Target,arg2:boolean):Promise<void>;
+
+export function SetSharedMCP(arg1:main.Target,arg2:string,arg3:Array<string>,arg4:Array<string>,arg5:Array<main.MCPAddress>):Promise<void>;
 
 export function SignIn(arg1:main.Target,arg2:string):Promise<void>;
 

@@ -390,6 +390,31 @@
       for (const h of hosts) if (eg?.hosts && !eg.hosts.includes(h)) eg.hosts.push(h);
       const all = { higgsfield: 'https://mcp.higgsfield.ai/mcp', linear: 'https://mcp.linear.app/mcp' }; mcp[name] = [...(mcp[name] || []).filter((m) => keep.includes(m.name)), ...typed.map((m, i) => ({ name: m.name.trim().toLowerCase(), url: urls[i] })), ...more.map((n) => ({ name: n, url: all[n] }))]; return null; },
     SignInMCP: async () => { await ready; return null; },
+    // Servers every new helper starts with (sharedmcp.go); ?sharedmcp=1
+    // (tests): the greenhouse already gives every helper linear.
+    GreenhouseMCP: async () => { await ready; if (state.sharedMCP === undefined) state.sharedMCP = params.get('sharedmcp') ? [{ name: 'linear', url: 'https://mcp.linear.app/mcp' }] : []; return clone(state.sharedMCP); },
+    SetSharedMCP: async (t, project, keep, more, typed = []) => {
+      await ready;
+      const all = { higgsfield: 'https://mcp.higgsfield.ai/mcp', linear: 'https://mcp.linear.app/mcp' };
+      const ch = project && (state.channels || []).find((c) => c.name === project);
+      if (project && !ch) throw new Error('there\'s no such project in this greenhouse');
+      const have = project ? ch.mcpServers || [] : state.sharedMCP || [];
+      const list = have.filter((m) => keep.includes(m.name));
+      const eg = state.gardenSettings?.egress;
+      for (const m of typed) {
+        const at = /^https:\/\/([^\s/?#]+)/.exec(m.url);
+        if (!at) throw new Error('use the server\'s https:// address, as the service gives it');
+        const h = at[1].toLowerCase();
+        if (!plainHost(h)) throw new Error("Use the server's address with one site's name, like https://mcp.example.com/mcp");
+        if (eg?.hosts && !eg.hosts.includes(h)) eg.hosts.push(h);
+        const n = m.name.trim().toLowerCase();
+        if (!list.some((x) => x.name === n)) list.push({ name: n, url: m.url });
+      }
+      for (const n of more) if (!list.some((x) => x.name === n)) list.push({ name: n, url: all[n] });
+      if (list.length > 8) throw new Error(`up to 8 MCP servers here; this list has ${list.length}`);
+      if (project) ch.mcpServers = list; else state.sharedMCP = list;
+      return null;
+    },
     OpenPR: async (t, name, bundle) => { await ready; await new Promise((r) => setTimeout(r, 1200)); prs[name] = { url: 'https://github.com/acme/shop/pull/42', number: 42, title: 'Welcome email for new customers', state: 'OPEN', passed: 3, pending: 0, failing: ['lint'] }; return clone(prs[name]); },
     HelperPR: async (t, name) => { await ready; return prs[name] ? clone(prs[name]) : null; },
     SendCIFailures: async () => { await ready; return null; },
@@ -702,6 +727,13 @@
       if (req.channel && !ch) throw new Error(`there's no channel #${req.channel} in this greenhouse`);
       if (ch?.archived) throw new Error(`channel #${ch.name} is archived; unarchive it first`);
       const brief = ch && (req.task || '').trim() ? `You are a helper in channel #${ch.name}${ch.title ? ` (${ch.title})` : ''}.${ch.topic ? ` What this channel is for:\n${ch.topic}` : ''}\n\nYour task:\n` : '';
+      // As tiny's Create: the project's and then the greenhouse's servers
+      // for every helper join its own, less the ones it leaves out.
+      {
+        const own = (req.mcp || []).map((n) => ({ name: n, url: { higgsfield: 'https://mcp.higgsfield.ai/mcp', linear: 'https://mcp.linear.app/mcp' }[n] }));
+        for (const m of [...(ch?.mcpServers || []), ...(state.sharedMCP || [])]) if (!own.some((x) => x.name === m.name) && !(req.mcpSkip || []).includes(m.name)) own.push({ ...m });
+        if (own.length) mcp[name] = own;
+      }
       state.fleet.rows.unshift({ name, channel: ch?.name, depth: 0, phase: 'starting', glyph: '◌', title, activity: '', message: '', task: brief + (req.task || ''), cpu: '', mem: '', age: 'now', paused: false, command: false, headless: !!req.headless, agent: req.agent || 'claude', attachable: false, stage: 'waiting for a machine' });
       if (req.task || brief) convo(name).push({ from: 'you', text: brief + (req.task || ''), at: now() });
       if (req.headless) later(6000, () => { const r = row(name); if (r) { r.phase = 'Done'; r.activity = ''; } });

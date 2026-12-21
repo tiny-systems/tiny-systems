@@ -218,6 +218,10 @@ export function GetSettings() {
   return window['go']['main']['App']['GetSettings']();
 }
 
+export function GreenhouseMCP(arg1) {
+  return window['go']['main']['App']['GreenhouseMCP'](arg1);
+}
+
 export function Health(arg1) {
   return window['go']['main']['App']['Health'](arg1);
 }
@@ -508,6 +512,10 @@ export function SetPhoneWiFi(arg1) {
 
 export function SetSandbox(arg1, arg2) {
   return window['go']['main']['App']['SetSandbox'](arg1, arg2);
+}
+
+export function SetSharedMCP(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['main']['App']['SetSharedMCP'](arg1, arg2, arg3, arg4, arg5);
 }
 
 export function SignIn(arg1, arg2) {

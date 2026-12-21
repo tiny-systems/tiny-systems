@@ -164,6 +164,13 @@ them, and a thin line at the bottom.
   its https:// address; its site joins the greenhouse's allowed sites), and
   signs it in to them through your browser: the sign-in runs in the
   helper, and its login stays there.
+  Servers every helper should have go on the greenhouse (**MCP servers for
+  every helper** on its **Internet** tab) or on a project (**MCP servers
+  for its helpers** on the project's page): every new helper there starts
+  with them, ticked in New helper, where you can untick one for that
+  helper. Helpers already running keep theirs. A project lists servers by
+  address only, since a program it named would run in every helper made
+  there; servers that need a key from this Mac can't be shared at all.
   **… → Schedule a message…** sends a helper the same message every day,
   on weekdays, once a week or every few hours, from the greenhouse itself.
   Rings beside each greenhouse's name show how much of its Claude and ChatGPT

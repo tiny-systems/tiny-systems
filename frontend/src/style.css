@@ -1616,6 +1616,9 @@ h1 .tip-btn { width: 18px; height: 18px; font-size: var(--fs-1); margin-left: 8p
 /* An MCP server typed in by address: name, then its https address. */
 .mcp-typed { display: grid; grid-template-columns: 140px 1fr; gap: 8px; }
 .mcp-typed .hint { grid-column: 1 / -1; margin: 0; }
+.mcp-list { list-style: none; margin: 6px 0 10px; padding: 0; display: grid; gap: 4px; }
+.mcp-list .hint { overflow-wrap: anywhere; }
+.gp-net { display: flex; flex-direction: column; gap: 18px; }
 
 /* Run-once helpers (one turn of claude -p): a quiet mark on the row, and
    a note where the message box would be. */
