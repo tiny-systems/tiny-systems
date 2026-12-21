@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.6
 
 - **New run says what's missing once.** When playbooks can't run in a greenhouse, the steps to fix it ("Sign in to Codex", "Let Gemini reach the sites it needs") sit once above the list, each with a button to the tab that does it. Each playbook just says what it needs in a few words.
 - **Rename lives on the Advanced tab only.** The greenhouse menu no longer has **Rename …**; use **Rename…** under **Name** on a greenhouse's **Advanced** tab.
