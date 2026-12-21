@@ -2199,6 +2199,15 @@ test('a long request thread scrolls on its own: the list and the page heading st
   expect(await page.locator('#requests-view').evaluate((e) => e.scrollTop)).toBe(0);
   await expect(page.locator('.rq-top h1')).toBeInViewport();
   await expect(page.locator('.rq-row', { hasText: PRICING })).toBeInViewport();
+  // A refresh redraws the page and keeps the reader's place.
+  const at = await thread.evaluate((e) => e.scrollTop);
+  await thread.evaluate((e) => { e.dataset.old = '1'; });
+  await page.locator('#gh-reread').click();
+  await expect(page.locator('.rq-thread[data-old]')).toHaveCount(0);
+  await expect.poll(() => page.locator('.rq-thread').evaluate((e) => e.scrollTop)).toBe(at);
+  // A long name never scrolls the list sideways.
+  const list = page.locator('.rq-list');
+  expect(await list.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
 });
 
 test('requests list shows what waits for me', async ({ page }) => {
@@ -2374,12 +2383,12 @@ test('a greenhouse is added from a file someone sent, with no Terminal', async (
   // The file is picked in Finder; what it holds is listed to choose from.
   await expect(wz.getByRole('heading', { name: 'Greenhouses in the file' })).toBeVisible();
   const row = wz.locator('.kf-row', { hasText: 'oci' });
-  await expect(row).toContainText('100.111.238.30');
+  await expect(row).toContainText('100.64.0.7');
   await expect(row.locator('input[type=checkbox]')).toBeChecked();
   await row.locator('input[type=text]').fill('Oracle');
   await wz.getByRole('button', { name: 'Add greenhouse' }).click();
   // It says who the file logs in as, then the greenhouse is in the app.
-  await expect(wz.locator('.kf-done')).toContainText('Connected as yuliya to Oracle');
+  await expect(wz.locator('.kf-done')).toContainText('Connected as sam to Oracle');
   await wz.getByRole('button', { name: 'Done' }).click();
   await expect(page.locator('#gv-rows')).toContainText('Oracle');
 });
@@ -2997,11 +3006,35 @@ test.describe('greenhouse page', () => {
     await expect(page.locator('#gp .as-card[data-agent=gemini]')).toBeVisible();
   });
 
-  test('People says only you', async ({ page }) => {
+  test('People invites a person with a key file, and takes the key back', async ({ page }) => {
     await page.goto('/');
     await openPage(page);
     await page.locator('#gh-bar').getByRole('tab', { name: 'People' }).click();
-    await expect(page.locator('#gp .gp-people')).toHaveText('Only you. Inviting a person comes later.');
+    const list = page.locator('#gp .people-list');
+    await expect(list.locator('.people-row')).toHaveCount(1);
+    await expect(list.locator('.people-row').first()).toContainText('You');
+    await page.getByRole('button', { name: 'Invite a person…' }).click();
+    const name = page.locator('#wizard input[name=member]');
+    await name.fill('Anna');
+    await page.locator('#wizard').getByRole('button', { name: 'Make the key' }).click();
+    await expect(page.locator('#toast')).toContainText('lowercase');
+    await name.fill('anna');
+    await page.locator('#wizard').getByRole('button', { name: 'Make the key' }).click();
+    await expect(page.locator('#wizard')).toBeHidden();
+    await expect(page.locator('#toast')).toContainText('A file someone sent you');
+    const anna = list.locator('.people-row', { hasText: 'anna' });
+    await expect(anna).toContainText('member since');
+    await anna.getByRole('button', { name: 'Take back…' }).click();
+    await expect(page.locator('#confirm-title')).toHaveText('Take back anna’s key?');
+    await page.locator('#confirm-ok').click();
+    await expect(anna).toHaveCount(0);
+    await expect(page.locator('#toast')).toContainText('anna’s key no longer works');
+  });
+
+  test('Overview names the people with a key', async ({ page }) => {
+    await page.goto('/?members=anna');
+    await openPage(page);
+    await expect(page.locator('#gp .gp-about .gp-fact', { hasText: 'People' })).toContainText('You and anna');
   });
 
   test('Overview has an About column', async ({ page }) => {
@@ -3475,14 +3508,14 @@ test.describe('add greenhouse', () => {
     await add(page).locator('#add-where').getByRole('button', { name: /A file someone sent you/ }).click();
     const left = add(page).locator('.add-left');
     const row = left.locator('.kf-row', { hasText: 'oci' });
-    await expect(row).toContainText('100.111.238.30');
+    await expect(row).toContainText('100.64.0.7');
     // Its space tells two on one server apart: the value only, as .tech.
     await expect(row.locator('.kf-info .tech')).toHaveText('tiny');
     await expect(row).not.toContainText(/namespace/i);
     await expect(row.locator('input[type=checkbox]')).toBeChecked();
     await row.locator('input[type=text]').fill('Oracle');
     await left.getByRole('button', { name: 'Add greenhouse' }).click();
-    await expect(add(page).locator('.add-right')).toContainText('Connected as yuliya to Oracle');
+    await expect(add(page).locator('.add-right')).toContainText('Connected as sam to Oracle');
     await page.locator('#gh-switch').click();
     await expect(page.locator('#gh-menu [role=menuitem][data-key]', { hasText: 'Oracle' })).toHaveCount(1);
   });

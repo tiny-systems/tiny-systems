@@ -361,7 +361,7 @@ things like toggle, settings, help — all greenhouse related should go to
 second row".
 
 ```
-Top bar (whole app):   [● Oci 100.111.238.30 ▾]        [Search all]  Map  (Message several helpers)  Settings  ?
+Top bar (whole app):   [● Oci 100.64.0.7 ▾]        [Search all]  Map  (Message several helpers)  Settings  ?
 Greenhouse bar:         Helpers  Requests  │ Overview  People  Sign-ins  Internet  Advanced    Read 17 s ago  Read again  [+ New ▾]
 Page content:           (project chips row on Helpers; the rest as now)
 ```

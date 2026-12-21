@@ -54,8 +54,8 @@ func ecKey(t *testing.T) ssh.PublicKey {
 // A host saved by OpenSSH with only its ed25519 key: the installer must
 // ask for that key type, or Go negotiates ECDSA and calls it a changed key.
 func TestKnownHostAlgorithmsEd25519(t *testing.T) {
-	path := knownHostsWith(t, "100.111.238.30:22", edKey(t))
-	got := knownHostAlgorithms(path, "100.111.238.30:22")
+	path := knownHostsWith(t, "100.64.0.7:22", edKey(t))
+	got := knownHostAlgorithms(path, "100.64.0.7:22")
 	if !reflect.DeepEqual(got, []string{ssh.KeyAlgoED25519}) {
 		t.Fatalf("got %v", got)
 	}

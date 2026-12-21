@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Invite a person.** A greenhouse's **People** tab now invites someone: give them a name and the app saves a key file for you to send them. They add the greenhouse with **Add greenhouse → A file someone sent you**, start their own helpers, and send requests to yours; the greenhouse refuses them its settings and your helpers. **Take back…** makes the file stop working at once. Overview's **People** names who has a key.
+- **Requests name people plainly.** A request from someone you invited shows their name, not their account.
+- **Requests keep your place.** A refresh no longer jumps a thread back to the top, and a long name no longer scrolls the list sideways.
+
 ## 0.2.7
 
 - **Requests scroll where you read.** A long thread scrolls on its own; the list of requests and the page heading stay put.

@@ -12,7 +12,7 @@ import (
 // TestInstallLive runs the app's own installer against a real machine,
 // as Add greenhouse does, and prints each step.
 //
-//	LIVE_HOST=100.111.238.30 LIVE_USER=ubuntu LIVE_KEY=~/.ssh/id_ed25519_oci LIVE_NAME=oci \
+//	LIVE_HOST=100.64.0.7 LIVE_USER=ubuntu LIVE_KEY=~/.ssh/id_ed25519_oci LIVE_NAME=oci \
 //	LIVE_COPY_FROM=garden2 go test -tags live -run TestInstallLive -v -timeout 40m .
 func TestInstallLive(t *testing.T) {
 	host := os.Getenv("LIVE_HOST")

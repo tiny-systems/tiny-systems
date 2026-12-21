@@ -3197,6 +3197,76 @@ function monitorEl(r) {
 // renameGarden gives a greenhouse your own name, kept by the app on this
 // Mac. The greenhouse itself, and the name tiny knows it by, stay as they
 // are. Clearing the name brings its own back.
+// peopleTab is who works in a greenhouse: you, and the people you gave a
+// member's key. A member adds the greenhouse to their own app with the key
+// file and works with their own helpers; the greenhouse refuses them its
+// settings and everyone else's helpers.
+function peopleTab(t) {
+  const box = el('div', 'gp-people');
+  box.append(el('p', 'gp-lead', tr('You own this greenhouse. A person you invite gets a key file: with it they add the greenhouse to their own Tiny Systems, start their own helpers and send requests to yours. They can’t change its settings or touch your helpers.')));
+  const list = el('ul', 'people-list');
+  list.setAttribute('aria-label', tr('People in {0}', gardenName(t)));
+  const invite = gsBtn(tr('Invite a person…'), () => inviteDialog(t, draw), 'btn small primary');
+  const draw = async () => {
+    const you = el('li', 'people-row people-you');
+    you.append(el('b', '', tr('You')), el('span', 'hint', tr('owner')));
+    list.replaceChildren(you);
+    let ms;
+    try { ms = await App.Members(t); } catch (err) { list.append(el('li', 'people-row hint', tr("Couldn’t read who has a key: {0}", friendly(err)))); return; }
+    for (const m of ms || []) {
+      const row = el('li', 'people-row');
+      const since = m.since ? new Date(m.since).toLocaleDateString(language(), { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+      const back = el('button', 'btn small ghost danger-text', tr('Take back…'));
+      back.onclick = async () => {
+        if (!(await ask({ title: tr("Take back {0}’s key?", m.name), body: tr('The key file stops working at once, wherever it is. Their helpers stay, and you can invite them again later.'), ok: tr('Take back') }))) return;
+        back.disabled = true;
+        try { await App.RemoveMember(t, m.name); toast(tr("{0}’s key no longer works", m.name)); } catch (err) { toast(friendly(err), true); }
+        draw();
+      };
+      row.append(el('b', '', m.name), el('span', 'hint', since ? tr('member since {0}', since) : tr('member')), back);
+      list.append(row);
+    }
+  };
+  draw();
+  box.append(list, gsRow(invite));
+  return box;
+}
+
+// inviteDialog makes a member's key for a person and saves it on this Mac,
+// for you to send them.
+function inviteDialog(t, done) {
+  const form = el('form');
+  form.style.cssText = 'padding:0;display:flex;flex-direction:column;gap:13px';
+  const f = field(tr('Their name'), 'member', { maxLength: 30, required: true, placeholder: tr('e.g. anna') });
+  const input = f.querySelector('input');
+  input.setAttribute('autocapitalize', 'off');
+  input.spellcheck = false;
+  form.append(f, el('p', 'hint', tr('Lowercase letters and digits, with single dashes between. It starts the name of every helper they start.')),
+    el('p', 'hint', tr('You save a key file next. Send it to them privately: whoever holds it can work in this greenhouse as them. If you reach this greenhouse over Tailscale, share it with them in Tailscale too.')));
+  const go = el('button', 'btn primary', tr('Make the key'));
+  go.type = 'submit';
+  form.append(actionsRow(wbtn(tr('Cancel'), 'ghost', () => dismiss($('#wizard'))), go));
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const name = input.value.trim();
+    go.disabled = true;
+    go.textContent = tr('Making the key…');
+    try {
+      const path = await App.InviteMember(t, name);
+      $('#wizard').close();
+      if (path) toast(tr("{0}’s key is saved in {1}. They add it with Add greenhouse → A file someone sent you.", name, path));
+      else toast(tr('No key was made'));
+      done?.();
+    } catch (err) {
+      toast(friendly(err), true);
+      go.disabled = false;
+      go.textContent = tr('Make the key');
+    }
+  };
+  wizard(el('h2', '', tr("Invite a person to {0}", gardenName(t))), form);
+  input.focus();
+}
+
 function renameGarden(t) {
   const form = el('form');
   form.style.cssText = 'padding:0;display:flex;flex-direction:column;gap:13px';
@@ -4825,7 +4895,17 @@ function renderRequestsBadge() {
 function partyName(p) {
   if (!p) return '';
   const who = p.session ? helperName(p.session) : '';
-  return [p.owner, who].filter(Boolean).join(' · ');
+  return [personName(p.owner), who].filter(Boolean).join(' · ');
+}
+
+// personName says who a greenhouse account is in plain words: a member by
+// the name their key was given, anyone else as the owner.
+function personName(owner) {
+  if (!owner) return '';
+  const m = /^system:serviceaccount:[^:]+:tiny-member-(.+)$/.exec(owner);
+  if (m) return m[1];
+  if (/^system:/.test(owner) || /^(kubernetes-admin|admin|default)$/.test(owner)) return tr('owner');
+  return owner;
 }
 const otherSide = (v) => (v.MySide === 'to' ? v.From : v.To);
 const mySide = (v) => (v.MySide === 'to' ? v.To : v.From);
@@ -4909,7 +4989,14 @@ function renderRequests() {
   // With no requests there is no thread to show: the note takes the row
   // and no empty box stands beside it.
   if (all.length) grid.append(list, pane); else grid.append(list);
+  // A refresh redraws the page: the reader keeps their place in the list
+  // and, on the same request, in its thread.
+  const was = { list: page.querySelector('.rq-list')?.scrollTop || 0, thread: page.querySelector('.rq-thread')?.scrollTop || 0, sel: page.dataset.sel };
+  const now = state.rqSel ? `${state.rqSel.key}/${state.rqSel.name}` : '';
   page.replaceChildren(head, grid);
+  page.dataset.sel = now;
+  list.scrollTop = was.list;
+  if (was.sel === now) pane.scrollTop = was.thread;
 }
 
 function requestEl(key, v) {
@@ -4951,7 +5038,7 @@ function requestMsg(v, m) {
   if (m.at) top.append(el('span', 'rq-time', clock(m.at)));
   box.append(top, el('div', 'rq-msg-text', m.text));
   if (m.link) box.append(linkButton(m.link));
-  if (m.approvedBy) box.append(el('div', 'rq-approved', tr("approved by {0}{1}", m.approvedBy, m.chosen === 'edited' ? tr(', in their own words') : '')));
+  if (m.approvedBy) box.append(el('div', 'rq-approved', tr("approved by {0}{1}", personName(m.approvedBy), m.chosen === 'edited' ? tr(', in their own words') : '')));
   return box;
 }
 
@@ -6319,7 +6406,7 @@ async function renderGardenPage(g) {
     return;
   }
   if (tab === 'people') {
-    body.append(el('p', 'gp-lead gp-people', tr('Only you. Inviting a person comes later.')));
+    body.append(peopleTab(t));
     draw(gs);
     return;
   }
@@ -6449,7 +6536,9 @@ function gpAbout(g, h, gs, rows) {
   const v = (x) => tr("tiny {0}", x.replace(/^v/, ''));
   const behind = h && (h.runtimeOutdated || (h.runtimeMissing || []).length);
   fact(tr('Runtime'), !h ? '—' : behind ? tr("Update available{0}", h.runtimeVersion ? ` (${v(h.runtimeVersion)})` : '') : h.runtimeVersion ? tr("Up to date: {0}", v(h.runtimeVersion)) : tr('Up to date'));
-  fact(tr('People'), tr('Only you'));
+  const people = el('span', '', tr('Only you'));
+  fact(tr('People'), people);
+  App.Members(t).then((ms) => { if (ms?.length) people.textContent = tr('You and {0}', ms.map((m) => m.name).join(', ')); }).catch(() => {});
   box.append(facts);
   if (g.local) {
     const working = rows.filter((r) => r.kind === 'grow' || r.kind === 'seed').length;

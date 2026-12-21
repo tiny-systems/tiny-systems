@@ -127,6 +127,8 @@ export function InstallLocal(arg1:main.LocalInstallRequest):Promise<void>;
 
 export function Interrupt(arg1:main.Target,arg2:string):Promise<void>;
 
+export function InviteMember(arg1:main.Target,arg2:string):Promise<string>;
+
 export function KeepGoing(arg1:main.Target,arg2:string):Promise<boolean>;
 
 export function KeepWorking(arg1:main.Target,arg2:string):Promise<void>;
@@ -138,6 +140,8 @@ export function MacConversation(arg1:string,arg2:string):Promise<main.Transcript
 export function MacMCPServers(arg1:string):Promise<Array<main.MacMCP>>;
 
 export function MacSessions():Promise<Array<main.MacSession>>;
+
+export function Members(arg1:main.Target):Promise<Array<main.Member>>;
 
 export function Monitor(arg1:main.Target):Promise<fleet.Monitor>;
 
@@ -190,6 +194,8 @@ export function ReadShown(arg1:main.Target,arg2:string,arg3:string):Promise<main
 export function RemoveClaudeAccount(arg1:main.Target,arg2:string):Promise<void>;
 
 export function RemoveHost(arg1:main.Target,arg2:string):Promise<void>;
+
+export function RemoveMember(arg1:main.Target,arg2:string):Promise<void>;
 
 export function RemoveSchedule(arg1:main.Target,arg2:string,arg3:string):Promise<void>;
 

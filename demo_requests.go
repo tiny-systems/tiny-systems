@@ -13,7 +13,7 @@ import (
 // each with one helper open to requests.
 const (
 	demoMe  = "alex"
-	demoSam = "sam"
+	demoSam = "system:serviceaccount:tiny:tiny-member-sam"
 
 	demoBasilAbout = "Customer emails: wording, templates and send rules."
 	demoRueAbout   = "The pricing page and the settings pages."

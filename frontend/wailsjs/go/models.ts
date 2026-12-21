@@ -1900,6 +1900,21 @@ export namespace main {
 	        this.failed = source["failed"];
 	    }
 	}
+	export class Member {
+	    name: string;
+	    // Go type: time
+	    since: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new Member(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.since = source["since"];
+	    }
+	}
 	export class Settings {
 	    startVMs: boolean;
 	    openAtLogin: boolean;

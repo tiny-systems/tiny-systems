@@ -227,6 +227,7 @@
   const appSettings = { openAtLogin: false, startVMs: true, checkUpdates: true, autoUpdate: true, language: 'system' };
   try { Object.assign(appSettings, JSON.parse(sessionStorage.getItem('demo.settings') || '{}')); } catch { /* fresh */ }
   const tailnet = { state: 'off' };
+  let members = params.get('members') ? params.get('members').split(',').map((name) => ({ name, since: '2026-12-01T10:00:00Z' })) : [];
 
   function emit(name, ...args) {
     const list = handlers.get(name);
@@ -604,9 +605,9 @@
     },
     PickFolder: notInDemo,
     Retry: async () => { await new Promise((r) => setTimeout(r, 300)); if (params.get('fleetfail')) throw new Error('its API server doesn’t answer'); return null; },
-    // A greenhouse from a file someone sent: the demo "picks" Yuliya's.
-    PickKubeconfig: async () => '/Users/you/Downloads/yuliya-oci.kubeconfig',
-    ReadKubeconfig: async (path) => ({ path, contexts: [{ context: 'oci', server: 'https://100.111.238.30:6443', user: 'yuliya-oci', namespace: 'tiny', known: false }] }),
+    // A greenhouse from a file someone sent: the demo "picks" Sam's.
+    PickKubeconfig: async () => '/Users/you/Downloads/sam-oci.kubeconfig',
+    ReadKubeconfig: async (path) => ({ path, contexts: [{ context: 'oci', server: 'https://100.64.0.7:6443', user: 'sam-oci', namespace: 'tiny', known: false }] }),
     AddKubeconfig: async (path, picks) => {
       await ready;
       const out = picks.map((p) => ({ name: p.name || p.context, context: p.context, namespace: 'tiny' }));
@@ -614,7 +615,7 @@
       state.gardens.push(...out.map((t) => ({ target: t, where: 'From a file', local: false })));
       return clone(out);
     },
-    SignedInAs: async () => 'yuliya',
+    SignedInAs: async () => 'sam',
     Folder: async (dir) => ({ path: dir, name: dir.split('/').pop(), session: !dir.endsWith('/api'), recent: false, codex: dir.endsWith('/api'), codexRecent: false }),
     MacSessions: async () => {
       const ago = (m) => new Date(Date.now() - m * 60000).toISOString();
@@ -894,6 +895,15 @@
       Object.assign(appSettings, v);
       try { sessionStorage.setItem('demo.settings', JSON.stringify(appSettings)); } catch { /* this load only */ }
     },
+    // People with a member's key; ?members=anna starts with one.
+    Members: async () => members.map((m) => ({ ...m })),
+    InviteMember: async (t, name) => {
+      if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(name) || name.length > 30) throw new Error('use lowercase letters and digits, with single dashes between, starting with a letter');
+      if (members.some((m) => m.name === name)) throw new Error(`${name} already has a key; take it back first`);
+      members.push({ name, since: now() });
+      return `~/Downloads/tiny-greenhouse-${name}.kubeconfig`;
+    },
+    RemoveMember: async (t, name) => { members = members.filter((m) => m.name !== name); },
     // ?lang=uk stands for a Mac set to Ukrainian.
     SystemLanguages: async () => (params.get('lang') ? [params.get('lang')] : ['en-US']),
     CopyDiagnostics: notInDemo,

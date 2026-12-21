@@ -171,6 +171,8 @@ type App struct {
 	// demoChans and demoMoved are the demo greenhouse's channels and the
 	// helpers moved between them this run.
 	demoChans []fleet.ChannelView
+	// demoMembers is the demo greenhouse's people with a member's key.
+	demoMembers []Member
 	// demoSharedMCP is the demo greenhouse's servers for every helper.
 	demoSharedMCP []agentsv1.MCPServer
 	demoMoved     map[string]string

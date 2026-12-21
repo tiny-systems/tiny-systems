@@ -10,14 +10,14 @@ import (
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 )
 
-// sentFile writes a kubeconfig like the one Yuliya was sent: one context
+// sentFile writes a kubeconfig like the one Sam was sent: one context
 // "oci" with its own cluster and user.
 func sentFile(t *testing.T, dir, ctx string) string {
 	t.Helper()
 	c := clientcmdapi.NewConfig()
-	c.Clusters[ctx] = &clientcmdapi.Cluster{Server: "https://100.111.238.30:6443", CertificateAuthorityData: []byte("ca")}
-	c.AuthInfos["yuliya-"+ctx] = &clientcmdapi.AuthInfo{ClientCertificateData: []byte("crt"), ClientKeyData: []byte("key")}
-	c.Contexts[ctx] = &clientcmdapi.Context{Cluster: ctx, AuthInfo: "yuliya-" + ctx, Namespace: "tiny"}
+	c.Clusters[ctx] = &clientcmdapi.Cluster{Server: "https://100.64.0.7:6443", CertificateAuthorityData: []byte("ca")}
+	c.AuthInfos["sam-"+ctx] = &clientcmdapi.AuthInfo{ClientCertificateData: []byte("crt"), ClientKeyData: []byte("key")}
+	c.Contexts[ctx] = &clientcmdapi.Context{Cluster: ctx, AuthInfo: "sam-" + ctx, Namespace: "tiny"}
 	c.CurrentContext = ctx
 	p := filepath.Join(dir, "sent.kubeconfig")
 	if err := clientcmd.WriteToFile(*c, p); err != nil {
@@ -32,7 +32,7 @@ func TestReadKubeFileListsContexts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(f.Contexts) != 1 || f.Contexts[0].Context != "oci" || f.Contexts[0].Server != "https://100.111.238.30:6443" || f.Contexts[0].Namespace != "tiny" {
+	if len(f.Contexts) != 1 || f.Contexts[0].Context != "oci" || f.Contexts[0].Server != "https://100.64.0.7:6443" || f.Contexts[0].Namespace != "tiny" {
 		t.Fatalf("got %+v", f)
 	}
 }
@@ -87,7 +87,7 @@ func TestKubeconfigEnvAddsStoredFiles(t *testing.T) {
 	if want := def + string(os.PathListSeparator) + a; got != want {
 		t.Fatalf("got %q want %q", got, want)
 	}
-	// No ~/.kube/config (Yuliya's Mac): only the stored file.
+	// No ~/.kube/config (Sam's Mac): only the stored file.
 	if got := kubeconfigEnv("", t.TempDir(), store); got != a {
 		t.Fatalf("got %q", got)
 	}
@@ -132,7 +132,7 @@ func TestSentFileMayNotRunProgramsOrReadFiles(t *testing.T) {
 			dir := t.TempDir()
 			p := sentFile(t, dir, "oci")
 			c, _ := clientcmd.LoadFromFile(p)
-			spoil(c.Clusters["oci"], c.AuthInfos["yuliya-oci"])
+			spoil(c.Clusters["oci"], c.AuthInfos["sam-oci"])
 			_ = clientcmd.WriteToFile(*c, p)
 			f, err := readKubeFile(p, nil)
 			if err != nil {

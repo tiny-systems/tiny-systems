@@ -17,7 +17,7 @@ computer over SSH, or a cluster someone shares. It is the front end of the
 `tiny` engine (`~/Work/Current/tiny-systems/tiny`, Go module
 `github.com/tiny-systems/tiny`, used via `pkg/fleet`).
 
-Users today: Maksym (owner, developer) and Yuliya (product owner on lumistack,
+Users today: the owner (developer) and a member (product owner,
 **macOS 12.7.6** — the app must keep working there; Claude desktop and the
 Tailscale app don't run on it, which is why the app has Tailscale built in).
 
@@ -100,7 +100,7 @@ approval card), Map, Settings (the app's own settings only), the phone page
 5. **Respect macOS chrome:** traffic lights sit over the top-left; anything
    in the title-bar row needs ~84 px left clearance (the top bar, `#top`,
    pads 84 px on the left; pages sit under it).
-6. Plain words for non-technical users (Yuliya): "greenhouse", "helper",
+6. Plain words for non-technical users (members): "greenhouse", "helper",
    "computer", "Sign in", "Read again" (refresh), "Try again" (retry); no
    Kubernetes, cluster, namespace, kubeconfig, pod or node in the UI; no
    Terminal steps. "Assistant" means only the vendor (Claude Code, Codex,
@@ -232,7 +232,7 @@ approval card), Map, Settings (the app's own settings only), the phone page
 
 - Greenhouse add/edit as pages (above): done in phase 2, except greenhouse
   Rename and "Stop setup", which need Go bindings.
-- Requests stage 2 (Yuliya's own invite flow, People section, stricter
+- Requests stage 2 (a member's own invite flow, People section, stricter
   helper limits): spec `tiny/docs/superpowers/specs/2026-12-16-requests-design.md`.
 - "not reported" CPU/memory for non-admin users (needs a metrics-API
   fallback in tiny's monitor; nodes/proxy is too powerful to grant).

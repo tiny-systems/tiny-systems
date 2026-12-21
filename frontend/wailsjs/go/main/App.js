@@ -246,6 +246,10 @@ export function Interrupt(arg1, arg2) {
   return window['go']['main']['App']['Interrupt'](arg1, arg2);
 }
 
+export function InviteMember(arg1, arg2) {
+  return window['go']['main']['App']['InviteMember'](arg1, arg2);
+}
+
 export function KeepGoing(arg1, arg2) {
   return window['go']['main']['App']['KeepGoing'](arg1, arg2);
 }
@@ -268,6 +272,10 @@ export function MacMCPServers(arg1) {
 
 export function MacSessions() {
   return window['go']['main']['App']['MacSessions']();
+}
+
+export function Members(arg1) {
+  return window['go']['main']['App']['Members'](arg1);
 }
 
 export function Monitor(arg1) {
@@ -372,6 +380,10 @@ export function RemoveClaudeAccount(arg1, arg2) {
 
 export function RemoveHost(arg1, arg2) {
   return window['go']['main']['App']['RemoveHost'](arg1, arg2);
+}
+
+export function RemoveMember(arg1, arg2) {
+  return window['go']['main']['App']['RemoveMember'](arg1, arg2);
 }
 
 export function RemoveSchedule(arg1, arg2, arg3) {

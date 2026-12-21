@@ -279,7 +279,14 @@ them, and a thin line at the bottom.
     sandboxed, what they may reach on the internet, whether its runtime is
     up to date, who uses it, and **Put to sleep** for a greenhouse on this
     Mac (it asks first while helpers are working).
-  - **People**: for now, only you. Inviting a person comes later.
+  - **People**: you, and the people you invited. **Invite a person…** asks
+    for a name (lowercase letters and digits, with single dashes between) and
+    saves a key file to send them privately; they add the greenhouse with
+    **Add greenhouse → A file someone sent you**. With it they start their own
+    helpers and send requests to yours, and can't change the greenhouse's
+    settings or touch your helpers. If you reach the greenhouse over
+    Tailscale, share it with them in Tailscale too. **Take back…** makes
+    their key stop working at once; their helpers stay.
   - **Sign-ins**: how each assistant signs in. Claude: where the key is
     kept, replace or remove it, more Claude accounts that take over when
     one reaches its usage limit. Codex: this Mac's ChatGPT login (or a
