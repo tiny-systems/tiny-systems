@@ -938,6 +938,23 @@
     A.Request = async (...a) => future(await one(...a));
   }
 
+  // ?signin=fail|ok (tests): Basil tried to sign in to lumistack on its
+  // own and couldn't; signing in from the app fails or works.
+  if (params.get('signin')) {
+    const A = window.go.main.App;
+    const tx = A.Transcript;
+    A.Transcript = async (...a) => {
+      const v = await tx(...a);
+      if (a[1] === 's-basil' && v.entries && !v.same) v.entries = [...v.entries, { id: 'au1', kind: 'tool', at: now(), tool: { verb: 'Used', target: 'authenticate (lumistack)', done: true } }];
+      return v;
+    };
+    A.SignInMCP = async () => {
+      await ready;
+      if (params.get('signin') === 'fail') throw new Error('port 47101 on this machine is busy, so the sign-in cannot come back to it');
+      return null;
+    };
+  }
+
   // fakeSetup plays Install's "install:event" progress, about 300 ms a
   // step (longer while window.__slow is set), then the "done" event.
   const added = new Set(); // contexts of greenhouses setup added

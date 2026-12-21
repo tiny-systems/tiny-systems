@@ -3,6 +3,10 @@
 ## Unreleased
 
 - **Content from a newer greenhouse shows plainly.** Something this app can't show yet (an image a helper shared, a new kind of card, a question or request message from a newer runtime) no longer disappears or shows wrong: its words show, with **Check for updates** to get the app that shows it properly.
+- **Signing a helper in to an MCP server works.** Sign in failed at once with Claude Code's newer versions, and the browser landed on "localhost refused to connect". The sign-in page now comes back to this Mac and the app hands it to the helper. If it fails, the reason shows next to the button, not behind the dialog.
+- **A Sign in bar where you need it.** When a helper tried to sign in to a server on its own and couldn't, a bar under its conversation offers **Sign in**: no hunting in **… → MCP servers…**.
+- **Servers from this Mac are allowed through.** A project's or greenhouse's server taken from this Mac now adds its site to the greenhouse's allowed sites, as one typed in by address always did; before, helpers were turned away from it.
+- **Continue once only when it helps.** It shows when a helper's turn was cut off, not under every reply of a helper that's simply waiting for you.
 - **Drafts say what they send.** A request draft's button reads **Send “Plan + clarifying questions”**, not just the option's name.
 
 ## 0.2.8

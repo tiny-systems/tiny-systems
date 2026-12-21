@@ -2,8 +2,10 @@ package main
 
 import (
 	"errors"
+	"net"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	agentsv1 "github.com/tiny-systems/tiny/api/v1alpha1"
@@ -51,3 +53,33 @@ func mcpByAddress(name, address string) (agentsv1.MCPServer, string, error) {
 
 // errNotOneServer refuses an MCP address whose host isn't one plain site.
 var errNotOneServer = errors.New("Use the server's address with one site's name, like https://mcp.example.com/mcp") //nolint:staticcheck // shown to the person as is
+
+// addMCP adds the servers list doesn't have by name yet, and returns
+// the longer list and the ones it added.
+func addMCP(list, more []agentsv1.MCPServer) (all, added []agentsv1.MCPServer) {
+	for _, m := range more {
+		if !slices.ContainsFunc(list, func(x agentsv1.MCPServer) bool { return x.Name == m.Name }) {
+			list = append(list, m)
+			added = append(added, m)
+		}
+	}
+	return list, added
+}
+
+// mcpHosts is the sites of web servers being added, for the greenhouse's
+// allow-list: a helper can't reach a server whose site isn't on it,
+// whether it was typed in or taken from this Mac. Addresses by number
+// and odd names are left out: the allow-list takes plain sites only.
+func mcpHosts(servers []agentsv1.MCPServer) []string {
+	var hosts []string
+	for _, m := range servers {
+		u, err := url.Parse(m.URL)
+		if err != nil || u.Scheme != "https" {
+			continue
+		}
+		if h := u.Hostname(); net.ParseIP(h) == nil && plainHost(h) && !slices.Contains(hosts, h) {
+			hosts = append(hosts, h)
+		}
+	}
+	return hosts
+}

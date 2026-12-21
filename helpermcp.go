@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"log"
 	"slices"
 	"time"
 
@@ -37,25 +38,20 @@ func (a *App) HelperMCP(t Target, session string) ([]agentsv1.MCPServer, error) 
 // them). It restarts to pick them up, keeping its files and conversation.
 func (a *App) SetHelperMCP(t Target, session string, keep []string, fromMac []string, byAddress []MCPAddress) error {
 	var typed []agentsv1.MCPServer
-	var hosts []string
 	for _, m := range byAddress {
-		s, host, err := mcpByAddress(m.Name, m.URL)
+		s, _, err := mcpByAddress(m.Name, m.URL)
 		if err != nil {
 			return err
 		}
 		typed = append(typed, s)
-		hosts = append(hosts, host)
 	}
 	have, err := a.HelperMCP(t, session)
 	if err != nil {
 		return err
 	}
 	list := slices.DeleteFunc(have, func(m agentsv1.MCPServer) bool { return !slices.Contains(keep, m.Name) })
-	for _, m := range append(typed, webMCP(a.MacMCPServers(""), fromMac)...) {
-		if !slices.ContainsFunc(list, func(x agentsv1.MCPServer) bool { return x.Name == m.Name }) {
-			list = append(list, m)
-		}
-	}
+	list, added := addMCP(list, append(typed, webMCP(a.MacMCPServers(""), fromMac)...))
+	hosts := mcpHosts(added)
 	if isDemo(t) {
 		a.mu.Lock()
 		defer a.mu.Unlock()
@@ -105,6 +101,7 @@ func (a *App) SignInMCP(t Target, session, name string) error {
 	ctx, cancel := context.WithTimeout(a.ctx, mcpSignInFor)
 	defer cancel()
 	if err := store.MCPLogin(ctx, row.Pod, list, i, func(u string) error { a.openURL(u); return nil }); err != nil {
+		log.Printf("mcp sign-in %s/%s %s: %v", t.Context, session, name, err)
 		return err
 	}
 	return store.Restart(ctx, session)

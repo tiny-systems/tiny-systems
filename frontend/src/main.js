@@ -2659,11 +2659,76 @@ function lastSaid(r) {
   return t?.kind === 'text' ? t.text : '';
 }
 
+// Whether its last turn was cut off: it stopped mid-step, or with its
+// to-do list unfinished. A helper that ended by talking, with nothing
+// left on its list, said what it wanted: sending it back adds nothing.
+// Null when its conversation isn't loaded.
+function cutOff(r) {
+  if (state.trx.for !== `${r.key}/${r.name}`) return null;
+  const es = state.trx.entries.filter((e) => e.kind !== 'other');
+  if (!es.length) return null;
+  const last = [...es].reverse().find((e) => e.kind !== 'todo');
+  if (last?.kind !== 'text') return true;
+  const todo = [...es].reverse().find((e) => e.kind === 'todo');
+  return !!todo?.todos?.some((t) => t.status !== 'completed');
+}
+
+// The MCP servers a helper tried to sign in to and hasn't used since:
+// it can't sign in on its own, so the bar offers the sign-in from here.
+const AUTH_TOOL = /^(?:complete )?authenticat\w* \(([^)]+)\)$/;
+function pendingSignIns(r) {
+  if (state.trx.for !== `${r.key}/${r.name}`) return [];
+  const need = new Map();
+  state.trx.entries.forEach((e, i) => {
+    if (e.kind !== 'tool') return;
+    const target = e.tool?.target || '';
+    const auth = AUTH_TOOL.exec(target);
+    if (auth) { need.set(auth[1], i); return; }
+    const used = /\(([^)]+)\)$/.exec(target);
+    if (used && need.has(used[1]) && !e.tool.error) need.delete(used[1]);
+  });
+  // Signed in from here since: gone until it asks again.
+  return [...need].filter(([name, i]) => !(i < (signedInAt.get(`${r.key}/${r.name}/${name}`) ?? -1))).map(([name]) => name);
+}
+const signedInAt = new Map(); // helper/server → its conversation's length when signed in
+
+function signInBar(r) {
+  if ((r.agent || 'claude') !== 'claude' || r.phase !== 'Running' || r.paused || r.asleep) return null;
+  const names = pendingSignIns(r);
+  if (!names.length) return null;
+  const box = el('div', 'signin-bar');
+  for (const name of names) {
+    const row = el('div', 'signin-row');
+    const words = el('span', 'signin-text', tr("{0} needs you to sign in before {1} can use it.", name, helperName(r.name)));
+    const b = el('button', 'btn small', tr('Sign in'));
+    b.title = tr('Sign in in your browser; the sign-in is saved in the helper');
+    const note = el('div', 'signin-note hint');
+    b.onclick = async () => {
+      b.disabled = true;
+      b.textContent = tr('Finish in your browser…');
+      note.textContent = '';
+      try {
+        await App.SignInMCP(targetOf(r.key), r.name, name);
+        signedInAt.set(`${r.key}/${r.name}/${name}`, state.trx.entries.length);
+        toast(tr("Signed in to {0}. {1} restarts to use it.", name, helperName(r.name)));
+        refresh();
+      } catch (e) {
+        note.textContent = friendly(e);
+        b.disabled = false;
+        b.textContent = tr('Sign in');
+      }
+    };
+    row.append(words, b);
+    box.append(row, note);
+  }
+  return box;
+}
+
 function keepEl(r) {
   const on = keepingOn(r);
   const stopped = r.kind === 'wait' || !!r.question?.idle;
   if (!on && !stopped) return null;
-  if (!on && SAYS_DONE.test(lastSaid(r))) return null;
+  if (!on && (cutOff(r) === false || SAYS_DONE.test(lastSaid(r)))) return null;
   const box = el('div', 'keep');
   if (on) {
     box.append(el('span', 'keep-on', tr("Keeps going on its own until it says it's done")));
@@ -3950,6 +4015,8 @@ function renderFullChat(inner, r, tx) {
     }
   }
   flushLook();
+  const signIn = signInBar(r);
+  if (signIn) out.push(signIn);
   const keep = keepEl(r);
   if (keep) out.push(keep);
   if (r.kind === 'seed') out.push(startupEl(r));
@@ -8799,12 +8866,16 @@ async function mcpDialog(r) {
         sign.textContent = tr('Finish in your browser…');
         try {
           await App.SignInMCP(t, r.name, m.name);
+          if (state.trx.for === `${r.key}/${r.name}`) signedInAt.set(`${r.key}/${r.name}/${m.name}`, state.trx.entries.length);
           dismiss($('#wizard'));
           toast(tr("Signed in to {0}. {1} restarts to use it.", m.name, helperName(r.name)));
           refresh();
-        } catch (e) { toast(friendly(e), true); sign.disabled = false; sign.textContent = tr('Sign in'); }
+        } catch (e) { why.textContent = friendly(e); sign.disabled = false; sign.textContent = tr('Sign in'); }
       };
+      const why = el('div', 'signin-note hint');
       row.append(sign);
+      mine.append(row, why);
+      continue;
     }
     mine.append(row);
   }

@@ -1034,6 +1034,28 @@ test('an old plan reading shows as a floor, not as current', async ({ page }) =>
   await expect(ring).toHaveAttribute('title', /Last heard 4d ago, from .*likely higher/);
 });
 
+test('a helper that could not sign in to a server shows a Sign in bar, with the error in it', async ({ page }) => {
+  await page.goto('/?signin=fail&select=s-basil');
+  const bar = page.locator('.signin-bar');
+  await expect(bar).toContainText('lumistack needs you to sign in before');
+  await bar.getByRole('button', { name: 'Sign in' }).click();
+  // The error stays in the bar, where the click was.
+  await expect(bar.locator('.signin-note')).toContainText('port 47101 on this machine is busy');
+  await expect(bar.getByRole('button', { name: 'Sign in' })).toBeEnabled();
+
+  await page.goto('/?signin=ok&select=s-basil');
+  await page.locator('.signin-bar').getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.locator('#toast')).toContainText('Signed in to lumistack');
+  await expect(page.locator('.signin-bar')).toHaveCount(0);
+});
+
+test('a helper that ended its turn by talking, with nothing left to do, offers no Continue', async ({ page }) => {
+  // Basil's last word is a reply, and it has no unfinished to-do list.
+  await page.goto('/?idle=s-basil&select=s-basil');
+  await expect(page.locator('.md.indent').last()).toBeVisible();
+  await expect(page.locator('.keep .btn', { hasText: 'Continue once' })).toHaveCount(0);
+});
+
 test('a helper that stopped can be sent back to work, or keep going on its own', async ({ page }) => {
   await page.goto('/?select=s-sorrel');
   await page.locator('.keep .btn', { hasText: 'Continue once' }).click();

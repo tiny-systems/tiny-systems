@@ -1124,6 +1124,11 @@ button .caret { margin-left: 5px; vertical-align: -1px; opacity: .7; }
 .agents button .agent-mark { grid-row: 1 / 3; margin: 0; }
 
 /* Keep working, at the foot of a conversation */
+.signin-bar { margin: 14px 0 4px 30px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.signin-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.signin-text { flex: 1 1 220px; font-size: var(--fs-2); }
+.signin-note:empty { display: none; }
+.signin-note { margin-top: 6px; color: var(--amber); }
 .keep { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 4px 30px; }
 .keep .btn { font-size: var(--fs-2); padding: 5px 10px; }
 .keep-on { display: inline-flex; align-items: center; gap: 7px; font-size: var(--fs-2); color: var(--leaf); }

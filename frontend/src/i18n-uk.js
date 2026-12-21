@@ -1022,6 +1022,7 @@ export const UK = {
   "{0} has only tiny’s own tools.": "{0} має лише власні інструменти tiny.",
   "Sign in in your browser; the sign-in is saved in the helper": "Увійдіть у браузері; вхід збережеться в помічнику",
   "Finish in your browser…": "Завершіть у браузері…",
+  "{0} needs you to sign in before {1} can use it.": "{0} чекає, поки ви ввійдете, щоб {1} міг ним користуватися.",
   "Signed in to {0}. {1} restarts to use it.": "Вхід у {0} виконано. {1} перезапускається, щоб ним користуватися.",
   "It has": "Має",
   "Its site is added to the greenhouse’s allowed sites. Once saved, Sign in appears beside it.": "Його сайт додається до дозволених сайтів теплиці. Після збереження поруч з’явиться «Увійти».",

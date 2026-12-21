@@ -161,9 +161,15 @@ them, and a thin line at the bottom.
   click.
   **… → MCP servers…** gives a helper MCP servers from this Mac (New helper
   offers them too), or one you type in with **Add by address** (a name and
-  its https:// address; its site joins the greenhouse's allowed sites), and
-  signs it in to them through your browser: the sign-in runs in the
-  helper, and its login stays there.
+  its https:// address); either way its site joins the greenhouse's
+  allowed sites. It signs the helper in to them through your browser: the
+  sign-in page comes back to this Mac, the app hands it to the helper, and
+  its login stays there. When a helper tried to sign in on its own and
+  couldn't, a **Sign in** bar shows under its conversation; if the
+  sign-in fails, the reason shows right next to the button.
+  **Continue once** shows when a helper's turn was cut off (it stopped
+  mid-step, or with its to-do list unfinished), not when it ended by
+  talking to you.
   Servers every helper should have go on the greenhouse (**MCP servers for
   every helper** on its **Internet** tab) or on a project (**MCP servers
   for its helpers** on the project's page): every new helper there starts

@@ -35,25 +35,20 @@ func (a *App) GreenhouseMCP(t Target) ([]agentsv1.MCPServer, error) {
 // sites join the greenhouse's allow-list.
 func (a *App) SetSharedMCP(t Target, project string, keep []string, fromMac []string, byAddress []MCPAddress) error {
 	var typed []agentsv1.MCPServer
-	var hosts []string
 	for _, m := range byAddress {
-		s, host, err := mcpByAddress(m.Name, m.URL)
+		s, _, err := mcpByAddress(m.Name, m.URL)
 		if err != nil {
 			return err
 		}
 		typed = append(typed, s)
-		hosts = append(hosts, host)
 	}
 	have, err := a.sharedMCP(t, project)
 	if err != nil {
 		return err
 	}
 	list := slices.DeleteFunc(have, func(m agentsv1.MCPServer) bool { return !slices.Contains(keep, m.Name) })
-	for _, m := range append(typed, webMCP(a.MacMCPServers(""), fromMac)...) {
-		if !slices.ContainsFunc(list, func(x agentsv1.MCPServer) bool { return x.Name == m.Name }) {
-			list = append(list, m)
-		}
-	}
+	list, added := addMCP(list, append(typed, webMCP(a.MacMCPServers(""), fromMac)...))
+	hosts := mcpHosts(added)
 	if err := agentsv1.CheckMCPList(list, 8); err != nil {
 		return err
 	}
