@@ -30,10 +30,9 @@ them, and a thin line at the bottom.
   you're working in, by its full name and where it runs. Click it for a
   menu of every greenhouse, each with how many helpers need you, and
   **Wake** or **Try again** right there for one that's asleep or not
-  answering; **Rename …** (for the greenhouse you're in), **Add greenhouse**
-  and **All greenhouses** are at the bottom. A greenhouse's name there is
-  your own if you gave it one: **Rename** (in that menu, or **Name** on the
-  **Advanced** tab) keeps it in the app on this Mac (`names.json` beside
+  answering; **Add greenhouse** and **All greenhouses** are at the bottom.
+  A greenhouse's name there is your own if you gave it one: **Rename…**
+  under **Name** on its **Advanced** tab keeps it in the app on this Mac (`names.json` beside
   its settings), by where the greenhouse is. Nothing in the greenhouse
   changes, `tiny` in the terminal still uses its own name, a name another
   greenhouse already shows is refused, and an empty one brings its own back.

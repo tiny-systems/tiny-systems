@@ -1621,7 +1621,9 @@ test('a run starts from New and its page shows its seats voting', async ({ page 
   const form = page.locator('#run-dialog .run-form');
   // A playbook this greenhouse can't run yet says why and can't be picked.
   const panelBook = form.locator('.run-book', { hasText: 'Review panel' });
-  await expect(panelBook.locator('.warn')).toContainText('signed in to Gemini');
+  await expect(panelBook.locator('.run-why')).toHaveText('Needs Gemini sign-in');
+  await expect(form.locator('.run-needs')).toContainText('Some playbooks can’t run here yet');
+  await expect(form.locator('.run-needs li > span')).toHaveText(['Sign in to Gemini']);
   await expect(panelBook.locator('input')).toBeDisabled();
   await form.getByText('Dispute').click();
   // Checking first: an empty question is refused before anything starts.
@@ -1647,20 +1649,28 @@ test('every New button asks: a helper or a run', async ({ page }) => {
   await expect(d).not.toBeVisible();
 });
 
-test('New run: reasons a playbook can’t run stay under its words, one per line', async ({ page }) => {
+test('New run: what keeps playbooks from running is said once, as steps with the way to each', async ({ page }) => {
   await page.goto('/?unready=many');
   await expect(page.locator('#rows .row').first()).toBeVisible();
   await pickNew(page, page.locator('#new-btn'), 'New run');
   const d = page.locator('#run-dialog');
+  const needs = d.locator('.run-needs');
+  await expect(needs).toContainText('No playbook can run in this greenhouse yet');
+  // Each step once, in plain words, however many playbooks share it.
+  await expect(needs.locator('li > span')).toHaveText(['Let Gemini reach the sites it needs', 'Sign in to Codex']);
+  await expect(d).not.toContainText('googleapis.com');
+  await expect(d).not.toContainText('tiny setup');
+  // Each card says what it needs in a few words, in its words' column.
   const book = d.locator('.run-book').first();
-  await expect(book.locator('.run-why li')).toHaveCount(2);
+  await expect(book.locator('.run-why')).toHaveText('Needs Gemini internet access and Codex sign-in');
   const words = await book.locator('b').boundingBox();
   const why = await book.locator('.run-why').boundingBox();
-  // In the words' column, not squeezed under the radio.
   expect(Math.abs(why.x - words.x)).toBeLessThan(2);
-  expect(why.width).toBeGreaterThan(250);
-  // The dialog is the wider one.
   expect((await d.boundingBox()).width).toBeGreaterThan(880);
+  // A step's button opens the tab that takes it.
+  await needs.getByRole('button', { name: 'Open Sign-ins' }).click();
+  await expect(d).not.toBeVisible();
+  await expect(page.locator('#gh-bar [role=tab]', { hasText: 'Sign-ins' })).toHaveAttribute('aria-selected', 'true');
 });
 
 test('the map shows each greenhouse with its runs, and offers ones found beside them', async ({ page }) => {

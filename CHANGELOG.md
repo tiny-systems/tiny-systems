@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **New run says what's missing once.** When playbooks can't run in a greenhouse, the steps to fix it ("Sign in to Codex", "Let Gemini reach the sites it needs") sit once above the list, each with a button to the tab that does it. Each playbook just says what it needs in a few words.
+- **Rename lives on the Advanced tab only.** The greenhouse menu no longer has **Rename …**; use **Rename…** under **Name** on a greenhouse's **Advanced** tab.
+
 ## 0.2.5
 
 - **Rename a greenhouse.** **Rename …** in the greenhouse menu, or **Name** on its **Advanced** tab, gives it a name of yours. Only this app on this Mac shows it: the greenhouse and `tiny` in the terminal keep its own name. An empty name brings that back, and one another greenhouse already shows is refused.

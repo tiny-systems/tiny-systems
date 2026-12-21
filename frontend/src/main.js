@@ -897,9 +897,7 @@ function switcherMenu(anchor) {
       b.onclick = fn;
       return b;
     };
-    const cur = workspaceTarget();
     m.replaceChildren(...rows, el('div', 'gh-sep'),
-      ...(cur ? [foot(`Rename ${gardenName(cur)}…`, () => { closeSwitcher(); renameGarden(cur); })] : []),
       foot('Add greenhouse', addGreenhouse),
       foot('All greenhouses', allGreenhouses));
   };
@@ -7809,6 +7807,19 @@ function left(deadline) {
 // usable: a playbook this greenhouse can run now, so it can be picked.
 const usable = (b) => !b.error && !(b.unready || []).length;
 
+// runNeed turns tiny's reason a playbook can't run here into a short step
+// and the tab of the greenhouse's page that takes it. A reason it doesn't
+// know keeps its own words.
+function runNeed(w) {
+  const raw = String(w || '').trim();
+  let m = raw.match(/signed in to ([^;,.]+?)\s*[;,.]/i);
+  if (m) return { key: `sign:${m[1].toLowerCase()}`, text: `Sign in to ${title(m[1].trim())}`, short: `${title(m[1].trim())} sign-in`, tab: 'assistants', go: 'Open Sign-ins', raw };
+  m = raw.match(/allow-list lacks hosts (\S+) needs/i);
+  if (m) return { key: `net:${m[1].toLowerCase()}`, text: `Let ${title(m[1])} reach the sites it needs`, short: `${title(m[1])} internet access`, tab: 'internet', go: 'Open Internet', raw };
+  const text = raw.split(';')[0];
+  return { key: `raw:${raw}`, text: title(text), short: text, raw };
+}
+
 function runForm(t, redraw, done) {
   const key = keyOf(t);
   const st = runForms[key];
@@ -7830,22 +7841,39 @@ function runForm(t, redraw, done) {
     r.onchange = () => { st.playbook = b.name; st.check = st.checkErr = ''; redraw(); };
     const shape = b.error ? `Can’t be used: ${b.error}` : `${b.seats} assistant${b.seats === 1 ? '' : 's'}${b.people ? ` + ${b.people} teammate${b.people === 1 ? '' : 's'}` : ''} · quorum ${b.quorum} · up to ${b.maxMinutes} min`;
     l.append(r, el('b', '', b.title || b.name), el('span', '', b.description || ''), el('span', 'hint', shape + (b.team ? ' · this greenhouse’s own' : '')));
-    // What stops it running here: one block under its words, each reason
-    // on its own line.
+    // What it still needs, in a few words; the steps are above the list.
     if (b.unready?.length) {
-      const why = el('div', 'hint warn run-why');
-      if (b.unready.length === 1) why.append('Can’t run here yet: ' + b.unready[0]);
-      else {
-        const ul = el('ul');
-        ul.append(...b.unready.map((w) => el('li', '', w)));
-        why.append('Can’t run here yet:', ul);
-      }
+      const why = el('span', 'hint warn run-why', `Needs ${b.unready.map((w) => runNeed(w).short).join(' and ')}`);
+      why.title = b.unready.join('\n');
       l.append(why);
     }
     pick.append(l);
   }
+  // What keeps playbooks from running here, each step once, with the
+  // way to it, before the list.
+  const needs = new Map();
+  for (const b of st.books) if (!b.error) for (const w of b.unready || []) { const n = runNeed(w); if (!needs.has(n.key)) needs.set(n.key, n); }
+  if (needs.size) {
+    const none = !st.books.some(usable);
+    const box = el('div', 'run-needs');
+    box.append(el('p', 'run-needs-h', none ? 'No playbook can run in this greenhouse yet. To run them:' : 'Some playbooks can’t run here yet. To run them:'));
+    const ul = el('ul');
+    for (const n of needs.values()) {
+      const li = el('li');
+      li.title = n.raw;
+      li.append(el('span', '', n.text));
+      if (n.tab) {
+        const b = el('button', 'btn small', n.go);
+        b.type = 'button';
+        b.onclick = () => { $('#run-dialog').close(); gardenSettings(t, n.tab); };
+        li.append(b);
+      }
+      ul.append(li);
+    }
+    box.append(ul);
+    form.append(box);
+  }
   form.append(pick);
-  if (st.books.length && !st.books.some(usable)) form.append(el('p', 'hint warn', 'No playbook can run in this greenhouse yet. Sign in to the assistants they need under Sign-ins, then open New run again.'));
   const book = st.books.find((b) => b.name === st.playbook && usable(b));
   if (book) {
     const isPR = book.input === 'pr';
