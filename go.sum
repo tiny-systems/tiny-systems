@@ -327,6 +327,8 @@ github.com/tiny-systems/tiny v0.19.55 h1:qDgx1RyQTC4DCwlsEtXw4SKnIxYaOuG1mQ9UKvO
 github.com/tiny-systems/tiny v0.19.55/go.mod h1:41dZ+7D0Si2ZkXJ/rJE400S2eLyJTqhUHTLid0Nh6vE=
 github.com/tiny-systems/tiny v0.19.56-0.20261221151616-23ffb1cd8858 h1:LOJXF3HxrUhxsQbXqtwLTpdAx8xFwILZKOuCAtRKjhQ=
 github.com/tiny-systems/tiny v0.19.56-0.20261221151616-23ffb1cd8858/go.mod h1:41dZ+7D0Si2ZkXJ/rJE400S2eLyJTqhUHTLid0Nh6vE=
+github.com/tiny-systems/tiny v0.19.56 h1:cAhzhGIiN8UXxhG1Aqzt1IFFUv6zgICfRyoa394pmIY=
+github.com/tiny-systems/tiny v0.19.56/go.mod h1:41dZ+7D0Si2ZkXJ/rJE400S2eLyJTqhUHTLid0Nh6vE=
 github.com/tkrajina/go-reflector v0.5.8 h1:yPADHrwmUbMq4RGEyaOUpz2H90sRsETNVpjzo3DLVQQ=
 github.com/tkrajina/go-reflector v0.5.8/go.mod h1:ECbqLgccecY5kPmPmXg1MrHW585yMcDkVl6IvJe64T4=
 github.com/u-root/u-root v0.14.0 h1:Ka4T10EEML7dQ5XDvO9c3MBN8z4nuSnGjcd1jmU2ivg=
