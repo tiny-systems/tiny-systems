@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Content from a newer greenhouse shows plainly.** Something this app can't show yet (an image a helper shared, a new kind of card, a question or request message from a newer runtime) no longer disappears or shows wrong: its words show, with **Check for updates** to get the app that shows it properly.
+- **Drafts say what they send.** A request draft's button reads **Send “Plan + clarifying questions”**, not just the option's name.
+
 ## 0.2.8
 
 - **Invite a person.** A greenhouse's **People** tab now invites someone: give them a name and the app saves a key file for you to send them. They add the greenhouse with **Add greenhouse → A file someone sent you**, start their own helpers, and send requests to yours; the greenhouse refuses them its settings and your helpers. **Take back…** makes the file stop working at once. Overview's **People** names who has a key.

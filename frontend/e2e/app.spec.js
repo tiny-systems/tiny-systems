@@ -4251,3 +4251,21 @@ test('a helper started before the greenhouse was updated offers to restart and f
   await expect(page.locator('#pane-body .chat')).toBeVisible();
   await expect(page.locator('#pane-body .old-sidecar')).toHaveCount(0);
 });
+
+test('content from a newer greenhouse shows plainly, with a way to a newer app', async ({ page }) => {
+  await page.goto('/?newer=1&select=s-basil');
+  const chat = page.locator('#pane');
+  // An entry kind this app doesn't know.
+  const sketch = chat.locator('.newer', { hasText: 'The helper sent a 3D sketch of the page' });
+  await expect(sketch).toBeVisible();
+  await expect(sketch).toContainText('A newer Tiny Systems shows this properly.');
+  // A question that needs a newer content version: its words, no answer buttons.
+  const q = chat.locator('.newer', { hasText: 'Pick a colour for the header' });
+  await expect(q).toBeVisible();
+  await q.getByRole('button', { name: 'Check for updates' }).click();
+  await expect.poll(() => page.evaluate(() => window.__checkedUpdates || 0)).toBe(1);
+  // A request message that needs more.
+  await openPricingRequest(page);
+  const m = page.locator('.rq-thread .rq-msg .newer', { hasText: 'A sketch of the pricing table' });
+  await expect(m).toBeVisible();
+});

@@ -54,6 +54,10 @@ setInterval(() => { if (tipFor && !tipFor.isConnected) { tipFor = null; tipEl.hi
 function setTitle(e, text) {
   if (e.dataset.heldTitle != null) { if (e.dataset.heldTitle !== text) { e.dataset.heldTitle = text; tipEl.textContent = text; } } else if (e.getAttribute('title') !== text) e.setAttribute('title', text);
 }
+// The content version this app knows (see newerEl); a greenhouse item
+// that needs more shows plainly, with a way to a newer app.
+let contentVersion = 1;
+const tooNew = (x) => (x?.needs || 0) > contentVersion;
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -2262,6 +2266,7 @@ function renderMacChat(inner, m) {
       case 'tool': head(at); out.push(stepEl(e)); break;
       case 'todo': head(at); out.push(todoEl(e, e === lastTodo)); break;
       case 'note': out.push(el('div', 'day', e.text)); open = false; break;
+      default: head(at); out.push(newerEl(e.text)); break;
     }
   }
   flush();
@@ -3916,6 +3921,7 @@ function renderFullChat(inner, r, tx) {
         continue;
       }
       helperHead(it.at);
+      if (tooNew(m)) { out.push(newerEl(m.text)); continue; }
       const text = el('div', 'text indent');
       if (m.question && isDraft(m)) { text.append(draftCard(r, m, m.request)); } else if (m.question && m.action) { text.append(m.text, actionCard(r, m)); } else if (m.question) {
         text.append(m.idle ? tr('Finished a step and is waiting for you.') : m.permission ? Object.assign(el('div', 'ask-text'), { textContent: m.text }) : m.text);
@@ -3939,6 +3945,8 @@ function renderFullChat(inner, r, tx) {
       case 'tool': helperHead(it.at); out.push(stepEl(e)); break;
       case 'todo': helperHead(it.at); out.push(todoEl(e, e === lastTodo)); break;
       case 'note': out.push(el('div', 'day', e.text)); helperOpen = false; break;
+      // Content this app can't show: named in plain words, never dropped.
+      default: helperHead(it.at); out.push(newerEl(e.text)); break;
     }
   }
   flushLook();
@@ -4911,8 +4919,9 @@ const otherSide = (v) => (v.MySide === 'to' ? v.From : v.To);
 const mySide = (v) => (v.MySide === 'to' ? v.To : v.From);
 
 function stateChip(st) {
-  const s = RQ_STATES.includes(st) ? st : 'open';
-  return el('span', `rq-state rq-${s}`, s);
+  // A state from a newer greenhouse shows as its own word, uncoloured.
+  const s = RQ_STATES.includes(st) ? st : 'other';
+  return el('span', `rq-state rq-${s}`, st || 'open');
 }
 
 // The list: requests still going first, the ones waiting for you first
@@ -5036,7 +5045,7 @@ function requestMsg(v, m) {
   const top = el('div', 'rq-msg-top');
   top.append(el('b', '', partyName(m.side === 'to' ? v.To : v.From) || m.side), el('span', 'rq-intent', m.intent));
   if (m.at) top.append(el('span', 'rq-time', clock(m.at)));
-  box.append(top, el('div', 'rq-msg-text', m.text));
+  box.append(top, tooNew(m) ? newerEl(m.text) : el('div', 'rq-msg-text', m.text));
   if (m.link) box.append(linkButton(m.link));
   if (m.approvedBy) box.append(el('div', 'rq-approved', tr("approved by {0}{1}", personName(m.approvedBy), m.chosen === 'edited' ? tr(', in their own words') : '')));
   return box;
@@ -5106,7 +5115,8 @@ function draftCard(r, m, req) {
   for (const d of drafts) {
     const opt = el('div', 'draft-opt');
     const top = el('div', 'draft-top');
-    const b = el('button', 'btn small', d.label);
+    // The button says what it does: sends this option.
+    const b = el('button', 'btn small', tr('Send “{0}”', d.label));
     b.dataset.act = `answer:${m.question}`;
     b.onclick = () => answerDraft(r, m, d.label);
     top.append(b);
@@ -9600,6 +9610,25 @@ async function reloadTargets() {
   refresh();
 }
 $('#add-garden').onclick = addGreenhouse;
+
+/* Content from a newer greenhouse. Every item tiny sends may say the
+   content version it needs (needs); an item this app doesn't know, or one
+   that needs more than it knows, shows its plain words with a note that a
+   newer app shows it properly, and a way to get it. */
+App.ContentVersion?.().then((v) => { contentVersion = v || 1; }).catch(() => {});
+
+function newerEl(text) {
+  const box = el('div', 'newer indent');
+  const top = el('div', 'newer-top');
+  top.append(el('span', 'newer-note', tr('A newer Tiny Systems shows this properly.')));
+  const b = el('button', 'btn small ghost', tr('Check for updates'));
+  b.type = 'button';
+  b.onclick = () => checkNow();
+  top.append(b);
+  box.append(top);
+  if (text) box.append(el('div', 'newer-text', text));
+  return box;
+}
 
 /* Updates. A release build has Sparkle, which checks, shows what's new
    and installs (Settings decides whether it waits to be asked). Without

@@ -383,6 +383,13 @@ them, and a thin line at the bottom.
   (Developer ID) and with the app's own update key, which Sparkle checks
   before installing anything. 0.1.0 and 0.1.1 don't have this yet: they
   show a Download button for the new version.
+- **Content from a newer greenhouse.** A greenhouse can run a newer runtime
+  than the app knows. Whatever the app can't show yet (an image a helper
+  shared, a new kind of chat entry, a question or request message that
+  says it needs a newer app) shows its plain words in a dashed box with
+  **Check for updates**, instead of disappearing or showing wrong. tiny
+  numbers what its readers can show (`ContentVersion`); new kinds of
+  content say the number they need and always carry plain-words text.
 
 ## Adding a greenhouse
 

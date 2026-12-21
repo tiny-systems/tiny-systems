@@ -1642,3 +1642,11 @@ h2.sec-h .ico { flex: none; opacity: .7; }
 .with-ico .ico { flex: none; }
 h3.sec-h { display: flex; align-items: center; gap: 6px; }
 h3.sec-h .ico { flex: none; opacity: .7; }
+
+/* Content a newer app shows properly (newerEl). */
+.newer { border: 1px dashed var(--line-2); border-radius: 10px; padding: 9px 12px; display: flex; flex-direction: column; gap: 6px; color: var(--text-2); }
+.newer-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.newer-note { font-size: var(--fs-1); color: var(--text-3); }
+.newer-top .btn { margin-left: auto; }
+.newer-text { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
+.rq-state.rq-other { color: var(--text-2); }

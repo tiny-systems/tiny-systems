@@ -329,7 +329,8 @@
   window.go = { main: { App: {
     Version: async () => 'web demo',
     CheckUpdate: async () => ({ available: false }),
-    CheckForUpdates: async () => false,
+    CheckForUpdates: async () => { window.__checkedUpdates = (window.__checkedUpdates || 0) + 1; return false; },
+    ContentVersion: async () => 1,
     Updater: async () => false,
     DemoSelect: async () => params.get('select') || '',
     // ?second=1 (tests): a second, empty greenhouse beside the demo one.
@@ -920,6 +921,22 @@
     Install: async (req) => fakeSetup(req, false),
     InstallLocal: async (req) => fakeSetup(req, true),
   } } };
+  // ?newer=1 (tests): the greenhouse sends content from a newer runtime:
+  // a chat entry kind this app doesn't know, a question and a request
+  // message that need a newer content version.
+  if (params.get('newer')) {
+    const A = window.go.main.App;
+    const tx = A.Transcript, cv = A.Conversation, rq = A.Requests, one = A.Request;
+    A.Transcript = async (...a) => {
+      const v = await tx(...a);
+      if (v.entries && !v.same) v.entries = [...v.entries, { id: 'n1', kind: 'hologram', at: now(), text: 'The helper sent a 3D sketch of the page' }];
+      return v;
+    };
+    A.Conversation = async (...a) => [...(await cv(...a)), { from: 'helper', text: 'Pick a colour for the header', at: now(), question: 'q-new', needs: 99, open: true }];
+    const future = (r) => r && ({ ...r, Messages: [...(r.Messages || []), { id: 'm-new', side: r.MySide === 'to' ? 'from' : 'to', intent: 'sketch', needs: 99, text: 'A sketch of the pricing table', at: now() }] });
+    A.Requests = async (...a) => (await rq(...a)).map(future);
+    A.Request = async (...a) => future(await one(...a));
+  }
 
   // fakeSetup plays Install's "install:event" progress, about 300 ms a
   // step (longer while window.__slow is set), then the "done" event.

@@ -57,6 +57,8 @@ export function CodexSignOut(arg1:main.Target):Promise<void>;
 
 export function CodexUseMacLogin(arg1:main.Target):Promise<void>;
 
+export function ContentVersion():Promise<number>;
+
 export function Contexts():Promise<Array<string>>;
 
 export function Conversation(arg1:main.Target,arg2:string):Promise<Array<main.Message>>;

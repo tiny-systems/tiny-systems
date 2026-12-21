@@ -106,6 +106,10 @@ export function CodexUseMacLogin(arg1) {
   return window['go']['main']['App']['CodexUseMacLogin'](arg1);
 }
 
+export function ContentVersion() {
+  return window['go']['main']['App']['ContentVersion']();
+}
+
 export function Contexts() {
   return window['go']['main']['App']['Contexts']();
 }

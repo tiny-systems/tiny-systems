@@ -1255,4 +1255,7 @@ export const UK = {
   "{0}’s key is saved in {1}. They add it with Add greenhouse → A file someone sent you.": "Ключ {0} збережено в {1}. Людина додає його через «Додати теплицю → Файл, який вам надіслали».",
   "No key was made": "Ключ не створено",
   "Invite a person to {0}": "Запросити людину до {0}",
+  "A newer Tiny Systems shows this properly.": "Новіша версія Tiny Systems покаже це як слід.",
+  "Check for updates": "Перевірити оновлення",
+  "Send “{0}”": "Надіслати «{0}»",
 };

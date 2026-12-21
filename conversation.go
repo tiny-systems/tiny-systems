@@ -19,14 +19,16 @@ import (
 // stores: the task it was given, messages sent to its inbox, and the
 // questions it asked with their answers.
 type Message struct {
-	From     string   `json:"from"` // "you" or "helper"
-	Text     string   `json:"text"`
-	At       string   `json:"at"` // RFC 3339
-	Question string   `json:"question,omitempty"`
-	Options  []string `json:"options,omitempty"`
-	Answer   string   `json:"answer,omitempty"`
-	Open     bool     `json:"open,omitempty"` // a question still waiting
-	Idle     bool     `json:"idle,omitempty"` // "waiting for your input", not a real question
+	From     string `json:"from"` // "you" or "helper"
+	Text     string `json:"text"`
+	At       string `json:"at"` // RFC 3339
+	Question string `json:"question,omitempty"`
+	// Needs is the content version the question needs (see ContentVersion).
+	Needs   int      `json:"needs,omitempty"`
+	Options []string `json:"options,omitempty"`
+	Answer  string   `json:"answer,omitempty"`
+	Open    bool     `json:"open,omitempty"` // a question still waiting
+	Idle    bool     `json:"idle,omitempty"` // "waiting for your input", not a real question
 	// The assistant's own approval prompt; only its choices answer it.
 	Permission bool `json:"permission,omitempty"`
 	// File is a path in the helper's container that it showed you
@@ -89,7 +91,7 @@ func conversationFrom(se *agentsv1.Session, qs []agentsv1.Question) []Message {
 		}
 		out = append(out, Message{
 			From: "helper", Text: q.Spec.Text, At: q.CreationTimestamp.Format(time.RFC3339),
-			Question: q.Name, Options: q.Spec.Options, Answer: q.Status.Answer, Open: !q.Answered(), Idle: idle,
+			Question: q.Name, Needs: q.Spec.Needs, Options: q.Spec.Options, Answer: q.Status.Answer, Open: !q.Answered(), Idle: idle,
 			Permission: q.Spec.Reason == reasonPermission, Action: actionOf(&q), Request: requestCardOf(&q),
 		})
 	}
