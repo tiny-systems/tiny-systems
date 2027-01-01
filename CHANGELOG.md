@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.10
 
 - **Renamed conversations keep their name.** New helper → **Continue from this Mac** shows a Claude Code conversation by the name you gave it with `/rename`, not only by its folder.
 - **Long lines stay in their row.** In **Continue from this Mac**, a long last line ends in "…" inside its row instead of running past it and scrolling the list sideways.
