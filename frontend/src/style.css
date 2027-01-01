@@ -1007,8 +1007,9 @@ button.gp-hrow:hover { background: var(--hover); }
 #new-form[data-mode="mac"] .actions .primary { display: none; }
 .mac-pick { display: flex; flex-direction: column; gap: 4px; max-height: 52vh; overflow-y: auto; overflow-x: hidden; margin-bottom: 12px; }
 /* A grid with a shrinkable column, not a flex column: WebKit sized a
-   flex button's lines to their whole text, so long lines ran past the row. */
-.mac-pick-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; width: 100%; min-width: 0; overflow: hidden; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+   flex button's lines to their whole text, so long lines ran past the row.
+   flex: none: with overflow hidden, rows would shrink to fit the list. */
+.mac-pick-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; width: 100%; min-width: 0; overflow: hidden; flex: none; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .mac-pick-row:hover { background: var(--hover); }
 .mac-pick-row:focus-visible { outline: 2px solid var(--leaf); outline-offset: -2px; }
 .mac-pick-head { display: flex; align-items: center; gap: 8px; min-width: 0; }

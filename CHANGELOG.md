@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Every conversation shows whole.** In **Continue from this Mac**, a long list scrolls again instead of squeezing each conversation until its last lines are cut off.
+
 ## 0.2.10
 
 - **Renamed conversations keep their name.** New helper → **Continue from this Mac** shows a Claude Code conversation by the name you gave it with `/rename`, not only by its folder.

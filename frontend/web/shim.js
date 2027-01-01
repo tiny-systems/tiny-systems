@@ -626,6 +626,10 @@
         { agent: 'claude', dir: '/Users/you/code/storefront', name: 'storefront', first: 'Add Apple Pay to checkout and keep the old card form as a fallback', at: ago(25), recent: false,
           last: [{ who: 'you', text: 'Add Apple Pay to checkout' }, { who: 'you', text: 'Keep the old card form behind a flag' }, { who: 'assistant', text: 'Apple Pay is in, behind APPLE_PAY=1; the card form stays the default. Checked on Safari and Chrome, with a saved card and a new one, in light and dark, and the receipt email now names the wallet used so support can tell the two apart.' }] },
         { agent: 'claude', dir: '/Users/you/code/blog', name: 'blog', first: 'Move the blog from Jekyll to Astro without breaking any old links', at: ago(60 * 26), recent: false, last: [] },
+        // More than fit, so the list scrolls.
+        ...['recipes', 'invoices', 'dotfiles', 'photos', 'newsletter', 'garden', 'budget', 'wiki', 'maps'].map((n, i) => ({
+          agent: 'claude', dir: `/Users/you/code/${n}`, name: n, first: `Tidy up ${n}`, at: ago(60 * 30 * (i + 2)), recent: false,
+          last: [{ who: 'you', text: `Tidy up ${n}` }, { who: 'assistant', text: `Done: ${n} is tidied and its tests pass.` }] })),
       ];
     },
     MacConversation: async (dir, agent) => {
