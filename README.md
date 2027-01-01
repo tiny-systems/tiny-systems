@@ -201,7 +201,7 @@ them, and a thin line at the bottom.
   pass a note or a file from one helper to another, start a helper from
   a folder on this Mac (and continue its Claude Code or Codex
   conversation; New helper → **Continue from this Mac** lists the recent
-  ones by their last few lines, with the assistant's mark, and opens the
+  ones by the name you gave them with `/rename` (or their folder) and their last few lines, with the assistant's mark, and opens the
   one you pick read-only with **Copy to greenhouse** under it), copy a helper to another greenhouse or back to
   this Mac (a card lists what arrived), and
   export a conversation as Markdown. Save New helper choices (code,

@@ -746,6 +746,11 @@ test('conversations on this Mac are picked from New helper by what was said, ope
   await expect(row).toContainText('Apple Pay is in, behind APPLE_PAY=1');
   await expect(row.locator('.agent-claude')).toBeVisible();
   await expect(list.locator('.mac-pick-row', { hasText: 'api' }).locator('.agent-codex')).toBeVisible();
+  // Long lines end in an ellipsis inside their row: nothing scrolls sideways.
+  expect(await list.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  for (const line of await list.locator('.mac-line').all()) {
+    expect(await line.evaluate((e) => e.getBoundingClientRect().right <= e.closest('.mac-pick-row').getBoundingClientRect().right + 0.5)).toBe(true);
+  }
   // Picking one opens what would be copied, with no box to type in.
   await row.click();
   await expect(page.locator('#new-dialog')).toBeHidden();

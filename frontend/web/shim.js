@@ -624,7 +624,7 @@
         { agent: 'codex', dir: '/Users/you/code/api', name: 'api', first: 'Rate-limit the public search endpoint per API key', at: ago(10), recent: false,
           last: [{ who: 'you', text: 'Use a token bucket, 60 a minute per key' }, { who: 'assistant', text: 'Added the limiter and a 429 test; search_test passes.' }] },
         { agent: 'claude', dir: '/Users/you/code/storefront', name: 'storefront', first: 'Add Apple Pay to checkout and keep the old card form as a fallback', at: ago(25), recent: false,
-          last: [{ who: 'you', text: 'Add Apple Pay to checkout' }, { who: 'you', text: 'Keep the old card form behind a flag' }, { who: 'assistant', text: 'Apple Pay is in, behind APPLE_PAY=1; the card form stays the default.' }] },
+          last: [{ who: 'you', text: 'Add Apple Pay to checkout' }, { who: 'you', text: 'Keep the old card form behind a flag' }, { who: 'assistant', text: 'Apple Pay is in, behind APPLE_PAY=1; the card form stays the default. Checked on Safari and Chrome, with a saved card and a new one, in light and dark, and the receipt email now names the wallet used so support can tell the two apart.' }] },
         { agent: 'claude', dir: '/Users/you/code/blog', name: 'blog', first: 'Move the blog from Jekyll to Astro without breaking any old links', at: ago(60 * 26), recent: false, last: [] },
       ];
     },

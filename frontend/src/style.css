@@ -1005,14 +1005,16 @@ button.gp-hrow:hover { background: var(--hover); }
 .seg.new-mode { align-self: flex-start; margin: -4px 0 12px; }
 #new-form[data-mode="mac"] > :not(h2, #new-mode, #new-mac, .actions),
 #new-form[data-mode="mac"] .actions .primary { display: none; }
-.mac-pick { display: flex; flex-direction: column; gap: 4px; max-height: 52vh; overflow-y: auto; margin-bottom: 12px; }
-.mac-pick-row { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.mac-pick { display: flex; flex-direction: column; gap: 4px; max-height: 52vh; overflow-y: auto; overflow-x: hidden; margin-bottom: 12px; }
+/* A grid with a shrinkable column, not a flex column: WebKit sized a
+   flex button's lines to their whole text, so long lines ran past the row. */
+.mac-pick-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; width: 100%; min-width: 0; overflow: hidden; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .mac-pick-row:hover { background: var(--hover); }
 .mac-pick-row:focus-visible { outline: 2px solid var(--leaf); outline-offset: -2px; }
-.mac-pick-head { display: flex; align-items: center; gap: 8px; }
-.mac-pick-head b { color: var(--text); font-weight: 600; font-size: var(--fs-2); }
-.mac-pick-head .mac-at { margin-left: auto; }
-.mac-pick-lines { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mac-pick-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.mac-pick-head b { color: var(--text); font-weight: 600; font-size: var(--fs-2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mac-pick-head .mac-at { margin-left: auto; flex: none; }
+.mac-pick-lines { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; min-width: 0; }
 .mac-line { margin: 0; font-size: var(--fs-2); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mac-line.them { color: var(--text-3); }
 .mac-who { color: var(--text-3); font-weight: 600; }

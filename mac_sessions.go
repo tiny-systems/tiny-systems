@@ -52,11 +52,88 @@ func (a *App) MacSessions() []MacSession {
 	return out
 }
 
-// withRecentLines fills Last, only for the conversations that are shown.
+// withRecentLines fills Last, only for the conversations that are shown,
+// and names a Claude Code conversation by the name it was given with
+// /rename, when it has one, instead of by its folder.
 func withRecentLines(ss []MacSession) {
 	for i := range ss {
 		ss[i].Last = recentLines(ss[i].log, ss[i].Agent)
+		if ss[i].Agent == agentClaude {
+			if t := sessionTitle(ss[i].log); t != "" {
+				ss[i].Name = t
+			}
+		}
 	}
+}
+
+// titleTail is how much of the end of a log sessionTitle reads first:
+// Claude Code writes the name again as a conversation goes on, so it is
+// nearly always there.
+const titleTail = 2 << 20
+
+// sessionTitle is the latest name a Claude Code conversation was given
+// (a custom-title line), or "" if it was never renamed.
+func sessionTitle(path string) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer func() { _ = f.Close() }()
+	st, err := f.Stat()
+	if err != nil {
+		return ""
+	}
+	start := max(st.Size()-titleTail, 0)
+	buf := make([]byte, st.Size()-start)
+	if _, err := f.ReadAt(buf, start); err != nil && err != io.EOF {
+		return ""
+	}
+	if t := lastTitle(buf); t != "" || start == 0 {
+		return t
+	}
+	// Not in the tail: look through the whole log, a line at a time.
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return ""
+	}
+	title := ""
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 1<<20), 64<<20)
+	for sc.Scan() {
+		if t := lastTitle(sc.Bytes()); t != "" {
+			title = t
+		}
+	}
+	return title
+}
+
+var titleMark = []byte(`"custom-title"`)
+
+// lastTitle is the name on the last custom-title line in data.
+func lastTitle(data []byte) string {
+	for end := len(data); end > 0; {
+		i := bytes.LastIndex(data[:end], titleMark)
+		if i < 0 {
+			return ""
+		}
+		from := bytes.LastIndexByte(data[:i], '\n') + 1
+		to := bytes.IndexByte(data[i:], '\n')
+		if to < 0 {
+			to = len(data)
+		} else {
+			to += i
+		}
+		var line struct {
+			Type  string `json:"type"`
+			Title string `json:"customTitle"`
+		}
+		if json.Unmarshal(data[from:to], &line) == nil && line.Type == "custom-title" {
+			if t := strings.Join(strings.Fields(line.Title), " "); t != "" {
+				return t
+			}
+		}
+		end = from
+	}
+	return ""
 }
 
 // codexMacSessions is MacSessions' Codex half.
